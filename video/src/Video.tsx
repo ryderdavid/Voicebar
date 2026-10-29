@@ -196,3 +196,46 @@ export const Welcome: React.FC = () => {
   );
 };
 
+
+/** The address, small along the top of every frame of a cut (above the scene's title). */
+const Address: React.FC = () => (
+  <div style={{position: 'absolute', left: 0, right: 0, top: 30, display: 'flex', justifyContent: 'center'}}>
+    <div style={{font: `600 34px ${FONT}`, color: C.pill, background: '#ffffffd9', borderRadius: 999, padding: '10px 30px', boxShadow: '0 4px 14px #1b2a4a1f'}}>ryder.works/Voicebar</div>
+  </div>
+);
+
+/** A cut's last card: the mark, the name, and where to get it. */
+const EndCard: React.FC = () => {
+  const f = useCurrentFrame();
+  const {fps} = useVideoConfig();
+  const pop = spring({frame: f - 2, fps, config: {damping: 16}});
+  return (
+    <AbsoluteFill style={{alignItems: 'center', justifyContent: 'center', gap: 48, background: `linear-gradient(180deg, ${C.page}, #E4E8F6)`}}>
+      <div style={{width: 220, height: 220, borderRadius: 110, background: C.pill, display: 'flex', alignItems: 'center', justifyContent: 'center', transform: `scale(${0.8 + 0.2 * pop})`, opacity: pop}}><Icon name="mic" size={120} color="#fff" /></div>
+      <div style={{font: `700 104px ${FONT}`, color: C.text, letterSpacing: -2, opacity: pop}}>Voicebar</div>
+      <div style={{font: `400 48px ${FONT}`, color: C.muted, opacity: ease(f, 8, 20)}}>A voice-first keyboard for Android</div>
+      <div style={{font: `600 60px ${FONT}`, color: C.pill, opacity: ease(f, 14, 26)}}>ryder.works/Voicebar</div>
+    </AbsoluteFill>
+  );
+};
+
+/** A short cut for social posts: some of the tour's scenes, the address throughout, and an end card. */
+export const CUT_IDS = ['talk', 'tidy', 'finish', 'float'];
+export const END_FRAMES = 90;
+const cutScenes = CUT_IDS.map((id) => scenes.find((s) => s.id === id)!).filter(Boolean);
+export const cutFrames = cutScenes.reduce((a, s) => a + s.frames, 0) + END_FRAMES;
+
+export const Cut: React.FC = () => {
+  let from = 0;
+  return (
+    <AbsoluteFill style={{background: `linear-gradient(180deg, ${C.page}, #E4E8F6)`, fontFamily: FONT}}>
+      {cutScenes.map((s) => {
+        const seq = <Sequence key={s.id} from={from} durationInFrames={s.frames}><SceneView s={s} /></Sequence>;
+        from += s.frames;
+        return seq;
+      })}
+      <Sequence from={from} durationInFrames={END_FRAMES}><EndCard /></Sequence>
+      <Sequence from={0} durationInFrames={from}><Address /></Sequence>
+    </AbsoluteFill>
+  );
+};
