@@ -278,8 +278,15 @@ const EndCard45: React.FC = () => (
   <AbsoluteFill style={{transform: 'scale(.82)'}}><EndCard /></AbsoluteFill>
 );
 
+/** The 4:5 cut opens on the post's own image (it's also the thumbnail), then fades into the demo. */
+export const OPENER_FRAMES = 75;
+const Opener: React.FC = () => {
+  const f = useCurrentFrame();
+  return <Img src={staticFile('opener-4x5.png')} style={{position: 'absolute', inset: 0, width: 1080, height: 1350, opacity: 1 - ease(f, OPENER_FRAMES - 12, OPENER_FRAMES)}} />;
+};
+
 export const Cut45: React.FC = () => {
-  let from = 0;
+  let from = OPENER_FRAMES;
   return (
     <AbsoluteFill style={{background: `linear-gradient(180deg, ${C.page}, #E4E8F6)`, fontFamily: FONT}}>
       {cutScenes.map((s) => {
@@ -288,7 +295,8 @@ export const Cut45: React.FC = () => {
         return seq;
       })}
       <Sequence from={from} durationInFrames={END_FRAMES}><EndCard45 /></Sequence>
-      <Sequence from={0} durationInFrames={from}><Address /></Sequence>
+      <Sequence from={OPENER_FRAMES} durationInFrames={from - OPENER_FRAMES}><Address /></Sequence>
+      <Sequence from={0} durationInFrames={OPENER_FRAMES}><Opener /></Sequence>
     </AbsoluteFill>
   );
 };
