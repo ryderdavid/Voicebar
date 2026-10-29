@@ -239,3 +239,56 @@ export const Cut: React.FC = () => {
     </AbsoluteFill>
   );
 };
+
+/**
+ * The cut at 4:5 (1080 × 1350), the shape a phone's feed shows without cropping: the title and
+ * captions above, and the phone cut down to its lower part (the chat's last lines, the text box
+ * and the bar), since the top of the chat is empty.
+ */
+const SHOW = 900; // px of the phone screen shown, from its bottom
+const Scene45: React.FC<{s: Scene}> = ({s}) => {
+  const f = useCurrentFrame();
+  const m = metas[s.id];
+  const t = f / FPS - s.lead;
+  const fadeOut = 1 - ease(f, s.frames - 8, s.frames);
+  const whole = s.id === 'float';
+  const k = SHOW / SH;
+  return (
+    <AbsoluteFill style={{opacity: fadeOut}}>
+      <div style={{position: 'absolute', left: 70, right: 70, top: 108, font: `700 64px ${FONT}`, color: C.text, letterSpacing: -1,
+        opacity: ease(f, 0, 10), transform: `translateY(${(1 - ease(f, 0, 14)) * 20}px)`}}>{s.title}</div>
+      <div style={{position: 'absolute', left: 70, right: 70, top: 196, font: `400 ${s.text.length > 180 ? 30 : 34}px/1.3 ${FONT}`, color: C.text}}>
+        {s.words.map((w, i) => <span key={i} style={{opacity: ease(t, w.start - 0.05, w.start + 0.12, 0.28, 1)}}>{w.w} </span>)}
+      </div>
+      {/* the floating scene moves the bar up the screen: it shows the whole screen, scaled to fit */}
+      <div style={{position: 'absolute', left: whole ? (1080 - SW * k) / 2 : 70, top: 1350 - SHOW - 40, width: whole ? SW * k : SW, height: SHOW, borderRadius: 56, overflow: 'hidden', background: C.screen,
+        boxShadow: '0 30px 80px #1b2a4a2e, 0 0 0 10px #ffffff'}}>
+        <div style={{position: 'absolute', left: 0, top: whole ? 0 : SHOW - SH, width: SW, height: SH, transform: whole ? `scale(${k})` : undefined, transformOrigin: '0 0'}}>
+          <Chat m={m} f={f} />
+          <BarFrames id={s.id} m={m} f={f} />
+          <Fingers m={m} f={f} />
+        </div>
+      </div>
+      {s.audio ? <Sequence from={Math.round(s.lead * FPS)}><Audio src={staticFile(s.audio)} /></Sequence> : null}
+    </AbsoluteFill>
+  );
+};
+
+const EndCard45: React.FC = () => (
+  <AbsoluteFill style={{transform: 'scale(.82)'}}><EndCard /></AbsoluteFill>
+);
+
+export const Cut45: React.FC = () => {
+  let from = 0;
+  return (
+    <AbsoluteFill style={{background: `linear-gradient(180deg, ${C.page}, #E4E8F6)`, fontFamily: FONT}}>
+      {cutScenes.map((s) => {
+        const seq = <Sequence key={s.id} from={from} durationInFrames={s.frames}><Scene45 s={s} /></Sequence>;
+        from += s.frames;
+        return seq;
+      })}
+      <Sequence from={from} durationInFrames={END_FRAMES}><EndCard45 /></Sequence>
+      <Sequence from={0} durationInFrames={from}><Address /></Sequence>
+    </AbsoluteFill>
+  );
+};
