@@ -13,6 +13,8 @@ build:
     artifact: app/build/outputs/apk/release/app-release.apk
 env:
   JAVA_HOME: /Applications/Android Studio.app/Contents/jbr/Contents/Home
+  # Rounds run in fresh worktrees, which have no local.properties.
+  ANDROID_HOME: /Users/ryder/Library/Android/sdk
 land:
   target: main
   # Off until you decide to publish the three local video commits.
