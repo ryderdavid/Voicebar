@@ -1244,6 +1244,9 @@ class DockView(context: Context, attrs: AttributeSet?) : View(context, attrs), K
     override var keySuggestions: List<String>
         get() = keys.suggestions
         set(v) { keys.suggestions = v }
+    override var keyOdds: FloatArray?
+        get() = keys.letterOdds
+        set(v) { keys.letterOdds = v }
     override var keyAutoCap: Boolean
         get() = keys.autoCap
         set(v) { keys.autoCap = v }

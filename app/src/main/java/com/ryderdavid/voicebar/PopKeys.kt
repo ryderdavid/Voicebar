@@ -77,6 +77,13 @@ class PopKeys(private val host: Host) {
     var suggestions: List<String> = emptyList()
         set(v) { field = v; host.invalidate() }
 
+    /**
+     * How likely each letter, a to z, is to come next in the word being typed (they add up to 1),
+     * from the word list and your own words; null when no word starts that way. Taps near a letter's
+     * edge lean toward the likelier key ([tapKey]).
+     */
+    var letterOdds: FloatArray? = null
+
     /** Sliding across the letters types a word (swipe typing). */
     var swipeEnabled = true
 
@@ -224,6 +231,36 @@ class PopKeys(private val host: Host) {
         return all.minByOrNull { d2(it.rect, x, y) }?.takeIf { d2(it.rect, x, y) < host.dp(14f) * host.dp(14f) }
     }
 
+    private fun Key.isLetter() = kind == Kind.CHAR && label.length == 1 && label[0] in 'a'..'z'
+
+    /**
+     * The key a tap at ([x], [y]) types. Under a letter's middle, always that letter, so names and
+     * rare words still type as aimed. Out toward its edge, the letter there and the ones beside it
+     * are weighed: how near the tap is to each one's middle, and how likely each is to come next
+     * ([letterOdds]). In effect the likely next letters' targets grow, unseen, into their
+     * neighbors' edges, and the unlikely ones' shrink (as iOS and Gboard do).
+     */
+    private fun tapKey(x: Float, y: Float): Key? {
+        val base = keyAt(x, y) ?: return null
+        val odds = letterOdds
+        if (odds == null || odds.size != 26 || page != Page.LETTERS || !base.isLetter()) return base
+        val r = base.rect
+        if (abs(x - r.centerX()) < r.width() * TAP_CORE && abs(y - r.centerY()) < r.height() * TAP_CORE) return base
+        val reach = r.width() * TAP_REACH_KEYS
+        var best = base
+        var bestScore = Float.NEGATIVE_INFINITY
+        for (k in rows.flatten()) {
+            if (!k.isLetter() || (k !== base && d2(k.rect, x, y) > reach * reach)) continue
+            val dx = (x - k.rect.centerX()) / (k.rect.width() * TAP_SIGMA)
+            val dy = (y - k.rect.centerY()) / (k.rect.height() * TAP_SIGMA)
+            // a little of every letter, so none is ever ruled out
+            val p = odds[k.label[0] - 'a'] * (1f - TAP_FLOOR) + TAP_FLOOR / 26f
+            val score = -0.5f * (dx * dx + dy * dy) + TAP_LANGUAGE * kotlin.math.ln(p)
+            if (score > bestScore) { bestScore = score; best = k }
+        }
+        return best
+    }
+
     private fun d2(r: RectF, x: Float, y: Float): Float {
         val dx = max(0f, max(r.left - x, x - r.right))
         val dy = max(0f, max(r.top - y, y - r.bottom))
@@ -250,7 +287,7 @@ class PopKeys(private val host: Host) {
             }
             strip.contains(x, y) -> t.slot = slots.indexOfFirst { it.contains(x, y) }
             else -> {
-                val k = keyAt(x, y) ?: return
+                val k = tapKey(x, y) ?: return
                 t.key = k
                 host.haptic(HapticFeedbackConstants.KEYBOARD_TAP)
                 when (k.kind) {
@@ -300,8 +337,9 @@ class PopKeys(private val host: Host) {
             }
             return
         }
-        // a letter slid onto its neighbor: that one goes in instead
-        if (k.kind == Kind.CHAR && !t.done) {
+        // a letter slid well onto its neighbor: that one goes in instead. Only well onto it: a finger
+        // rolls a little as it lifts, and a tap near an edge shouldn't turn into the key beside it
+        if (k.kind == Kind.CHAR && !t.done && kotlin.math.hypot(x - t.x0, y - t.y0) > k.rect.width() * ROLL_KEYS) {
             val now = keyAt(x, y)
             if (now != null && now !== k && now.kind == Kind.CHAR) {
                 host.cancel(t.hold)
@@ -721,6 +759,18 @@ class PopKeys(private val host: Host) {
         const val SLIDE_STEP_DP = 9f
         /** A finger this many key widths from where it came down, on the letters, is swiping. */
         const val SWIPE_START_KEYS = 1.4f
+        /** How far (in key widths) a letter's finger has to slide before the key under it takes over. */
+        const val ROLL_KEYS = 0.5f
+        /** A tap within this much of a letter's width (and height) from its middle is always that letter. */
+        const val TAP_CORE = 0.35f
+        /** Letters whose edge is within this many key widths of a tap are weighed for it. */
+        const val TAP_REACH_KEYS = 0.5f
+        /** The spread of taps aimed at a key, as a fraction of its width (and height). */
+        const val TAP_SIGMA = 0.45f
+        /** How much the next letter's odds count against where the tap landed. */
+        const val TAP_LANGUAGE = 0.6f
+        /** The share of the odds spread evenly over every letter. */
+        const val TAP_FLOOR = 0.05f
         /** How much of a swipe's path its trail shows. */
         const val TRAIL_POINTS = 40
 

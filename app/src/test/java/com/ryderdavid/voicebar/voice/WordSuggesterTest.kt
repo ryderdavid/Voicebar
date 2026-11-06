@@ -71,4 +71,31 @@ class WordSuggesterTest {
         kotlin.test.assertEquals(0, w.swipeToDelete(" hello", null), "typed, not swiped")
         kotlin.test.assertEquals(0, w.swipeToDelete(null, " hello"), "nothing readable")
     }
+
+    @Test fun theNextLettersOddsComeFromHowCommonEachWordIs() {
+        val list = listOf("the", "they", "three", "throw", "quick", "quiet", "I'm")
+        val s = WordSuggester(list, freqs = intArrayOf(255, 220, 180, 160, 150, 140, 200))
+        val th = s.nextLetters("Th")!!
+        assertEquals(1f, th.sum(), 0.001f)
+        assertTrue(th['e' - 'a'] > 10 * th['r' - 'a'], "the and they far outweigh three and throw")
+        assertTrue(th['r' - 'a'] > 0f)
+        assertEquals(0f, th['a' - 'a'])
+        assertEquals(1f, s.nextLetters("q")!!['u' - 'a'], 0.001f)
+        assertNull(s.nextLetters("i"), "only an apostrophe comes next: no letter's odds")
+        assertNull(s.nextLetters("zq"), "no word starts that way: by place alone")
+        assertNull(s.nextLetters("throw"), "a whole word with nothing after it")
+        val start = s.nextLetters("")!!
+        assertTrue(start['t' - 'a'] > start['q' - 'a'])
+    }
+
+    @Test fun yourOwnWordsCountInTheNextLettersOdds() {
+        val s = WordSuggester(listOf("the"), extra = { listOf("Zelda") }, freqs = intArrayOf(255))
+        assertEquals(1f, s.nextLetters("ze")!!['l' - 'a'], 0.001f, "the dictionary's words")
+        assertNull(s.nextLetters("xy"))
+        s.learn("xylophone")
+        assertEquals(1f, s.nextLetters("xy")!!['l' - 'a'], 0.001f, "and the ones you type")
+        val before = s.nextLetters("")!!['x' - 'a']
+        s.learn("xylophone")
+        assertTrue(s.nextLetters("")!!['x' - 'a'] > before, "more, the more you type them")
+    }
 }

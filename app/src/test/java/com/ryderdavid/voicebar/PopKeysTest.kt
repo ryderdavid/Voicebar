@@ -318,4 +318,43 @@ class PopKeysTest {
         keys.down(0, x, a.centerY()); keys.up(0, x, a.centerY())
         assertEquals(listOf("a"), out)
     }
+
+    @Test fun aTapThatRollsOverAnEdgeAsItLiftsTypesTheKeyItLandedOn() {
+        val r = keys.testKey("r")!!
+        val t = keys.testKey("t")!!
+        // down just inside r's right edge, lifted just inside t: a finger rolling, not a slide
+        keys.down(0, r.right - 3f, r.centerY()); keys.move(0, t.left + 3f, t.centerY()); keys.up(0, t.left + 3f, t.centerY())
+        assertEquals(listOf("r"), out)
+    }
+
+    /** Odds of [likely] being next, the rest spread over the other letters. */
+    private fun odds(likely: Char, p: Float = 0.9f) = FloatArray(26) { if (it == likely - 'a') p else (1f - p) / 25f }
+
+    @Test fun nearAnEdgeTheLikelierLetterWinsButAKeysMiddleIsAlwaysItself() {
+        val r = keys.testKey("r")!!
+        val nearE = r.left + r.width() * 0.1f
+        keys.down(0, nearE, r.centerY()); keys.up(0, nearE, r.centerY())
+        assertEquals(listOf("r"), out, "by place alone, it's r")
+        keys.letterOdds = odds('e')
+        keys.down(0, nearE, r.centerY()); keys.up(0, nearE, r.centerY())
+        assertEquals("e", out.last(), "e is far likelier next: r's edge goes to e")
+        keys.down(0, r.centerX(), r.centerY()); keys.up(0, r.centerX(), r.centerY())
+        assertEquals("r", out.last(), "r's middle is r, however unlikely")
+        // ... and a likely r takes e's edge
+        val e = keys.testKey("e")!!
+        keys.letterOdds = odds('r')
+        keys.down(0, e.right - 2f, e.centerY()); keys.up(0, e.right - 2f, e.centerY())
+        assertEquals("r", out.last())
+        // a little drift as it lifts doesn't undo it
+        keys.down(0, e.right - 2f, e.centerY()); keys.move(0, e.right - 6f, e.centerY() + 2f); keys.up(0, e.right - 6f, e.centerY() + 2f)
+        assertEquals("r", out.last())
+    }
+
+    @Test fun evenOddsOrNoOddsGoByPlace() {
+        val r = keys.testKey("r")!!
+        keys.letterOdds = FloatArray(26) { 1f / 26 }
+        keys.down(0, r.left + 2f, r.centerY()); keys.up(0, r.left + 2f, r.centerY())
+        keys.down(0, r.right - 2f, r.centerY()); keys.up(0, r.right - 2f, r.centerY())
+        assertEquals(listOf("r", "r"), out)
+    }
 }

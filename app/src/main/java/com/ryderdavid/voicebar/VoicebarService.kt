@@ -579,8 +579,10 @@ class VoicebarService : InputMethodService(), Bar.Listener {
 
     private val suggester by lazy {
         // "word<TAB>frequency", most common first
-        val words = runCatching { assets.open("words_en.txt").bufferedReader().readLines().mapNotNull { l -> l.substringBefore('\t').takeIf { it.isNotBlank() } } }.getOrDefault(emptyList())
-        com.ryderdavid.voicebar.voice.WordSuggester(words, extra = { Dictionary.of(this).all().take(300).map { it.term } }).also {
+        val lines = runCatching { assets.open("words_en.txt").bufferedReader().readLines().filter { it.substringBefore('\t').isNotBlank() } }.getOrDefault(emptyList())
+        val words = lines.map { it.substringBefore('\t') }
+        val freqs = IntArray(lines.size) { lines[it].substringAfter('\t', "").trim().toIntOrNull() ?: 1 }
+        com.ryderdavid.voicebar.voice.WordSuggester(words, extra = { Dictionary.of(this).all().take(300).map { it.term } }, freqs = freqs).also {
             it.load(Prefs.get(this).getString(Prefs.TYPED_WORDS, null))
         }
     }
@@ -683,6 +685,8 @@ class VoicebarService : InputMethodService(), Bar.Listener {
         val swiped = lastSwipe?.takeIf { it.first == word }
         if (swiped == null) lastSwipe = null
         b.keySuggestions = swiped?.second ?: suggester.suggest(word)
+        // the next letter's odds, for taps near a key's edge; right after a swipe, a new word's
+        b.keyOdds = suggester.nextLetters(if (swiped != null) "" else word)
     }
 
     override fun onText(text: String) {
