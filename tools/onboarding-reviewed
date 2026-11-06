@@ -1,4 +1,4 @@
-94188a37944c987e app/src/main/java/com/ryderdavid/voicebar/DockView.kt
+6e393961674e57f0 app/src/main/java/com/ryderdavid/voicebar/DockView.kt
 4e3d792c3ffe29b3 app/src/main/java/com/ryderdavid/voicebar/PopKeys.kt
 4b9a0d39e73b09df app/src/main/java/com/ryderdavid/voicebar/Bar.kt
 d581b628b84ab3d1 app/src/main/java/com/ryderdavid/voicebar/Marks.kt
@@ -7,4 +7,4 @@ d581b628b84ab3d1 app/src/main/java/com/ryderdavid/voicebar/Marks.kt
 8d5b5d18fb4c25cf app/src/main/java/com/ryderdavid/voicebar/SettingsActivity.kt
 3eb7cd3ef67c8dbe app/src/main/java/com/ryderdavid/voicebar/SettingsUi.kt
 571d4c74d6814c46 app/src/main/java/com/ryderdavid/voicebar/VoiceprintUi.kt
-0985827611fd6cd1 app/src/main/res/values/strings.xml
+587f82230139701d app/src/main/res/values/strings.xml

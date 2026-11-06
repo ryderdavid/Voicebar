@@ -135,22 +135,24 @@ class DockView(context: Context, attrs: AttributeSet?) : View(context, attrs), K
 
     override fun showLiveText(text: String) { voiceText = text; invalidate() }
 
-    /** What's been said after "voice bar", while the pill is purple; null when it isn't. */
+    /** What's been said after "voice bar" while dictating, so the pill is purple; null when it isn't. */
     private var commandSaid: String? = null
     private var commandUnderstood = false
     private var commandAt = 0L
 
     override fun showCommand(said: String?, understood: Boolean) {
-        val wantsRoom = said != null
+        // only ever while dictating: with the wake word gone there's no "voice bar" at rest
+        val heard = said.takeIf { talking }
+        val wantsRoom = heard != null
         if (wantsRoom != floatHint) { floatHint = wantsRoom; requestLayout() }
-        if (said != null && commandSaid == null) {
+        if (heard != null && commandSaid == null) {
             commandAt = SystemClock.uptimeMillis()
             performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK)
         }
-        if (said == null && commandSaid != null) commandAt = SystemClock.uptimeMillis()
-        if (understood && !commandUnderstood) performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK)
-        commandSaid = said
-        commandUnderstood = said != null && understood
+        if (heard == null && commandSaid != null) commandAt = SystemClock.uptimeMillis()
+        if (heard != null && understood && !commandUnderstood) performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK)
+        commandSaid = heard
+        commandUnderstood = heard != null && understood
         invalidate()
     }
 
@@ -788,7 +790,7 @@ class DockView(context: Context, attrs: AttributeSet?) : View(context, attrs), K
             items.add(Item("enter", Act.ENTER, rect(cl, y, ukey, ukey), k))
         }
         items.add(Item("voice", Act.MIC, voiceAt))
-        // a message: its card beside Voice; the "voice bar" command: beside Voice too, toward the middle
+        // a message: its card beside Voice; a "voice bar" command while dictating: beside Voice too, toward the middle
         if (noticeCard) layoutNotice(voiceAt, beside = true)
         else if (commandSaid != null) {
             val nw = min(dp(UPRIGHT_NOTE_DP), width - colW - 3 * dp(FLOAT_MARGIN_DP))
@@ -895,7 +897,7 @@ class DockView(context: Context, attrs: AttributeSet?) : View(context, attrs), K
         val ph = b + 2 * pad
         val grip = dp(GRIP_DP)
         val small = pad + grip + gap + b + gap + dp(COLLAPSED_MIC_DP) + pad
-        val wide = talking || voice == Bar.Voice.CLEANING || commandSaid != null
+        val wide = talking || voice == Bar.Voice.CLEANING
         val pw = if (wide) min(w - 2 * m, dp(COLLAPSED_WIDE_DP)) else small
         val cx = (pillFx * w).coerceIn(m + small / 2, w - m - small / 2)
         val top = (pillFy * areaH - ph / 2).coerceIn(m, areaH - m - ph)
@@ -1078,14 +1080,6 @@ class DockView(context: Context, attrs: AttributeSet?) : View(context, attrs), K
                 rightKeys(k)
             }
             busyVoice -> items.add(Item("voice", Act.MIC, RectF(pad, y, w - pad, y + b)))
-            !talking && voice == Bar.Voice.OFF && commandSaid != null -> {
-                // "voice bar" heard at rest: the Voice pill grows over Cursor and ABC, so there's
-                // room to say what it's waiting for
-                items.add(Item("more", Act.MORE, more))
-                if (!inPill) items.add(Item("space", Act.SPACE_ALT, slot(1)))
-                items.add(Item("voice", Act.MIC, RectF(cursorPill.left, y, voicePill.right, y + b)))
-                rightKeys()
-            }
             else -> {
                 items.add(Item("more", Act.MORE, more))
                 if (!inPill) items.add(Item("space", Act.SPACE_ALT, slot(1)))
@@ -2715,7 +2709,7 @@ class DockView(context: Context, attrs: AttributeSet?) : View(context, attrs), K
         when (it.act) {
             Act.PAD -> { padDown(x, y); return }
             Act.KEYBOARD -> postDelayed(abcHoldRunnable, ABC_HOLD_MS)
-            Act.MIC -> if (!talking && voice == Bar.Voice.OFF && commandSaid == null && drawer == Drawer.NONE) postDelayed(micHoldRunnable, MIC_HOLD_MS)
+            Act.MIC -> if (!talking && voice == Bar.Voice.OFF && drawer == Drawer.NONE) postDelayed(micHoldRunnable, MIC_HOLD_MS)
             // the own keys: a hold opens their choices (with a panel open, a Backspace one still keeps deleting)
             Act.BACKSPACE, Act.SPACE_ALT, Act.ENTER -> if (drawer == Drawer.NONE) ownKeyDown(it.act) else if (deletes(it.act)) {
                 val now = SystemClock.uptimeMillis()
@@ -2834,8 +2828,8 @@ class DockView(context: Context, attrs: AttributeSet?) : View(context, attrs), K
         // a swipe up from either of the bar's own keys opens its choices at once
         if (keyOf(p.act) != null && drawer == Drawer.NONE && !sliding &&
             downY - y > dp(SWIPE_UP_DP) && downY - y > abs(x - downX)) { removeCallbacks(repeatRunnable); openPicker(p.act); pickerHover(x, y); return }
-        // the purple "voice bar" pill swiped up: not a command after all
-        if (p.act == Act.MIC && commandSaid != null && !swiping && !sliding &&
+        // the purple "voice bar" pill swiped up while dictating: not a command after all
+        if (p.act == Act.MIC && talking && commandSaid != null && !swiping && !sliding &&
             downY - y > dp(SWIPE_UP_DP) && downY - y > abs(x - downX)) {
             consumed = true
             pressed = null
@@ -3033,7 +3027,7 @@ class DockView(context: Context, attrs: AttributeSet?) : View(context, attrs), K
                 canvas.drawRect(0f, surfTop, width.toFloat(), surfTop + max(1f, dp(1f)), fill)
             }
         }
-        if (commandSaid != null && !collapsed && !vert) drawWaveOffHint(canvas, now)
+        if (talking && commandSaid != null && !collapsed && !vert) drawWaveOffHint(canvas, now)
         else if (tip != null && drawer == Drawer.NONE && !drawerRoom && !picker && !marks && !collapsed) drawTip(canvas, now)
         canvas.save()
         canvas.translate(0f, barTop)
@@ -3537,7 +3531,7 @@ class DockView(context: Context, attrs: AttributeSet?) : View(context, attrs), K
         val small = false
         // "voice bar" heard: Material You purple, fading in (and back out when it's let go)
         val cmdT = ((SystemClock.uptimeMillis() - commandAt) / COMMAND_FADE_MS.toFloat()).coerceIn(0f, 1f)
-        val cmd = if (!talking && voice != Bar.Voice.OFF) 0f else if (commandSaid != null) cmdT else 1f - cmdT
+        val cmd = if (!talking && voice != Bar.Voice.OFF) 0f else if (talking && commandSaid != null) cmdT else 1f - cmdT
         if (cmd in 0.001f..0.999f) postInvalidateOnAnimation()
         val bg0 = when {
             down -> pal.onCenter
@@ -3720,16 +3714,6 @@ class DockView(context: Context, attrs: AttributeSet?) : View(context, attrs), K
                 canvas.restore()
                 postInvalidateOnAnimation()
             }
-            commandSaid != null -> {
-                // idle, and "voice bar" just heard: waiting for "listen"
-                val full = context.getString(R.string.dock_wake_listen)
-                val label = if (text.measureText(full) <= r.width() - dp(64f)) full else context.getString(R.string.dock_command_wait)
-                val fit = r.width() - dp(56f)
-                drawUpChevron(canvas, r.right - dp(22f), cy, alpha(fg, al * 0.75f))
-                if (text.measureText(label) > fit) text.textSize = dp(14f) * fit / text.measureText(label)
-                canvas.drawText(label, cx, base, text)
-                text.textSize = dp(14f)
-            }
             else -> {
                 val label = if (small) "" else context.getString(if (resumeAfterDrawer) R.string.dock_paused else R.string.dock_voice)
                 val iw = dp(20f)
@@ -3748,14 +3732,14 @@ class DockView(context: Context, attrs: AttributeSet?) : View(context, attrs), K
 
     /**
      * Floating just above the bar, over the app: a purple chip pointing up at the swipe, so it's
-     * clear the purple pill can be waved off ("keep as words" while dictating).
+     * clear the purple pill can be waved off ("keep as words").
      */
     private fun drawWaveOffHint(canvas: Canvas, now: Long) {
         val v = anims["voice"]?.rect ?: return
         val pal = palette
         val t = ((now - commandAt) / 260f).coerceIn(0f, 1f)
         val e = 1f - (1f - t) * (1f - t)
-        val label = context.getString(if (talking) R.string.dock_waveoff_talking else R.string.dock_waveoff_rest)
+        val label = context.getString(R.string.dock_waveoff_talking)
         text.textSize = dp(13f)
         text.isFakeBoldText = true
         val iw = dp(14f)

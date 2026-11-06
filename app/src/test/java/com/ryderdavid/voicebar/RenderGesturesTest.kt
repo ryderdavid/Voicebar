@@ -79,9 +79,8 @@ class RenderGesturesTest {
             if (action == MotionEvent.ACTION_DOWN) down = t
             MotionEvent.obtain(down, t, action, x, y, 0).also { dock.dispatchTouchEvent(it); it.recycle() }
         }
-        // idle: "voice bar" heard
-        dock.showCommand("", false); idle(400); shot("1-idle-voicebar")
-        dock.showCommand(null); idle(400)
+        // idle: just the bar, with no "voice bar" prompt at rest (showCommand is ignored here)
+        dock.showCommand("", false); idle(400); shot("1-idle")
         // dictating
         val r = dock.testItem(DockView.Act.MIC)!!
         ev(MotionEvent.ACTION_DOWN, r.centerX(), r.centerY()); ev(MotionEvent.ACTION_UP, r.centerX(), r.centerY())

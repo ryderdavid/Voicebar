@@ -216,8 +216,6 @@
     <string name="learned_note">Learned “%1$s” · tap to undo</string>
     <string name="learned_casing_note">From now on, “%1$s” is written like that · tap to undo</string>
     <string name="dock_waveoff_talking">Swipe up to dismiss</string>
-    <string name="dock_waveoff_rest">Swipe up to dismiss</string>
-    <string name="dock_wake_listen">Voice bar… “listen” or “close”</string>
     <string name="dock_command_said">Voice bar: %1$s</string>
     <string name="send_not_found">Couldn\'t find Send here</string>
     <string name="send_not_found_kept">Couldn\'t find Send: your message is still in the box, and copied</string>
