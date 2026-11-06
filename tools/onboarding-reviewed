@@ -1,5 +1,5 @@
-ac05234fcfd08a90 app/src/main/java/com/ryderdavid/voicebar/DockView.kt
-5fdd6df5db95fa8c app/src/main/java/com/ryderdavid/voicebar/PopKeys.kt
+94188a37944c987e app/src/main/java/com/ryderdavid/voicebar/DockView.kt
+4e3d792c3ffe29b3 app/src/main/java/com/ryderdavid/voicebar/PopKeys.kt
 4b9a0d39e73b09df app/src/main/java/com/ryderdavid/voicebar/Bar.kt
 d581b628b84ab3d1 app/src/main/java/com/ryderdavid/voicebar/Marks.kt
 e2bcbe43c2350e48 app/src/main/java/com/ryderdavid/voicebar/SetupWizard.kt

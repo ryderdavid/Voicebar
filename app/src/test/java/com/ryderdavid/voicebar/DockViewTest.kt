@@ -1274,19 +1274,42 @@ class DockViewTest {
         touch(MotionEvent.ACTION_UP, b)
     }
 
+    /** A finger at [screenY] on the screen while the keyboard's window has its top at [windowTop] (the view's y is the difference). */
+    private fun touchScreen(action: Int, x: Float, screenY: Float, windowTop: Float) {
+        if (action == MotionEvent.ACTION_DOWN) downTime = SystemClock.uptimeMillis()
+        val e = MotionEvent.obtain(downTime, SystemClock.uptimeMillis(), action, x, screenY, 0)
+        e.offsetLocation(0f, -windowTop)
+        assertEquals(screenY, e.rawY, "the event keeps its place on the screen")
+        dock.dispatchTouchEvent(e); e.recycle()
+    }
+
     @Test fun holdingTheKeyboardsHandleResizesItAndTheHeightIsKept() {
         tap(DockView.Act.KEYBOARD)
         relayout()
         val before = dock.height
+        // the keyboard's window sits on the screen's bottom edge, so it moves up as it grows
+        val screenBottom = 2400f
+        fun top() = screenBottom - dock.height
         val h = dock.testKeys.testHandle
-        val p = PointF(h.centerX(), h.centerY() + dock.testBarTop)
-        touch(MotionEvent.ACTION_DOWN, p); idle(PopKeys.HANDLE_HOLD_MS + 50)
+        val x = h.centerX()
+        val y0 = h.centerY() + dock.testBarTop + top()
+        touchScreen(MotionEvent.ACTION_DOWN, x, y0, top()); idle(PopKeys.HANDLE_HOLD_MS + 50)
         assertTrue(dock.testKeys.resizing)
-        // up 40 dp: the window grows with it (the same spot on the screen is 40 dp lower in the taller view)
-        touch(MotionEvent.ACTION_MOVE, PointF(p.x, p.y - 40 * d))
+        // up 40 dp on the screen: the keyboard grows 40 dp
+        touchScreen(MotionEvent.ACTION_MOVE, x, y0 - 40 * d, top())
         relayout()
         assertEquals(before + 40 * d, dock.height.toFloat(), 2f)
-        touch(MotionEvent.ACTION_UP, p); idle(20)
+        // the view has grown, but the window moves up a frame later: a finger holding still, reported in the
+        // old window's coordinates, leaves the height alone (it used to read as a drag, and the grip ran away)
+        val staleTop = top() + 40 * d
+        touchScreen(MotionEvent.ACTION_MOVE, x, y0 - 40 * d, staleTop)
+        relayout()
+        assertEquals(before + 40 * d, dock.height.toFloat(), 2f)
+        // and once the window has caught up, still the same
+        touchScreen(MotionEvent.ACTION_MOVE, x, y0 - 40 * d, top())
+        relayout()
+        assertEquals(before + 40 * d, dock.height.toFloat(), 2f)
+        touchScreen(MotionEvent.ACTION_UP, x, y0 - 40 * d, top()); idle(20)
         assertEquals(DockView.Drawer.KEYS, dock.drawer, "the grip never closes it")
         assertEquals(274, Prefs.get(activity).getInt(Prefs.KEYS_HEIGHT_PORTRAIT, 0))
         assertFalse(Prefs.get(activity).contains(Prefs.KEYS_HEIGHT_LANDSCAPE), "sideways keeps its own")

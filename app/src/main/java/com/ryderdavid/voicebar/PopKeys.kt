@@ -186,7 +186,10 @@ class PopKeys(private val host: Host) {
         var resizing = false
         var h0 = 0f
         var ry0 = 0f
-        /** Where the finger is now, for where the grip starts from. */
+        /**
+         * Where the finger is now on the screen, for the grip. Not in the view's coordinates: the grip
+         * resizes the keyboard's window, which moves the view under a finger that's holding still.
+         */
         var yNow = y0
         /** The handle's last point and how fast it was moving down (px per ms), for a flick. */
         var lastY = y0
@@ -227,12 +230,14 @@ class PopKeys(private val host: Host) {
         return dx * dx + dy * dy
     }
 
-    fun down(id: Int, x: Float, y: Float) {
+    /** [screenY]: the finger's height on the screen (the grip's measure); the view's [y] when it's the same. */
+    fun down(id: Int, x: Float, y: Float, screenY: Float = y) {
         // the handle being pulled has the panel to itself
         if (touches.values.any { it.onHandle }) return
         // rolling thumbs: the first key goes in now, as the next comes down
         for (t in touches.values) if (!t.done && !t.swiping && t.choices == null && t.key?.kind == Kind.CHAR) { host.cancel(t.hold); commit(t.key!!); t.done = true }
         val t = Touch(id, null, x, y)
+        t.yNow = screenY
         touches[id] = t
         when {
             handle.contains(x, y) -> {
@@ -259,12 +264,12 @@ class PopKeys(private val host: Host) {
         host.invalidate()
     }
 
-    fun move(id: Int, x: Float, y: Float, time: Long = android.os.SystemClock.uptimeMillis()) {
+    fun move(id: Int, x: Float, y: Float, time: Long = android.os.SystemClock.uptimeMillis(), screenY: Float = y) {
         val t = touches[id] ?: return
-        if (t.resizing) { resizeTo(t, y, done = false); return }
+        if (t.resizing) { resizeTo(t, screenY, done = false); return }
         if (t.onHandle) {
             // moved before the hold: a pull, as ever
-            t.yNow = y
+            t.yNow = screenY
             if (abs(y - t.y0) > host.dp(HANDLE_SLOP_DP)) host.cancel(t.hold)
             pullTo(t, y, time)
             return
@@ -307,13 +312,13 @@ class PopKeys(private val host: Host) {
         }
     }
 
-    fun up(id: Int, x: Float, y: Float, time: Long = android.os.SystemClock.uptimeMillis()) {
+    fun up(id: Int, x: Float, y: Float, time: Long = android.os.SystemClock.uptimeMillis(), screenY: Float = y) {
         val t = touches.remove(id) ?: return
         host.cancel(t.hold)
         host.cancel(t.repeat)
         when {
             t.swiping -> { t.path += Triple(x, y, time); sendSwipe(t) }
-            t.resizing -> resizeTo(t, y, done = true)
+            t.resizing -> resizeTo(t, screenY, done = true)
             t.onHandle -> {
                 pull = max(0f, y - t.y0)
                 val flicked = pull > host.dp(PULL_FLICK_MIN_DP) && t.speed > host.dp(PULL_FLICK_DP_PER_MS)
@@ -351,9 +356,9 @@ class PopKeys(private val host: Host) {
         host.invalidate()
     }
 
-    /** The grip at [y]: up is taller; a small catch, with a tick, at the default height. */
-    private fun resizeTo(t: Touch, y: Float, done: Boolean) {
-        val h = gripHeight(t.h0, (t.ry0 - y) / host.dp(1f), host.heightRange())
+    /** The grip at [screenY]: up is taller; a small catch, with a tick, at the default height. */
+    private fun resizeTo(t: Touch, screenY: Float, done: Boolean) {
+        val h = gripHeight(t.h0, (t.ry0 - screenY) / host.dp(1f), host.heightRange())
         if (h != lastShownHeight && (h == DEFAULT_HEIGHT_DP || h == host.heightRange().start || h == host.heightRange().endInclusive))
             host.haptic(HapticFeedbackConstants.CLOCK_TICK)
         lastShownHeight = h

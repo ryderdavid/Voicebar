@@ -86,9 +86,12 @@ class RenderVideoTest {
         /** View coordinates to the frame's (the dock sits at the frame's bottom). */
         fun toFrame(p: PointF) = PointF(p.x, p.y + (h - dock.height))
 
+        /** A touch at [p] in the view, which is at [toFrame]'s place on the screen (where the keyboard's grip measures it). */
         fun touch(action: Int, p: PointF) {
             if (action == MotionEvent.ACTION_DOWN) down = SystemClock.uptimeMillis()
-            val e = MotionEvent.obtain(down, SystemClock.uptimeMillis(), action, p.x, p.y, 0)
+            val screen = toFrame(p)
+            val e = MotionEvent.obtain(down, SystemClock.uptimeMillis(), action, screen.x, screen.y, 0)
+            e.offsetLocation(0f, p.y - screen.y)
             dock.dispatchTouchEvent(e); e.recycle()
         }
 

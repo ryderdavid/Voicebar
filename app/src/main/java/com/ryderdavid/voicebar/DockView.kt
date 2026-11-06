@@ -1338,15 +1338,18 @@ class DockView(context: Context, attrs: AttributeSet?) : View(context, attrs), K
         val oy = barTop
         if (e.actionMasked == MotionEvent.ACTION_DOWN) keysGesture = drawer == Drawer.KEYS && keys.contains(e.x, e.y - oy)
         if (!keysGesture) return false
+        // the view's coordinates to the screen's (the same for every finger and sample in one event): the
+        // handle's grip goes by the screen, since resizing moves the keyboard's window under the finger
+        val scr = e.rawY - e.y
         when (e.actionMasked) {
-            MotionEvent.ACTION_DOWN, MotionEvent.ACTION_POINTER_DOWN -> e.actionIndex.let { keys.down(e.getPointerId(it), e.getX(it), e.getY(it) - oy) }
+            MotionEvent.ACTION_DOWN, MotionEvent.ACTION_POINTER_DOWN -> e.actionIndex.let { keys.down(e.getPointerId(it), e.getX(it), e.getY(it) - oy, e.getY(it) + scr) }
             // every point the touchscreen reported since the last frame, for swipes
             MotionEvent.ACTION_MOVE -> for (i in 0 until e.pointerCount) {
-                for (h in 0 until e.historySize) keys.move(e.getPointerId(i), e.getHistoricalX(i, h), e.getHistoricalY(i, h) - oy, e.getHistoricalEventTime(h))
-                keys.move(e.getPointerId(i), e.getX(i), e.getY(i) - oy, e.eventTime)
+                for (h in 0 until e.historySize) keys.move(e.getPointerId(i), e.getHistoricalX(i, h), e.getHistoricalY(i, h) - oy, e.getHistoricalEventTime(h), e.getHistoricalY(i, h) + scr)
+                keys.move(e.getPointerId(i), e.getX(i), e.getY(i) - oy, e.eventTime, e.getY(i) + scr)
             }
-            MotionEvent.ACTION_POINTER_UP -> e.actionIndex.let { keys.up(e.getPointerId(it), e.getX(it), e.getY(it) - oy, e.eventTime) }
-            MotionEvent.ACTION_UP -> { keys.up(e.getPointerId(0), e.x, e.y - oy, e.eventTime); keysGesture = false }
+            MotionEvent.ACTION_POINTER_UP -> e.actionIndex.let { keys.up(e.getPointerId(it), e.getX(it), e.getY(it) - oy, e.eventTime, e.getY(it) + scr) }
+            MotionEvent.ACTION_UP -> { keys.up(e.getPointerId(0), e.x, e.y - oy, e.eventTime, e.y + scr); keysGesture = false }
             MotionEvent.ACTION_CANCEL -> { keys.cancel(); keysGesture = false }
         }
         return true

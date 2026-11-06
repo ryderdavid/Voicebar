@@ -225,12 +225,11 @@ class RenderDockTest {
         }
         // the handle held still: the grip, dragged up to a taller keyboard
         run {
-            fun handle() = dock.testKeys.testHandle.let { PointF(it.centerX(), it.centerY() + dock.testBarTop) }
-            val h = handle()
+            val h = dock.testKeys.testHandle.let { PointF(it.centerX(), it.centerY() + dock.testBarTop) }
             touch(MotionEvent.ACTION_DOWN, h); idle(PopKeys.HANDLE_HOLD_MS + 50)
             touch(MotionEvent.ACTION_MOVE, PointF(h.x, h.y - 50 * d)); idle(30)
             shot("13f-keys-grip")
-            touch(MotionEvent.ACTION_UP, handle()); idle(30)
+            touch(MotionEvent.ACTION_UP, PointF(h.x, h.y - 50 * d)); idle(30)
             Prefs.get(activity).edit().remove(Prefs.KEYS_HEIGHT_PORTRAIT).apply()
         }
     }
