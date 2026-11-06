@@ -271,7 +271,21 @@ class RenderVideoTest {
                     }
                     tap(cue("go")) { dock.testKeys.testSlot(1).let { PointF(it.centerX(), it.centerY() + dock.testBarTop) } }
                     at(cue("go") + 1) { field = Field("See you tomorrow ", false); dock.keySuggestions = emptyList() }
-                    drag(cue("pull"), 10, { dock.testKeys.testHandle.let { PointF(it.centerX(), it.centerY() + dock.testBarTop) } }, 0f, 150 * d)
+                    // the handle held still turns into the grip: up for taller, back down (to the default's catch) for shorter.
+                    // The finger stays put on the screen while the keyboard's window grows under it, so it's placed in
+                    // the frame's coordinates and turned back into the view's each frame.
+                    run {
+                        var x = 0f; var sy = 0f
+                        fun view(y: Float) = PointF(x, y - (h - dock.height))
+                        val up = 40 * d
+                        val hold = cue("hold")
+                        val taller = maxOf(cue("taller"), hold + 14)
+                        val shorter = maxOf(cue("shorter"), taller + 12)
+                        val steps = (1..10).map { i -> taller + i to { view(sy - up * i / 10f) } } +
+                            (1..10).map { i -> shorter + i to { view(sy - up + up * i / 10f) } }
+                        gesture(hold, { toFrame(dock.testKeys.testHandle.let { PointF(it.centerX(), it.centerY() + dock.testBarTop) }).also { x = it.x; sy = it.y }.let { view(it.y) } }, steps, shorter + 13)
+                    }
+                    drag(maxOf(cue("pull"), cue("shorter") + 16), 10, { dock.testKeys.testHandle.let { PointF(it.centerX(), it.centerY() + dock.testBarTop) } }, 0f, 150 * d)
                 }
                 "swipe" -> {
                     field = Field("Sounds ", false)

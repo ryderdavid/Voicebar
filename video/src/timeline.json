@@ -652,10 +652,10 @@
  {
   "id": "keyboard",
   "title": "Voicebar's keyboard",
-  "text": "Need to type? Tap ABC, and a full keyboard takes over the bar, with suggestions as you go. Pull its handle down to bring the bar back.",
+  "text": "Need to type? Tap ABC, and a full keyboard takes over the bar, with suggestions as you go. Hold its handle to make it taller or shorter, and pull it down to bring the bar back.",
   "audio": "narration/keyboard.mp3",
   "lead": 0.35,
-  "frames": 322,
+  "frames": 397,
   "words": [
    {
     "w": "Need",
@@ -670,127 +670,172 @@
    {
     "w": "type?",
     "start": 0.4,
-    "end": 1.2
+    "end": 1.12
    },
    {
     "w": "Tap",
-    "start": 1.4,
-    "end": 1.6
+    "start": 1.32,
+    "end": 1.52
    },
    {
     "w": "ABC,",
-    "start": 1.68,
-    "end": 2.853
+    "start": 1.6,
+    "end": 2.64
    },
    {
     "w": "and",
-    "start": 2.907,
-    "end": 2.96
+    "start": 2.68,
+    "end": 2.72
    },
    {
     "w": "a",
-    "start": 3.04,
-    "end": 3.12
+    "start": 2.8,
+    "end": 2.96
    },
    {
     "w": "full",
-    "start": 3.2,
-    "end": 3.44
+    "start": 3.08,
+    "end": 3.2
    },
    {
     "w": "keyboard",
-    "start": 3.68,
-    "end": 3.92
+    "start": 3.28,
+    "end": 3.76
    },
    {
     "w": "takes",
+    "start": 3.88,
+    "end": 4
+   },
+   {
+    "w": "over",
     "start": 4.08,
     "end": 4.24
    },
    {
-    "w": "over",
+    "w": "the",
     "start": 4.32,
     "end": 4.4
    },
    {
-    "w": "the",
-    "start": 4.48,
-    "end": 4.56
-   },
-   {
     "w": "bar,",
-    "start": 4.84,
-    "end": 5.173
+    "start": 4.68,
+    "end": 5.013
    },
    {
     "w": "with",
-    "start": 5.227,
-    "end": 5.28
+    "start": 5.067,
+    "end": 5.12
    },
    {
     "w": "suggestions",
-    "start": 5.36,
-    "end": 6
+    "start": 5.16,
+    "end": 5.84
    },
    {
     "w": "as",
+    "start": 5.92,
+    "end": 6
+   },
+   {
+    "w": "you",
     "start": 6.08,
     "end": 6.16
    },
    {
-    "w": "you",
-    "start": 6.2,
-    "end": 6.24
+    "w": "go.",
+    "start": 6.56,
+    "end": 7
    },
    {
-    "w": "go.",
-    "start": 6.32,
+    "w": "Hold",
+    "start": 7.04,
     "end": 7.2
    },
    {
-    "w": "Pull",
-    "start": 7.28,
-    "end": 7.36
-   },
-   {
     "w": "its",
-    "start": 7.44,
-    "end": 7.52
+    "start": 7.28,
+    "end": 7.44
    },
    {
     "w": "handle",
-    "start": 7.6,
-    "end": 7.92
-   },
-   {
-    "w": "down",
-    "start": 8,
-    "end": 8.32
+    "start": 7.64,
+    "end": 7.84
    },
    {
     "w": "to",
+    "start": 7.92,
+    "end": 8
+   },
+   {
+    "w": "make",
+    "start": 8.08,
+    "end": 8.16
+   },
+   {
+    "w": "it",
+    "start": 8.24,
+    "end": 8.32
+   },
+   {
+    "w": "taller",
     "start": 8.4,
-    "end": 8.48
+    "end": 8.88
    },
    {
-    "w": "bring",
-    "start": 8.56,
-    "end": 8.64
-   },
-   {
-    "w": "the",
-    "start": 8.72,
-    "end": 8.8
-   },
-   {
-    "w": "bar",
-    "start": 8.92,
+    "w": "or",
+    "start": 8.96,
     "end": 9.04
    },
    {
-    "w": "back.",
-    "start": 9.12,
+    "w": "shorter,",
+    "start": 9.16,
+    "end": 9.813
+   },
+   {
+    "w": "and",
+    "start": 9.867,
     "end": 9.92
+   },
+   {
+    "w": "pull",
+    "start": 10,
+    "end": 10.08
+   },
+   {
+    "w": "it",
+    "start": 10.16,
+    "end": 10.32
+   },
+   {
+    "w": "down",
+    "start": 10.52,
+    "end": 10.72
+   },
+   {
+    "w": "to",
+    "start": 10.8,
+    "end": 10.88
+   },
+   {
+    "w": "bring",
+    "start": 10.96,
+    "end": 11.04
+   },
+   {
+    "w": "the",
+    "start": 11.12,
+    "end": 11.2
+   },
+   {
+    "w": "bar",
+    "start": 11.32,
+    "end": 11.44
+   },
+   {
+    "w": "back.",
+    "start": 11.88,
+    "end": 12.4
    }
   ]
  },

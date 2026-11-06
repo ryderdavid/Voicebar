@@ -403,7 +403,7 @@
     <string name="tip_finish_title">Tap to finish</string>
     <string name="tip_finish">Or swipe the pill right to finish and send, left to throw it away. ⌫ still works while you talk.</string>
     <string name="tip_abc_title">Need to type?</string>
-    <string name="tip_abc">Tap ABC for Voicebar\'s keyboard; pull its handle down to bring the bar back. Hold ABC to switch to Gboard; the mic button on Gboard brings you back here.</string>
+    <string name="tip_abc">Tap ABC for Voicebar\'s keyboard; pull its handle down to bring the bar back, or hold the handle to make the keyboard taller or shorter. Hold ABC to switch to Gboard; the mic button on Gboard brings you back here.</string>
     <string name="tip_cursor_title">Move the cursor</string>
     <string name="tip_cursor">Tap for a trackpad with select all, cut, copy and paste. Or slide along the Voice pill.</string>
     <string name="tip_menu_title">The menu</string>

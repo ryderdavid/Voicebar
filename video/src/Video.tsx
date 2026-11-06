@@ -35,7 +35,7 @@ const Caption: React.FC<{s: Scene; f: number}> = ({s, f}) => {
   const t = f / FPS - s.lead;
   return (
     // a longer line steps down a size, so it stays above the phone (at most five lines)
-    <div style={{position: 'absolute', left: 80, right: 80, top: 250, font: `400 ${s.text.length > 180 ? 38 : 46}px/1.32 ${FONT}`, color: C.text}}>
+    <div style={{position: 'absolute', left: 80, right: 80, top: 250, font: `400 ${s.text.length > 150 ? 38 : 46}px/1.32 ${FONT}`, color: C.text}}>
       {s.words.map((w, i) => <span key={i} style={{opacity: ease(t, w.start - 0.05, w.start + 0.12, 0.28, 1)}}>{w.w} </span>)}
     </div>
   );
@@ -257,7 +257,7 @@ const Scene45: React.FC<{s: Scene}> = ({s}) => {
     <AbsoluteFill style={{opacity: fadeOut}}>
       <div style={{position: 'absolute', left: 70, right: 70, top: 108, font: `700 64px ${FONT}`, color: C.text, letterSpacing: -1,
         opacity: ease(f, 0, 10), transform: `translateY(${(1 - ease(f, 0, 14)) * 20}px)`}}>{s.title}</div>
-      <div style={{position: 'absolute', left: 70, right: 70, top: 196, font: `400 ${s.text.length > 180 ? 30 : 34}px/1.3 ${FONT}`, color: C.text}}>
+      <div style={{position: 'absolute', left: 70, right: 70, top: 196, font: `400 ${s.text.length > 150 ? 30 : 34}px/1.3 ${FONT}`, color: C.text}}>
         {s.words.map((w, i) => <span key={i} style={{opacity: ease(t, w.start - 0.05, w.start + 0.12, 0.28, 1)}}>{w.w} </span>)}
       </div>
       {/* the floating scene moves the bar up the screen: it shows the whole screen, scaled to fit */}
