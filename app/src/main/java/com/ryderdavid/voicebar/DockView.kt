@@ -311,6 +311,8 @@ class DockView(context: Context, attrs: AttributeSet?) : View(context, attrs), K
         floatFy = prefs.getFloat(Prefs.FLOAT_Y, 1f).coerceIn(0f, 1f)
         parked = prefs.getBoolean(Prefs.FLOAT_PARKED, true)
         upright = prefs.getBoolean(Prefs.BAR_UPRIGHT, false)
+        keysHeightPortrait = prefs.getInt(Prefs.KEYS_HEIGHT_PORTRAIT, PopKeys.DEFAULT_HEIGHT_DP.toInt()).toFloat()
+        keysHeightLandscape = prefs.getInt(Prefs.KEYS_HEIGHT_LANDSCAPE, PopKeys.DEFAULT_HEIGHT_DP.toInt()).toFloat()
         own.clear()
         for ((act, slot) in ownSlots()) {
             val shown = if (floating) previewFloatKey else previewKeys[act]
@@ -376,7 +378,19 @@ class DockView(context: Context, attrs: AttributeSet?) : View(context, attrs), K
     private var bottomInset = 0
     private var insetOverride = -1
     private val barH get() = dp(BAR_DP)
-    private val drawerPx get() = dp(if (roomFor == Drawer.KEYS) KEYS_DP else DRAWER_DP)
+    private val drawerPx get() = dp(if (roomFor == Drawer.KEYS) keysDp() else DRAWER_DP)
+    /** The keyboard's height above the bar, in dp: set with its handle's grip, one for each orientation. */
+    private var keysHeightPortrait = PopKeys.DEFAULT_HEIGHT_DP
+    private var keysHeightLandscape = PopKeys.DEFAULT_HEIGHT_DP
+    private val landscape get() = resources.configuration.orientation == android.content.res.Configuration.ORIENTATION_LANDSCAPE
+    /** How tall the keyboard may go here: [PopKeys.MAX_HEIGHT_DP], or less on a short (sideways) screen, so the app keeps room. */
+    private fun keysRange(): ClosedFloatingPointRange<Float> {
+        val screen = resources.configuration.screenHeightDp.takeIf { it > 0 }?.toFloat() ?: Float.MAX_VALUE
+        // never short of the default, which it's always had
+        val max = min(PopKeys.MAX_HEIGHT_DP, max(PopKeys.DEFAULT_HEIGHT_DP, screen * KEYS_MAX_SCREEN))
+        return PopKeys.MIN_HEIGHT_DP..max
+    }
+    private fun keysDp(): Float = (if (landscape) keysHeightLandscape else keysHeightPortrait).coerceIn(keysRange())
     /** The panel the drawer's room is sized for: the one open, or the one closing. */
     private var roomFor = Drawer.NONE
     /** The drawer's room stays while a closing panel shrinks back into its pill. */
@@ -1161,6 +1175,8 @@ class DockView(context: Context, attrs: AttributeSet?) : View(context, attrs), K
                 if (abs(a.target[i] - a.v[i]) > 0.5f || abs(a.vel[i]) > 1f) moving = true else { a.v[i] = a.target[i]; a.vel[i] = 0f }
             }
             a.v[5] = a.v[5].coerceIn(0f, 1f)
+            // the grip moves the keyboard's edge with the finger, not after it
+            if (a.id == "keysPanel" && keys.resizing) { System.arraycopy(a.target, 0, a.v, 0, 5); for (i in 0 until 5) a.vel[i] = 0f }
             a.rect.set(a.v[0], a.v[1], a.v[2], a.v[3])
         }
         anims.entries.removeAll { !it.value.present && it.value.v[5] <= 0.01f && it.value.target[5] == 0f }
@@ -1220,6 +1236,15 @@ class DockView(context: Context, attrs: AttributeSet?) : View(context, attrs), K
         override fun menu(anchor: RectF) = openMenu(anchor)
         override fun gboard() { resumeAfterDrawer = false; setDrawer(Drawer.NONE); onUsed?.invoke("abc"); listener?.onSwitchToGboard() }
         override fun swipe(points: List<com.ryderdavid.voicebar.swipe.SwipeDecoder.Point>, keys: FloatArray, caps: Int) { listener?.onSwipe(points, keys, caps) }
+        override fun keysHeight() = keysDp()
+        override fun heightRange() = keysRange()
+        override fun resizeTo(dp: Float, done: Boolean) {
+            // the window grows or shrinks with it, the app making room as for any keyboard
+            if (landscape) keysHeightLandscape = dp else keysHeightPortrait = dp
+            requestLayout()
+            invalidate()
+            if (done && !preview) Prefs.get(context).edit().putInt(if (landscape) Prefs.KEYS_HEIGHT_LANDSCAPE else Prefs.KEYS_HEIGHT_PORTRAIT, dp.toInt()).apply()
+        }
     })
 
     override var keySuggestions: List<String>
@@ -4095,8 +4120,8 @@ class DockView(context: Context, attrs: AttributeSet?) : View(context, attrs), K
         /** After a pause for the pad or keyboard: how often, and how many times, to check the polish is in before listening again. */
         const val RESUME_POLL_MS = 120L
         const val RESUME_TRIES = 60
-        /** The keyboard's room above the bar: the handle, suggestions and three rows (the fourth is in the bar's row). */
-        const val KEYS_DP = 234f
+        /** The keyboard's grip goes no taller than this share of the screen's height (sideways, say), short of the default. */
+        const val KEYS_MAX_SCREEN = 0.6f
         /** Holding the seven-button bar's own key this long opens its choices. */
         const val PICKER_HOLD_MS = 350L
         /** Holding Voice this long, at rest, starts a fix by voice. */

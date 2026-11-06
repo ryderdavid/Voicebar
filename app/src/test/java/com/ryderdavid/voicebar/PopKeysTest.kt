@@ -19,6 +19,8 @@ class PopKeysTest {
     private val haptics = mutableListOf<Int>()
     private val swipes = mutableListOf<Triple<List<com.ryderdavid.voicebar.swipe.SwipeDecoder.Point>, FloatArray, Int>>()
     private lateinit var keys: PopKeys
+    private var height = PopKeys.DEFAULT_HEIGHT_DP
+    private val resizes = mutableListOf<Pair<Float, Boolean>>()
 
     @Before fun setUp() {
         keys = PopKeys(object : PopKeys.Host {
@@ -34,6 +36,8 @@ class PopKeysTest {
             override fun menu(anchor: android.graphics.RectF) { out += "menu" }
             override fun gboard() { out += "gboard" }
             override fun swipe(points: List<com.ryderdavid.voicebar.swipe.SwipeDecoder.Point>, keys: FloatArray, caps: Int) { swipes += Triple(points, keys, caps) }
+            override fun keysHeight() = height
+            override fun resizeTo(dp: Float, done: Boolean) { height = dp; resizes += dp to done }
         })
         keys.layout(RectF(0f, -230f, 440f, 50f))
     }
@@ -177,6 +181,65 @@ class PopKeysTest {
         keys.move(0, h.centerX(), h.centerY() + 80f); keys.up(0, h.centerX(), h.centerY() + 80f)
         assertTrue(closed)
         assertEquals(emptyList(), out)
+    }
+
+    @Test fun holdingTheHandleStillMakesItAGripThatSetsTheHeight() {
+        val h = keys.testHandle
+        keys.down(0, h.centerX(), h.centerY())
+        // a tremor while it's held isn't a pull
+        keys.move(0, h.centerX(), h.centerY() + 3f)
+        elapse()
+        assertTrue(keys.resizing)
+        assertEquals(android.view.HapticFeedbackConstants.LONG_PRESS, haptics.last(), "a firm tick: it's the grip")
+        assertEquals(0f, keys.pull, "the panel is back where it sits")
+        // up is taller, from where the finger was when it took
+        keys.move(0, h.centerX(), h.centerY() + 3f - 40f)
+        assertEquals(274f to false, resizes.last())
+        // near the default it catches there, with a tick
+        val ticks = haptics.size
+        keys.move(0, h.centerX(), h.centerY() + 3f + 4f)
+        assertEquals(234f, height)
+        assertEquals(ticks + 1, haptics.size)
+        assertEquals(android.view.HapticFeedbackConstants.CLOCK_TICK, haptics.last())
+        // down far past the bottom: the least it goes, and it never closes
+        keys.move(0, h.centerX(), h.centerY() + 300f)
+        assertEquals(PopKeys.MIN_HEIGHT_DP, height)
+        keys.up(0, h.centerX(), h.centerY() + 300f)
+        assertEquals(PopKeys.MIN_HEIGHT_DP to true, resizes.last(), "let go: kept")
+        assertFalse(closed)
+        assertFalse(keys.resizing)
+        assertEquals(emptyList(), out)
+    }
+
+    @Test fun movingTheHandleBeforeTheHoldIsAPullNotAGrip() {
+        val h = keys.testHandle
+        keys.down(0, h.centerX(), h.centerY())
+        keys.move(0, h.centerX(), h.centerY() + 20f)
+        elapse()
+        assertFalse(keys.resizing)
+        assertEquals(20f, keys.pull)
+        keys.up(0, h.centerX(), h.centerY() + 20f)
+        assertTrue(resizes.isEmpty())
+        assertFalse(closed)
+    }
+
+    @Test fun aResizeCutShortKeepsItsHeight() {
+        val h = keys.testHandle
+        keys.down(0, h.centerX(), h.centerY()); elapse()
+        keys.move(0, h.centerX(), h.centerY() - 30f)
+        keys.cancel()
+        assertEquals(264f to true, resizes.last())
+        assertFalse(keys.resizing)
+    }
+
+    @Test fun theGripsHeightIsWholeCaughtAtTheDefaultAndInRange() {
+        val range = PopKeys.MIN_HEIGHT_DP..PopKeys.MAX_HEIGHT_DP
+        assertEquals(234f, PopKeys.gripHeight(200f, 30f, range))
+        assertEquals(241f, PopKeys.gripHeight(234f, 7.4f, range))
+        assertEquals(PopKeys.MAX_HEIGHT_DP, PopKeys.gripHeight(300f, 90f, range))
+        assertEquals(PopKeys.MIN_HEIGHT_DP, PopKeys.gripHeight(200f, -90f, range))
+        assertEquals("Default", PopKeys.gripLabel(234f))
+        assertEquals("120%", PopKeys.gripLabel(281f))
     }
 
     @Test fun aQuickFlickOfTheHandleClosesIt() {

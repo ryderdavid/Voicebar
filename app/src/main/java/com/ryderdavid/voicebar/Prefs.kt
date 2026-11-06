@@ -113,6 +113,9 @@ object Prefs {
     const val ABC_TAP_KEYS = "keys"
     const val ABC_TAP_GBOARD = "gboard"
     const val DEFAULT_ABC_TAP = ABC_TAP_KEYS
+    /** Voicebar's keyboard's height above the bar, in dp (set by holding its handle), upright and sideways. */
+    const val KEYS_HEIGHT_PORTRAIT = "keys_height_portrait"
+    const val KEYS_HEIGHT_LANDSCAPE = "keys_height_landscape"
     /** Sliding across the keyboard's letters types a word (FUTO Swipe). */
     const val SWIPE_TYPING = "swipe_typing"
     const val DEFAULT_SWIPE_TYPING = true

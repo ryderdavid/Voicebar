@@ -66,10 +66,10 @@ class RenderSettingsTest {
     }
 
     /** The Look page whole, to see the bar-layout options with their live previews. */
-    @Config(qualifiers = "w454dp-h1400dp-port-440dpi")
+    @Config(qualifiers = "w454dp-h2000dp-port-440dpi")
     @Test fun lookTall() = renderLook("look-tall")
 
-    @Config(qualifiers = "w454dp-h1400dp-port-night-440dpi")
+    @Config(qualifiers = "w454dp-h2000dp-port-night-440dpi")
     @Test fun lookTallDark() = renderLook("look-tall-dark")
 
     /** Millennial mode's checks: search boxes on, then everywhere on top (the other two checked and dimmed). */

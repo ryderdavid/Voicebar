@@ -130,6 +130,11 @@
     <string name="abc_tap_keys_summary">A full keyboard with suggestions pops up and takes over the bar\'s row; pull its handle down to bring the bar back. Hold ABC for Gboard.</string>
     <string name="abc_tap_gboard">Tap for Gboard</string>
     <string name="abc_tap_gboard_summary">Gboard takes over for typing. Hold ABC for Voicebar\'s keyboard.</string>
+    <string name="keys_height_portrait">Keyboard height, upright</string>
+    <string name="keys_height_landscape">Keyboard height, sideways</string>
+    <string name="keys_height_summary">Or hold the handle at the top of the keyboard until it ticks, then drag it up or down.</string>
+    <string name="keys_height_reset">Reset keyboard height</string>
+    <string name="keys_height_reset_summary">Both back to the default</string>
     <string name="bar_style">Bar style</string>
     <string name="bar_style_docked">Docked</string>
     <string name="bar_style_docked_summary">Across the bottom of the screen</string>

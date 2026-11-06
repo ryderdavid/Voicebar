@@ -1274,6 +1274,29 @@ class DockViewTest {
         touch(MotionEvent.ACTION_UP, b)
     }
 
+    @Test fun holdingTheKeyboardsHandleResizesItAndTheHeightIsKept() {
+        tap(DockView.Act.KEYBOARD)
+        relayout()
+        val before = dock.height
+        val h = dock.testKeys.testHandle
+        val p = PointF(h.centerX(), h.centerY() + dock.testBarTop)
+        touch(MotionEvent.ACTION_DOWN, p); idle(PopKeys.HANDLE_HOLD_MS + 50)
+        assertTrue(dock.testKeys.resizing)
+        // up 40 dp: the window grows with it (the same spot on the screen is 40 dp lower in the taller view)
+        touch(MotionEvent.ACTION_MOVE, PointF(p.x, p.y - 40 * d))
+        relayout()
+        assertEquals(before + 40 * d, dock.height.toFloat(), 2f)
+        touch(MotionEvent.ACTION_UP, p); idle(20)
+        assertEquals(DockView.Drawer.KEYS, dock.drawer, "the grip never closes it")
+        assertEquals(274, Prefs.get(activity).getInt(Prefs.KEYS_HEIGHT_PORTRAIT, 0))
+        assertFalse(Prefs.get(activity).contains(Prefs.KEYS_HEIGHT_LANDSCAPE), "sideways keeps its own")
+        // closed and opened again, and after the settings are read again: still that height
+        pullKeysDown(); relayout()
+        dock.reloadSettings()
+        tap(DockView.Act.KEYBOARD); relayout()
+        assertEquals(before + 40 * d, dock.height.toFloat(), 2f)
+    }
+
     @Test fun abcTapOpensOurKeyboardAndAHoldHandsOffToGboard() {
         tap(DockView.Act.KEYBOARD)
         relayout()

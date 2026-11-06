@@ -16,7 +16,8 @@ import kotlin.math.min
 /**
  * Voicebar's own keyboard: a full QWERTY that pops up from ABC and takes over the bar's row too,
  * so its bottom row (?123, ⋮, comma, space, period, ↵) is where the thumbs already are. Pull the
- * handle down to put the bar back; ⋮ opens the bar's menu, and held, hands over to Gboard.
+ * handle down to put the bar back (hold it still instead and it's a grip that sets the keyboard's
+ * height); ⋮ opens the bar's menu, and held, hands over to Gboard.
  * Suggestions across the top; shift (tap once, double-tap to lock) and the field's own
  * capitals; ?123 and =\< pages; hold a key for its accents or number and slide to one; slide on
  * space to move the cursor; hold ⌫ to keep deleting; a second thumb types the first thumb's key at
@@ -47,6 +48,11 @@ class PopKeys(private val host: Host) {
          * both in the [0, 1] frame of the letter rows. [caps]: 0 none, 1 a capital, 2 all capitals.
          */
         fun swipe(points: List<com.ryderdavid.voicebar.swipe.SwipeDecoder.Point>, keys: FloatArray, caps: Int) {}
+        /** The keyboard's height above the bar, in dp, and how far the grip may take it. */
+        fun keysHeight(): Float = DEFAULT_HEIGHT_DP
+        fun heightRange(): ClosedFloatingPointRange<Float> = MIN_HEIGHT_DP..MAX_HEIGHT_DP
+        /** The grip dragged: the keyboard's height is now [dp]; [done] when it's let go (keep it). */
+        fun resizeTo(dp: Float, done: Boolean) {}
     }
 
     enum class Page { LETTERS, NUMBERS, SYMBOLS }
@@ -176,6 +182,12 @@ class PopKeys(private val host: Host) {
         var sliding = false
         var slideX = 0f
         var onHandle = false
+        /** The handle held still: it's the resize grip, and the height it started from and where. */
+        var resizing = false
+        var h0 = 0f
+        var ry0 = 0f
+        /** Where the finger is now, for where the grip starts from. */
+        var yNow = y0
         /** The handle's last point and how fast it was moving down (px per ms), for a flick. */
         var lastY = y0
         var lastAt = android.os.SystemClock.uptimeMillis()
@@ -228,6 +240,8 @@ class PopKeys(private val host: Host) {
                 host.cancel(settle)
                 // a light tick: the handle's in hand
                 host.haptic(if (android.os.Build.VERSION.SDK_INT >= 30) HapticFeedbackConstants.GESTURE_START else HapticFeedbackConstants.CLOCK_TICK)
+                // held still, it turns into the grip
+                host.post(t.hold, HANDLE_HOLD_MS)
             }
             strip.contains(x, y) -> t.slot = slots.indexOfFirst { it.contains(x, y) }
             else -> {
@@ -247,7 +261,14 @@ class PopKeys(private val host: Host) {
 
     fun move(id: Int, x: Float, y: Float, time: Long = android.os.SystemClock.uptimeMillis()) {
         val t = touches[id] ?: return
-        if (t.onHandle) { pullTo(t, y, time); return }
+        if (t.resizing) { resizeTo(t, y, done = false); return }
+        if (t.onHandle) {
+            // moved before the hold: a pull, as ever
+            t.yNow = y
+            if (abs(y - t.y0) > host.dp(HANDLE_SLOP_DP)) host.cancel(t.hold)
+            pullTo(t, y, time)
+            return
+        }
         val k = t.key ?: return
         if (k.kind == Kind.CHAR) t.path += Triple(x, y, time)
         // a letter's finger sliding past its neighbor (rolling onto the next key is still a tap on it),
@@ -292,6 +313,7 @@ class PopKeys(private val host: Host) {
         host.cancel(t.repeat)
         when {
             t.swiping -> { t.path += Triple(x, y, time); sendSwipe(t) }
+            t.resizing -> resizeTo(t, y, done = true)
             t.onHandle -> {
                 pull = max(0f, y - t.y0)
                 val flicked = pull > host.dp(PULL_FLICK_MIN_DP) && t.speed > host.dp(PULL_FLICK_DP_PER_MS)
@@ -306,12 +328,41 @@ class PopKeys(private val host: Host) {
     }
 
     fun cancel() {
+        // a resize cut short keeps the height it got to
+        if (resizing) host.resizeTo(lastShownHeight, true)
         for (t in touches.values) { host.cancel(t.hold); host.cancel(t.repeat) }
         touches.clear()
         host.cancel(settle)
         pull = 0f
         host.invalidate()
     }
+
+    /** True while the handle is the resize grip. */
+    val resizing get() = touches.values.any { it.resizing }
+
+    /** The handle held still: a firm tick, the panel back where it sits, and it's the grip. */
+    private fun startResize(t: Touch) {
+        t.resizing = true
+        t.h0 = host.keysHeight()
+        t.ry0 = t.yNow
+        pull = 0f
+        lastShownHeight = t.h0
+        host.haptic(HapticFeedbackConstants.LONG_PRESS)
+        host.invalidate()
+    }
+
+    /** The grip at [y]: up is taller; a small catch, with a tick, at the default height. */
+    private fun resizeTo(t: Touch, y: Float, done: Boolean) {
+        val h = gripHeight(t.h0, (t.ry0 - y) / host.dp(1f), host.heightRange())
+        if (h != lastShownHeight && (h == DEFAULT_HEIGHT_DP || h == host.heightRange().start || h == host.heightRange().endInclusive))
+            host.haptic(HapticFeedbackConstants.CLOCK_TICK)
+        lastShownHeight = h
+        host.resizeTo(h, done)
+        host.invalidate()
+    }
+
+    /** The height the grip shows: the last one it set (the keyboard's, outside a resize). */
+    private var lastShownHeight = DEFAULT_HEIGHT_DP
 
     /** The handle pulled to [y]: the panel follows the finger down (not up past where it sits). */
     private fun pullTo(t: Touch, y: Float, time: Long) {
@@ -336,6 +387,7 @@ class PopKeys(private val host: Host) {
     }
 
     private fun held(t: Touch) {
+        if (t.onHandle) { if (touches[t.id] === t) startResize(t); return }
         val k = t.key ?: return
         if (t.done || touches[t.id] !== t) return
         // ⋮ held: Gboard
@@ -411,10 +463,12 @@ class PopKeys(private val host: Host) {
 
     fun draw(canvas: Canvas, pal: Palette, al: Float) {
         if (card.isEmpty) return
-        // the handle: pull it down to close
-        fill.color = alpha(pal.onCardinal, al * 0.45f)
-        val hw = host.dp(18f)
-        canvas.drawRoundRect(card.centerX() - hw, handle.centerY() - host.dp(2f), card.centerX() + hw, handle.centerY() + host.dp(2f), host.dp(2f), host.dp(2f), fill)
+        // the handle: pull it down to close, or hold it for the grip
+        if (resizing) drawGrip(canvas, pal, al) else {
+            fill.color = alpha(pal.onCardinal, al * 0.45f)
+            val hw = host.dp(18f)
+            canvas.drawRoundRect(card.centerX() - hw, handle.centerY() - host.dp(2f), card.centerX() + hw, handle.centerY() + host.dp(2f), host.dp(2f), host.dp(2f), fill)
+        }
         drawStrip(canvas, pal, al)
         val pressedKeys = touches.values.filter { !it.done && it.choices == null && !it.swiping }.mapNotNull { it.key }.toSet()
         for (row in rows) for (k in row) if (k.kind != Kind.SPACER) drawKey(canvas, pal, al, k, k in pressedKeys)
@@ -425,6 +479,29 @@ class PopKeys(private val host: Host) {
             if (t.choices != null) drawChoices(canvas, pal, al, t)
             else if (!t.done && k.kind == Kind.CHAR) drawPreview(canvas, pal, al, k)
         }
+    }
+
+    /** The resize grip: a wider pill in the command color, ⌃ and ⌄ either side of the height. */
+    private fun drawGrip(canvas: Canvas, pal: Palette, al: Float) {
+        val hw = host.dp(GRIP_W_DP) / 2
+        val hh = host.dp(GRIP_H_DP) / 2
+        val cx = card.centerX(); val cy = handle.centerY()
+        fill.color = alpha(pal.command, al)
+        canvas.drawRoundRect(cx - hw, cy - hh, cx + hw, cy + hh, hh, hh, fill)
+        stroke.color = alpha(pal.onCommand, al)
+        stroke.strokeWidth = host.dp(1.8f)
+        val c = host.dp(3.5f)
+        for ((x, up) in listOf(cx - hw + host.dp(14f) to true, cx + hw - host.dp(14f) to false)) {
+            val tip = if (up) cy - c / 2 else cy + c / 2
+            val wing = if (up) cy + c / 2 else cy - c / 2
+            path.reset(); path.moveTo(x - c, wing); path.lineTo(x, tip); path.lineTo(x + c, wing)
+            canvas.drawPath(path, stroke)
+        }
+        label.textSize = host.dp(12f)
+        label.typeface = Typeface.DEFAULT_BOLD
+        label.color = alpha(pal.onCommand, al)
+        canvas.drawText(gripLabel(lastShownHeight), cx, cy - (label.descent() + label.ascent()) / 2, label)
+        label.typeface = Typeface.DEFAULT
     }
 
     private fun drawStrip(canvas: Canvas, pal: Palette, al: Float) {
@@ -597,6 +674,28 @@ class PopKeys(private val host: Host) {
     @androidx.annotation.VisibleForTesting internal fun testChoices(id: Int): List<RectF>? = touches[id]?.choiceRects?.takeIf { touches[id]?.choices != null }
 
     companion object {
+        /** The keyboard's height above the bar (the handle, suggestions and three rows), and the grip's range. */
+        const val DEFAULT_HEIGHT_DP = 234f
+        const val MIN_HEIGHT_DP = 170f
+        const val MAX_HEIGHT_DP = 330f
+        /** The handle held this long without moving this far turns into the grip. */
+        const val HANDLE_HOLD_MS = 400L
+        const val HANDLE_SLOP_DP = 8f
+        /** The grip catches at the default height within this much. */
+        const val HEIGHT_DETENT_DP = 6f
+        const val GRIP_W_DP = 116f
+        const val GRIP_H_DP = 18f
+
+        /** Where the grip, started at [h0] and dragged up by [dyDp], puts the keyboard: whole dp, in [range], caught at the default. */
+        fun gripHeight(h0: Float, dyDp: Float, range: ClosedFloatingPointRange<Float>): Float {
+            val h = Math.round(h0 + dyDp).toFloat()
+            val caught = if (abs(h - DEFAULT_HEIGHT_DP) < HEIGHT_DETENT_DP) DEFAULT_HEIGHT_DP else h
+            return caught.coerceIn(range)
+        }
+
+        /** The height as the grip and the settings show it: "Default", or a share of the default. */
+        fun gripLabel(h: Float): String = if (Math.round(h) == Math.round(DEFAULT_HEIGHT_DP)) "Default" else "${Math.round(h / DEFAULT_HEIGHT_DP * 100)}%"
+
         const val HANDLE_DP = 18f
         /** The handle pulled this far down and let go closes the keyboard... */
         const val PULL_CLOSE_DP = 56f
