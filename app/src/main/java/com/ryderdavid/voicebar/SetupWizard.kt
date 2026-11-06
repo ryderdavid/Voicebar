@@ -362,7 +362,6 @@ private fun LazyListScope.mic(state: WizardState, actions: WizardActions) {
     group(null, listOf(
         { StatusRow(Icons.Rounded.Mic, stringResource(R.string.voice_mic_title), state.setup.mic, stringResource(R.string.wiz_mic_todo), stringResource(R.string.wiz_allowed)) },
         { InfoRow(Icons.Rounded.RecordVoiceOver, stringResource(R.string.wiz_mic_when), stringResource(R.string.wiz_mic_when_body)) },
-        { InfoRow(Icons.Rounded.Lock, stringResource(R.string.wiz_mic_wake), stringResource(R.string.wiz_mic_wake_body)) },
     ))
 }
 
@@ -542,7 +541,6 @@ private fun LazyListScope.companion(state: WizardState, actions: WizardActions) 
     }
     group(R.string.wiz_co_gets, listOf(
         { InfoRow(Icons.Rounded.KeyboardReturn, stringResource(R.string.wiz_co_back), stringResource(R.string.wiz_co_back_body)) },
-        { InfoRow(Icons.Rounded.TouchApp, stringResource(R.string.wiz_co_hands), stringResource(R.string.wiz_co_hands_body)) },
         { InfoRow(Icons.Rounded.Spellcheck, stringResource(R.string.wiz_co_names), stringResource(R.string.wiz_co_names_body)) },
     ))
     item { Footnote(stringResource(R.string.wiz_co_foot)) }

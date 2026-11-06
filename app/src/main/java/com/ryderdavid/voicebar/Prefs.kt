@@ -69,20 +69,9 @@ object Prefs {
     const val WAY_BACK_WARNED_AT = "way_back_warned_at"
 
     const val SETUP_DONE = "setup_done"
-    /** Hands-free mode ("voice bar, hands free"): control the phone by voice. */
-    const val HANDS_FREE = "hands_free"
-    const val DEFAULT_HANDS_FREE = true
-    /** Listen for "voice bar, hands free" everywhere, not only while a keyboard is up. */
-    const val HANDS_FREE_ANYWHERE = "hands_free_anywhere"
-    const val DEFAULT_HANDS_FREE_ANYWHERE = false
-    /** The Claude model that plans hands-free steps (default Haiku). */
-    const val HANDS_FREE_MODEL = "hands_free_model"
     /** Read the screen's text when dictation starts, as context for recognition and cleanup. */
     const val SCREEN_CONTEXT = "screen_context"
     const val DEFAULT_SCREEN_CONTEXT = true
-    /** Listen on the phone for "voice bar, listen" while a keyboard is up and idle (the bar, or over Gboard). */
-    const val WAKE_WORD = "wake_word"
-    const val DEFAULT_WAKE_WORD = true
     const val GBOARD_BUBBLE_X = "gboard_bubble_x"
     const val GBOARD_BUBBLE_GAP = "gboard_bubble_gap"
     /** How the way back from Gboard looks: a bar on top of Gboard, a button in its voice-key spot, or a floating bubble. */

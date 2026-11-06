@@ -616,9 +616,6 @@ private fun VoicePage(setup: SettingsActivity.Setup, refresh: () -> Unit, onBack
     val (cleanup, setCleanup) = boolPref(Prefs.CLEANUP, Prefs.DEFAULT_CLEANUP)
     val (screenContext, setScreenContext) = boolPref(Prefs.SCREEN_CONTEXT, Prefs.DEFAULT_SCREEN_CONTEXT)
     val (commands, setCommands) = boolPref(Prefs.VOICE_COMMANDS, Prefs.DEFAULT_VOICE_COMMANDS)
-    val (wake, setWake) = boolPref(Prefs.WAKE_WORD, Prefs.DEFAULT_WAKE_WORD)
-    val (handsFree, setHandsFree) = boolPref(Prefs.HANDS_FREE, Prefs.DEFAULT_HANDS_FREE)
-    val (anywhere, setAnywhere) = boolPref(Prefs.HANDS_FREE_ANYWHERE, Prefs.DEFAULT_HANDS_FREE_ANYWHERE)
     val (silence, setSilence) = intPref(Prefs.SILENCE_TIMEOUT, Prefs.DEFAULT_SILENCE_TIMEOUT, Prefs.SILENCE_TIMEOUT_RANGE)
     var keysVersion by remember { mutableIntStateOf(0) } // re-reads the keys' saved state after a dialog
     var editing by remember { mutableStateOf<String?>(null) }
@@ -674,21 +671,10 @@ private fun VoicePage(setup: SettingsActivity.Setup, refresh: () -> Unit, onBack
         group(R.string.group_voiceprint, voiceprintRows)
         group(R.string.group_commands, listOf(
             { SwitchRow(stringResource(R.string.voice_commands), stringResource(R.string.voice_commands_summary), commands, onChange = setCommands) },
-            { SwitchRow(stringResource(R.string.wake_word), stringResource(R.string.wake_word_summary, com.ryderdavid.voicebar.voice.WakeWord.status), wake, onChange = setWake) },
             {
                 SettingRow(
                     stringResource(R.string.voice_commands_list_title), stringResource(R.string.voice_commands_list), enabled = commands,
                     leading = { RowIcon(Icons.Rounded.RecordVoiceOver, cs.surfaceContainerHighest, cs.onSurfaceVariant) },
-                )
-            },
-        ))
-        group(R.string.group_hands_free, listOf(
-            { SwitchRow(stringResource(R.string.hands_free), stringResource(R.string.hands_free_summary), handsFree, onChange = setHandsFree) },
-            { SwitchRow(stringResource(R.string.hands_free_anywhere), stringResource(R.string.hands_free_anywhere_summary), anywhere, enabled = handsFree && wake, onChange = setAnywhere) },
-            {
-                SettingRow(
-                    stringResource(R.string.hands_free_commands_title), stringResource(R.string.hands_free_commands), enabled = handsFree,
-                    leading = { RowIcon(Icons.Rounded.TouchApp, cs.surfaceContainerHighest, cs.onSurfaceVariant) },
                 )
             },
         ))

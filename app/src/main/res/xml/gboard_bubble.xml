@@ -1,15 +1,15 @@
 <?xml version="1.0" encoding="utf-8"?>
 <!-- Window changes to find the keyboard's window; Gboard's key layout to find its voice key;
      one screenshot per keyboard position to match Gboard's background color; text changes in the
-     field Voicebar just typed into, to learn names and terms from the user's corrections; and in
-     hands-free mode, every app's screen, to tap, type and scroll where the user says (gestures). -->
+     field Voicebar just typed into, to learn names and terms from the user's corrections.
+     Only window changes are asked for here: GboardButtonService adds Gboard's content changes and
+     the text changes at run time, only while Gboard is up and they're needed (see subscribe()). -->
 <accessibility-service xmlns:android="http://schemas.android.com/apk/res/android"
-    android:accessibilityEventTypes="typeWindowsChanged|typeWindowStateChanged|typeWindowContentChanged|typeViewTextChanged"
+    android:accessibilityEventTypes="typeWindowsChanged|typeWindowStateChanged"
     android:accessibilityFeedbackType="feedbackGeneric"
     android:accessibilityFlags="flagRetrieveInteractiveWindows|flagIncludeNotImportantViews"
     android:canRetrieveWindowContent="true"
     android:canTakeScreenshot="true"
-    android:canPerformGestures="true"
     android:description="@string/gboard_bubble_service_description"
     android:notificationTimeout="50"
     android:settingsActivity="com.ryderdavid.voicebar.SettingsActivity" />

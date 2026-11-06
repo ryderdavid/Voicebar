@@ -3,13 +3,11 @@ package com.ryderdavid.voicebar
 import android.accessibilityservice.AccessibilityService
 import android.annotation.SuppressLint
 import android.content.ComponentName
-import com.ryderdavid.voicebar.handsfree.HandsFreeSession
 import com.ryderdavid.voicebar.voice.CorrectionWatch
-import com.ryderdavid.voicebar.voice.HandsFreeStart
 import com.ryderdavid.voicebar.voice.ScreenContext
-import com.ryderdavid.voicebar.voice.WakeWord
 import android.content.Context
 import android.content.SharedPreferences
+import android.database.ContentObserver
 import android.content.res.Configuration
 import android.graphics.Bitmap
 import android.graphics.Canvas
@@ -76,8 +74,13 @@ class GboardButtonService : AccessibilityService() {
 
     private val refresh = Runnable { update() }
     private val prefsListener = SharedPreferences.OnSharedPreferenceChangeListener { _, key ->
-        if (key == Prefs.GBOARD_RETURN || key == Prefs.WAKE_WORD) main.post { hideAll(); update() }
-        if (key == Prefs.HANDS_FREE || key == Prefs.HANDS_FREE_ANYWHERE || key == Prefs.WAKE_WORD) main.post { listenAnywhere() }
+        if (key == Prefs.GBOARD_RETURN) main.post { hideAll(); update() }
+    }
+
+    /** Gboard is the keyboard Android would show: kept up to date, so window changes don't each read Settings. */
+    private var gboardCurrent = false
+    private val imeObserver = object : ContentObserver(main) {
+        override fun onChange(selfChange: Boolean) { gboardCurrent = readGboardCurrent(); schedule(0) }
     }
 
     override fun onServiceConnected() {
@@ -87,53 +90,12 @@ class GboardButtonService : AccessibilityService() {
         Prefs.get(this).edit().putBoolean(Prefs.WAY_BACK_WAS_ON, true).apply()
         wm = getSystemService(WindowManager::class.java)
         Prefs.get(this).registerOnSharedPreferenceChangeListener(prefsListener)
-        HandsFreeStart.handler = { startHandsFree() }
-        HandsFreeStart.stopper = { handsFree?.stop() }
+        gboardCurrent = readGboardCurrent()
+        contentResolver.registerContentObserver(Settings.Secure.getUriFor(Settings.Secure.DEFAULT_INPUT_METHOD), false, imeObserver)
         update()
-        listenAnywhere()
-    }
-
-    /* ---------------------------------------------------------------- hands-free */
-
-    private var handsFree: HandsFreeSession? = null
-
-    /** Starts hands-free mode (from "voice bar, hands free", the tile, or the keyboard). */
-    fun startHandsFree(): Boolean {
-        if (!Prefs.get(this).getBoolean(Prefs.HANDS_FREE, Prefs.DEFAULT_HANDS_FREE)) return false
-        if (checkSelfPermission(android.Manifest.permission.RECORD_AUDIO) != android.content.pm.PackageManager.PERMISSION_GRANTED) return false
-        if (handsFree?.isActive == true) return true
-        HandsFreeStart.active = true
-        handsFree = HandsFreeSession(this) {
-            handsFree = null
-            HandsFreeStart.active = false
-        }.also { it.start() }
-        return true
-    }
-
-    private val anywhereListener = object : WakeWord.Listener {
-        override fun onWake() {}
-        override fun onListen() {}
-        override fun onHide() {}
-        override fun onWakeGone() {}
-        override fun onHandsFree() { startHandsFree() }
-    }
-
-    /** "Listen for it everywhere": the wake word runs whenever nothing else wants it. */
-    private fun listenAnywhere() {
-        val p = Prefs.get(this)
-        val on = p.getBoolean(Prefs.HANDS_FREE, Prefs.DEFAULT_HANDS_FREE) &&
-            p.getBoolean(Prefs.HANDS_FREE_ANYWHERE, Prefs.DEFAULT_HANDS_FREE_ANYWHERE) &&
-            checkSelfPermission(android.Manifest.permission.RECORD_AUDIO) == android.content.pm.PackageManager.PERMISSION_GRANTED
-        WakeWord.want(this, ANYWHERE_OWNER, if (on) anywhereListener else null, onlyIfAlone = true)
     }
 
     override fun onAccessibilityEvent(event: AccessibilityEvent?) {
-        handsFree?.let { hf ->
-            when (event?.eventType) {
-                AccessibilityEvent.TYPE_WINDOWS_CHANGED, AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED,
-                AccessibilityEvent.TYPE_WINDOW_CONTENT_CHANGED -> hf.onScreenChanged()
-            }
-        }
         when (event?.eventType) {
             AccessibilityEvent.TYPE_WINDOWS_CHANGED, AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED -> schedule(0)
             // the user editing what Voicebar typed (in Gboard): pass the field's text along to learn from
@@ -160,10 +122,7 @@ class GboardButtonService : AccessibilityService() {
 
     override fun onDestroy() {
         if (running === this) running = null
-        handsFree?.stop()
-        HandsFreeStart.handler = null
-        HandsFreeStart.stopper = null
-        WakeWord.want(this, ANYWHERE_OWNER, null)
+        contentResolver.unregisterContentObserver(imeObserver)
         Prefs.get(this).unregisterOnSharedPreferenceChangeListener(prefsListener)
         main.removeCallbacksAndMessages(null)
         hideAll()
@@ -178,18 +137,37 @@ class GboardButtonService : AccessibilityService() {
     private fun style(): String =
         Prefs.get(this).getString(Prefs.GBOARD_RETURN, Prefs.DEFAULT_GBOARD_RETURN) ?: Prefs.DEFAULT_GBOARD_RETURN
 
-    private fun gboardIsCurrent(): Boolean =
+    private fun readGboardCurrent(): Boolean =
         Settings.Secure.getString(contentResolver, Settings.Secure.DEFAULT_INPUT_METHOD)
             ?.startsWith("${Prefs.GBOARD_PACKAGE}/") == true
 
+    /**
+     * The events this service asks Android for, set to what's needed right now. Window changes
+     * always (to see Gboard come and go). Only while Gboard is up: its content changes in the
+     * voice-key style (to follow its keys), and text changes while a dictation's corrections are
+     * being watched. Asking for every app's content and text changes all the time would wake this
+     * process for every animation, scroll and clock tick on screen.
+     */
+    private fun subscribe(gboardUp: Boolean) {
+        var types = AccessibilityEvent.TYPE_WINDOWS_CHANGED or AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED
+        if (gboardUp && style() == Prefs.GBOARD_RETURN_MIC_KEY) types = types or AccessibilityEvent.TYPE_WINDOW_CONTENT_CHANGED
+        if (gboardUp && CorrectionWatch.pending != null) types = types or AccessibilityEvent.TYPE_VIEW_TEXT_CHANGED
+        if (types == subscribed) return
+        val info = serviceInfo ?: return
+        info.eventTypes = types
+        serviceInfo = info
+        subscribed = types
+    }
+    private var subscribed = -1
+
     /** Show the chosen way back when the setting is on and Gboard's window is on screen; otherwise hide. */
     private fun update() {
-        val on = Build.VERSION.SDK_INT >= 30 &&
-            gboardIsCurrent()
+        val on = Build.VERSION.SDK_INT >= 30 && gboardCurrent
         val ime = if (on) runCatching { windows.firstOrNull { it.type == AccessibilityWindowInfo.TYPE_INPUT_METHOD } }.getOrNull() else null
-        if (ime == null) { hideAll(); return }
-        ime.getBoundsInScreen(imeBounds)
-        if (imeBounds.height() <= 0) { hideAll(); return }
+        if (ime != null) ime.getBoundsInScreen(imeBounds)
+        val gboardUp = ime != null && imeBounds.height() > 0
+        subscribe(gboardUp)
+        if (ime == null || !gboardUp) { hideAll(); return }
         // with a physical keyboard, Gboard often shows only its small floating toolbar (which keeps
         // changing size): nothing to sit on, so nothing to add. Its full keyboard still gets the button.
         if (HardKeyboard.attached(resources.configuration) && toolbarOnly(imeBounds)) { hideAll(); return }
@@ -211,7 +189,6 @@ class GboardButtonService : AccessibilityService() {
                 showBubble(); placeBubble()
             }
         }
-        watch(true)
     }
 
     private fun dp(v: Float) = v * resources.displayMetrics.density
@@ -249,29 +226,7 @@ class GboardButtonService : AccessibilityService() {
         if (v != null) runCatching { wm?.removeViewImmediate(v) }
     }
 
-    private fun hideAll() { hideBubble(); hideBar(); hideSlot(); watch(false) }
-
-    /* ---------------------------------------------------------------- "voice bar, listen" over Gboard */
-
-    private var waking = false
-        set(v) { field = v; bar?.waking = v; slot?.waking = v; bubble?.waking = v }
-
-    private val wakeListener = object : WakeWord.Listener {
-        override fun onWake() { waking = true }
-        override fun onListen() { waking = false; switchBack() }
-        // Back closes whatever keyboard is up
-        override fun onHide() { waking = false; performGlobalAction(GLOBAL_ACTION_BACK) }
-        override fun onWakeGone() { waking = false }
-        override fun onHandsFree() { waking = false; startHandsFree() }
-    }
-
-    /** While the way-back button is up, listen (on the phone) for "voice bar, listen". */
-    private fun watch(on: Boolean) {
-        val want = on && Prefs.get(this).getBoolean(Prefs.WAKE_WORD, Prefs.DEFAULT_WAKE_WORD) &&
-            checkSelfPermission(android.Manifest.permission.RECORD_AUDIO) == android.content.pm.PackageManager.PERMISSION_GRANTED
-        if (!want) waking = false
-        WakeWord.want(this, WAKE_OWNER, if (want) wakeListener else null)
-    }
+    private fun hideAll() { hideBubble(); hideBar(); hideSlot() }
 
     private fun switchBack() {
         if (Build.VERSION.SDK_INT < 30) return
@@ -743,15 +698,6 @@ class GboardButtonService : AccessibilityService() {
             private set
         val pal = Palette(context)
         val d = resources.displayMetrics.density
-        /** "Voice bar" was just heard: purple, with a breathing glow. */
-        var waking = false
-            set(v) { if (field != v) { field = v; invalidate() } }
-        /** How much the glow shows right now, 0..1 (and keeps the animation going while waking). */
-        fun breathe(): Float {
-            if (!waking) return 0f
-            postInvalidateOnAnimation()
-            return 0.65f + 0.35f * kotlin.math.sin(android.os.SystemClock.uptimeMillis() / 260.0).toFloat()
-        }
 
         init {
             isClickable = true
@@ -808,19 +754,13 @@ class GboardButtonService : AccessibilityService() {
             val left = (w - pw) / 2f
             val top = (h - ph) / 2f
             r.set(left, top, left + pw, top + ph)
-            val glow = breathe()
-            if (waking) for (i in 1..5) {
-                fill.color = ColorUtils.setAlphaComponent(pal.command, (255 * glow * 0.22f * (1f - i / 6f)).toInt())
-                canvas.drawRoundRect(r.left - i * 1.2f * d, r.top - i * 1.2f * d, r.right + i * 1.2f * d, r.bottom + i * 1.2f * d,
-                    ph / 2f + i * 1.2f * d, ph / 2f + i * 1.2f * d, fill)
-            }
-            val bg = if (waking) pal.command else pal.diagonal
-            val fg = if (waking) pal.onCommand else pal.onDiagonal
+            val bg = pal.diagonal
+            val fg = pal.onDiagonal
             fill.color = if (down) ColorUtils.blendARGB(bg, fg, 0.12f) else bg
             canvas.drawRoundRect(r, ph / 2f, ph / 2f, fill)
             drawMic(canvas, left + padH + icon / 2f, h / 2f, icon / 2f * 1.1f, fg)
             text.color = fg
-            canvas.drawText(if (waking) context.getString(R.string.dock_command_wait) else label,
+            canvas.drawText(label,
                 left + padH + icon + gap, h / 2f - (text.ascent() + text.descent()) / 2f, text)
         }
     }
@@ -842,23 +782,16 @@ class GboardButtonService : AccessibilityService() {
             fill.color = surface ?: pal.disc
             canvas.drawRect(0f, 0f, width.toFloat(), height.toFloat(), fill)
             val rad = min(min(width, height) / 2f - 2f * d, 18f * d)
-            val glow = breathe()
-            if (waking) for (i in 1..5) {
-                fill.color = ColorUtils.setAlphaComponent(pal.command, (255 * glow * 0.25f * (1f - i / 6f)).toInt())
-                canvas.drawCircle(cx, cy, rad + i * 1.2f * d, fill)
-            }
-            val bg = if (waking) pal.command else pal.pressed
+            val bg = pal.pressed
             fill.color = if (down) ColorUtils.blendARGB(bg, Color.BLACK, 0.15f) else bg
             canvas.drawCircle(cx, cy, rad, fill)
-            drawMic(canvas, cx, cy, rad * 0.62f, if (waking) pal.onCommand else pal.onPressed)
+            drawMic(canvas, cx, cy, rad * 0.62f, pal.onPressed)
         }
     }
 
     /** The floating bubble: the voice pill's primary color, a mic, and a soft shadow. */
     private class MicBubble(context: Context) : View(context) {
         var down = false
-        var waking = false
-            set(v) { if (field != v) { field = v; invalidate() } }
         private val pal = Palette(context)
         private val fill = Paint(Paint.ANTI_ALIAS_FLAG)
 
@@ -868,23 +801,15 @@ class GboardButtonService : AccessibilityService() {
             val d = resources.displayMetrics.density
             val cx = width / 2f
             val cy = height / 2f
-            val rad = width / 2f - (if (waking) 7 else 3) * d
-            if (waking) {
-                // a breathing purple glow where the shadow was
-                val glow = 0.65f + 0.35f * kotlin.math.sin(android.os.SystemClock.uptimeMillis() / 260.0).toFloat()
-                for (i in 1..6) {
-                    fill.color = ColorUtils.setAlphaComponent(pal.command, (255 * glow * 0.26f * (1f - i / 7f)).toInt())
-                    canvas.drawCircle(cx, cy, rad + i * 1.1f * d, fill)
-                }
-                postInvalidateOnAnimation()
-            } else for (i in 3 downTo 1) {
+            val rad = width / 2f - 3 * d
+            for (i in 3 downTo 1) {
                 fill.color = ColorUtils.setAlphaComponent(Color.BLACK, 14 + 6 * (3 - i))
                 canvas.drawCircle(cx, cy + 1.5f * d, rad + i * 0.8f * d, fill)
             }
-            val bg = if (waking) pal.command else pal.pressed
+            val bg = pal.pressed
             fill.color = if (down) ColorUtils.blendARGB(bg, Color.BLACK, 0.15f) else bg
             canvas.drawCircle(cx, cy, rad, fill)
-            drawMic(canvas, cx, cy, rad * 0.9f, if (waking) pal.onCommand else pal.onPressed)
+            drawMic(canvas, cx, cy, rad * 0.9f, pal.onPressed)
         }
     }
 
@@ -892,8 +817,6 @@ class GboardButtonService : AccessibilityService() {
         /** Gboard's keyboard is taller than this; its hardware-keyboard toolbar isn't. */
         const val TOOLBAR_MAX_DP = 140f
         const val BUBBLE_DP = 52f
-        private const val WAKE_OWNER = "gboard"
-        private const val ANYWHERE_OWNER = "anywhere"
         const val BAR_DP = 44f
         /** Nodes read at most for the screen's text (a long chat has many). */
         private const val SCREEN_NODES = 1500

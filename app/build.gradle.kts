@@ -16,7 +16,7 @@ android {
         targetSdk = 37
         versionCode = 151
         versionName = "1.10.1"
-        // the wake-word engine's native code: 64-bit ARM phones only (the Fold and every recent phone)
+        // sherpa-onnx native code: 64-bit ARM phones only (the Fold and every recent phone)
         ndk { abiFilters += "arm64-v8a" }
     }
 
@@ -50,7 +50,7 @@ android {
         compose = true
     }
 
-    // compress the wake-word engine's native libraries in the APK (about 30 MB stored, 12 MB packed)
+    // compress sherpa-onnx's native libraries in the APK (about 30 MB stored, 12 MB packed)
     packaging { jniLibs.useLegacyPackaging = true }
     // the swipe models are copied out of the APK as they are, so they're stored uncompressed
     androidResources { noCompress += "pte" }
@@ -89,7 +89,7 @@ dependencies {
     implementation("androidx.core:core-ktx:1.17.0")
     // WebSocket streaming to the speech service and HTTPS to the cleanup model
     implementation("com.squareup.okhttp3:okhttp:4.12.0")
-    // on-device "voice bar" spotting: sherpa-onnx 1.13.8 (Apache 2.0), the official release AAR
+    // on-device speech (Parakeet, VAD, voiceprint): sherpa-onnx 1.13.8 (Apache 2.0), the official release AAR
     // trimmed to arm64-v8a (sha256 of the original: 633c2432…bd96)
     implementation(files("libs/sherpa-onnx-1.13.8-arm64.aar"))
     // swipe typing: runs FUTO Swipe's models (assets/swipe/); BSD license, with fbjni and SoLoader (Apache 2.0)

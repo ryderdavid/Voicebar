@@ -38,8 +38,6 @@
     <string name="group_commands">Voice bar commands</string>
     <string name="voice_commands">Spoken commands</string>
     <string name="voice_commands_summary">While dictating, say “voice bar” and a command as the last thing, then pause. The command runs and isn\'t typed.</string>
-    <string name="wake_word">“Voice bar, listen” anytime</string>
-    <string name="wake_word_summary">While a keyboard is up and you\'re not dictating (Voicebar\'s bar, or Gboard with the way-back button), the phone listens for “voice bar”. The button turns purple; “…listen” (or dictate, start, talk) starts dictating, switching back from Gboard if needed; “…close” (or hide) puts the keyboard away. Runs on the phone, nothing is sent anywhere, and the mic indicator stays on while it listens. Now: %1$s</string>
     <string name="voice_commands_list_title">Commands</string>
     <string name="voice_commands_list">“Voice bar, done”: finish (polished)\n“Voice bar, send”: finish, then send\n“Voice bar, keyboard”: finish, then Gboard\n“Voice bar, clean up”: polish so far, keep listening\n“Voice bar, cancel”: throw it away\n“Voice bar, close”: finish, then hide the keyboard\nLoose wording works too: “finish”, “send it”, “type”, “polish”, “never mind”, “scratch that”…</string>
     <string name="silence_timeout">Stop listening after silence</string>
@@ -178,7 +176,7 @@
     <string name="gboard_missing">Gboard isn\'t turned on as a keyboard. Tap to open keyboard settings.</string>
     <string name="gboard_not_enabled">Turn on Gboard in Android\'s keyboard settings first</string>
     <string name="gboard_bubble_service_label">Voicebar: way back from Gboard</string>
-    <string name="gboard_bubble_service_description">Voicebar\'s companion. Over Gboard it shows a button that switches back to Voicebar, and listens for “voice bar” there. While you dictate it reads the text on screen once, so names come out spelled as they appear, and it notices when you fix a word Voicebar typed, to learn it. In hands-free mode (“voice bar, hands free”) it reads the screen and taps, types and scrolls where you say. It never reads password fields. What it reads goes only to Claude, with your own key, and only while you\'re dictating or using hands-free.</string>
+    <string name="gboard_bubble_service_description">Voicebar\'s companion. Over Gboard it shows a button that switches back to Voicebar. While you dictate it reads the text on screen once, so names come out spelled as they appear, and it notices when you fix a word Voicebar typed, to learn it. It never reads password fields. What it reads goes only to Claude, with your own key, and only while you\'re dictating.</string>
     <string name="gboard_return_label">Tap to return</string>
     <string name="gboard_return_group">Way back from Gboard</string>
     <string name="gboard_return_bar">Bar on top of Gboard</string>
@@ -223,38 +221,6 @@
     <string name="dock_command_said">Voice bar: %1$s</string>
     <string name="send_not_found">Couldn\'t find Send here</string>
     <string name="send_not_found_kept">Couldn\'t find Send: your message is still in the box, and copied</string>
-    <!-- hands-free mode -->
-    <string name="hf_tile">Hands-free</string>
-    <string name="hf_tile_on">On · tap to stop</string>
-    <string name="hf_tile_off">Control by voice</string>
-    <string name="hf_tile_needs">Needs the accessibility service</string>
-    <string name="hf_starting">Hands-free</string>
-    <string name="hf_listening">Hands-free · listening</string>
-    <string name="hf_thinking">Working it out…</string>
-    <string name="hf_busy">On it · say “no” to stop</string>
-    <string name="hf_cancelled">Cancelled</string>
-    <string name="hf_say_yes">Say “yes” or “no”</string>
-    <string name="hf_step">Step %1$d</string>
-    <string name="hf_goal_limit">Stopped after 5 steps</string>
-    <string name="hf_idle_off">No commands for 5 minutes · hands-free off</string>
-    <string name="hf_no_elevenlabs">Set up speech recognition first: an ElevenLabs key or Parakeet</string>
-    <string name="hf_no_anthropic">That needs your Anthropic key</string>
-    <string name="hf_no_mic">The microphone is busy</string>
-    <string name="hf_planner_failed">Couldn\'t work that out · try again</string>
-    <string name="hf_didnt_work">Didn\'t work: %1$s</string>
-    <string name="hf_no_number">No number %1$d on screen</string>
-    <string name="hf_not_found">Can\'t find “%1$s”</string>
-    <string name="hf_no_field">No text box to type in</string>
-    <string name="hf_clear">Clear the text</string>
-    <string name="hf_cursor_hint">Cursor’s in the middle · “cursor up”, then “tap”</string>
-    <string name="hf_needs_service">Hands-free needs the Gboard button (accessibility) on</string>
-    <string name="group_hands_free">Hands-free</string>
-    <string name="hands_free">Hands-free mode</string>
-    <string name="hands_free_summary">Say “voice bar, hands free” (or use the Quick Settings tile) to control the phone by voice: “tap Send”, “scroll down”, “type …”, “open Spotify”, “show numbers” then “tap 7”, “go ahead and reply to Siona saying I\'m late”. A cursor shows each tap. Sending, buying or deleting waits for “yes”. Say “stop” or tap the pill to end. Needs the accessibility service; streams to ElevenLabs while on (about $0.39 an hour) and turns off after 5 quiet minutes.</string>
-    <string name="hands_free_anywhere">Listen for it everywhere</string>
-    <string name="hands_free_anywhere_summary">Also listen for “voice bar, hands free” when no keyboard is up, on the phone, with the model above. Uses some battery and keeps the microphone indicator on.</string>
-    <string name="hands_free_commands_title">What you can say</string>
-    <string name="hands_free_commands">tap / click / long press &lt;name or number&gt; · show numbers · hide numbers · scroll up/down (a bit · half a screen · one full screen · two pages · a lot · to the top · all the way down) · page up/down · swipe left/right · zoom in/out · type &lt;words&gt; · clear · focus the search box · open &lt;app or thing on screen&gt; · go back · go home · recent apps · notifications · quick settings · cursor up/down/left/right (a bit) · cursor to &lt;name&gt; · tap · go ahead and &lt;goal&gt; · yes · no · stop. Anything else is worked out by Claude.</string>
     <!-- first-launch setup -->
     <string name="wiz_skip">Skip</string>
     <string name="wiz_step_of">Step %1$d of %2$d</string>
@@ -282,7 +248,7 @@
     <string name="wiz_w_keys">Your API keys</string>
     <string name="wiz_w_keys_body">ElevenLabs hears you; Claude tidies the words (optional). You pay them directly, usually pennies</string>
     <string name="wiz_w_companion">The Gboard button</string>
-    <string name="wiz_w_companion_body">Optional: a way back from Gboard, and hands-free control</string>
+    <string name="wiz_w_companion_body">Optional: a way back from Gboard</string>
     <string name="wiz_welcome_foot">About three minutes. Everything here can be changed later in Settings.</string>
 
     <string name="wiz_kb_title">Turn on the keyboards</string>
@@ -310,9 +276,7 @@
     <string name="wiz_mic_body">Voicebar listens only when you ask it to.</string>
     <string name="wiz_mic_todo">Tap Allow below</string>
     <string name="wiz_mic_when">When it listens</string>
-    <string name="wiz_mic_when_body">While you\'re dictating, or in hands-free mode; the bar shows it every time</string>
-    <string name="wiz_mic_wake">“Voice bar” stays on the phone</string>
-    <string name="wiz_mic_wake_body">Listening for the wake word happens on the phone; nothing is sent until you start talking to it</string>
+    <string name="wiz_mic_when_body">While you\'re dictating; the bar shows it every time</string>
 
     <string name="wiz_sp_title">Speech to text</string>
     <string name="wiz_sp_body">Voicebar uses ElevenLabs to hear you, with your own API key. It costs about $0.39 per hour of talking.</string>
@@ -342,7 +306,7 @@
     <string name="wiz_cl_foot">Uses Claude Haiku: a fraction of a cent per message. Kept on this phone, encrypted, and sent only to Anthropic.</string>
 
     <string name="wiz_co_title">The Gboard button</string>
-    <string name="wiz_co_body">Optional. Turn on Voicebar in Accessibility to put a button on Gboard that brings you back, and to unlock hands-free control.</string>
+    <string name="wiz_co_body">Optional. Turn on Voicebar in Accessibility to put a button on Gboard that brings you back.</string>
     <string name="wiz_co_status">Voicebar in Accessibility</string>
     <string name="wiz_co_todo">Off</string>
     <string name="wiz_open_accessibility">Open Accessibility</string>
@@ -355,11 +319,9 @@
     <string name="wiz_co_gets">What it adds</string>
     <string name="wiz_co_back">A way back from Gboard</string>
     <string name="wiz_co_back_body">A mic button on Gboard that switches back to Voicebar</string>
-    <string name="wiz_co_hands">Hands-free mode</string>
-    <string name="wiz_co_hands_body">“Voice bar, hands free”: tap, scroll and type by voice</string>
     <string name="wiz_co_names">Names spelled right</string>
     <string name="wiz_co_names_body">Reads the screen as you start talking, and learns from your fixes in Gboard</string>
-    <string name="wiz_co_foot">Accessibility lets Voicebar see and act on what\'s on screen. It reads the screen only while you dictate or use hands-free, never password fields, and sends it only to ElevenLabs and Claude with your keys.</string>
+    <string name="wiz_co_foot">Accessibility lets Voicebar see and act on what\'s on screen. It reads the screen only while you dictate, never password fields, and sends it only to ElevenLabs and Claude with your keys.</string>
 
     <string name="wiz_done_title">You\'re set</string>
     <string name="wiz_done_body">Tap any text box and Voicebar comes up. Tap Voice and talk.</string>
@@ -413,7 +375,7 @@
     <string name="tip_bksp_title">Hold to keep deleting</string>
     <string name="tip_bksp">Tap ⌫ for one letter; tap then hold to clear words fast.</string>
     <string name="tip_voicebar_title">Say “voice bar”</string>
-    <string name="tip_voicebar">Then “send”, “done”, “cancel” or “close”. “Voice bar, hands free” controls the whole phone by voice.</string>
+    <string name="tip_voicebar">Then “send”, “done”, “cancel” or “close”.</string>
     <!-- speech recognition engine -->
     <string name="group_engine">Speech recognition</string>
     <string name="engine_eleven">ElevenLabs Scribe</string>

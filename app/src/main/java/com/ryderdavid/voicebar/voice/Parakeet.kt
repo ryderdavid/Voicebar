@@ -42,7 +42,7 @@ object Parakeet {
     fun download(context: Context) = pack.download(context)
     fun cancel() = pack.cancel()
 
-    /** Chosen in settings and downloaded: dictation and hands-free run on the phone. */
+    /** Chosen in settings and downloaded: dictation runs on the phone. */
     fun inUse(context: Context): Boolean =
         com.ryderdavid.voicebar.Prefs.get(context).getString(com.ryderdavid.voicebar.Prefs.SPEECH_ENGINE, null) ==
             com.ryderdavid.voicebar.Prefs.ENGINE_PARAKEET && ready(context)
@@ -55,7 +55,7 @@ object Parakeet {
     // ---------------------------------------------------------------- the recognizer, loaded once
 
     /**
-     * The loaded model (about 700 MB of memory), shared by dictation and hands-free. Loaded on
+     * The loaded model (about 700 MB of memory), shared by every dictation. Loaded on
      * first use (or warmed when the keyboard opens) and let go after a few idle minutes.
      */
     object Engine {

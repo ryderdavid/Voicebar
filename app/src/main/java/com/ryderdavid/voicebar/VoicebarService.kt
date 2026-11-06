@@ -33,7 +33,6 @@ import com.ryderdavid.voicebar.voice.Infill
 import com.ryderdavid.voicebar.voice.Millennial
 import com.ryderdavid.voicebar.voice.Secrets
 import com.ryderdavid.voicebar.voice.VoiceCommands
-import com.ryderdavid.voicebar.voice.WakeWord
 import com.ryderdavid.voicebar.voice.UsageLog
 import okhttp3.OkHttpClient
 import java.util.concurrent.TimeUnit
@@ -202,7 +201,6 @@ class VoicebarService : InputMethodService(), Bar.Listener {
                     bar?.showMessage(getString(if (held) R.string.not_cleaned_not_sent else R.string.not_cleaned, why))
                 }
                 override fun onIdle() {
-                    (bar as? View)?.post { updateWake() }
                     if (!guard.auto && manualLevels.isNotEmpty()) {
                         val p = Prefs.get(this@VoicebarService)
                         val old = p.getFloat(Prefs.NEAR_LEVEL, com.ryderdavid.voicebar.voice.AutoListenGuard.DEFAULT_TYPICAL)
@@ -231,7 +229,6 @@ class VoicebarService : InputMethodService(), Bar.Listener {
                 override fun onError(message: String) {
                     AppLog.log("error", message)
                     hideAfterTalk = false
-                    (bar as? View)?.post { updateWake() }
                     gboardAfterTalk = false
                     sendAfterTalk = false
                     if (liveTyping) liveTyper.end() // keep what was typed so far
@@ -375,40 +372,8 @@ class VoicebarService : InputMethodService(), Bar.Listener {
         bar?.showNote(note, undo)
     }
 
-    // ---------------------------------------------------------------- "voice bar, listen" while idle
-
     /** The bar is up (between onStartInputView and onFinishInputView). */
     private var inputShown = false
-
-    private val wakeListener = object : WakeWord.Listener {
-        override fun onWake() { if (!dictation.dictating) bar?.showCommand("", false) }
-        override fun onListen() {
-            if (dictation.dictating) return
-            bar?.showCommand(null)
-            bar?.startVoice()
-        }
-        override fun onHide() {
-            if (dictation.dictating) return
-            bar?.showCommand(null)
-            requestHideSelf(0)
-        }
-        override fun onWakeGone() { if (!dictation.dictating) bar?.showCommand(null) }
-        override fun onHandsFree() {
-            if (dictation.dictating) return
-            bar?.showCommand(null)
-            // the screen is yours to command: put the keyboard away
-            if (com.ryderdavid.voicebar.voice.HandsFreeStart.request()) requestHideSelf(0)
-            else bar?.showMessage(getString(R.string.hf_needs_service))
-        }
-    }
-
-    /** Watch for "voice bar" while the bar is up and nobody's dictating. */
-    private fun updateWake() {
-        val want = inputShown && !dictation.dictating &&
-            Prefs.get(this).getBoolean(Prefs.WAKE_WORD, Prefs.DEFAULT_WAKE_WORD) &&
-            checkSelfPermission(Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED
-        WakeWord.want(this, WAKE_OWNER, if (want) wakeListener else null)
-    }
 
     override fun onCreate() {
         super.onCreate()
@@ -419,7 +384,6 @@ class VoicebarService : InputMethodService(), Bar.Listener {
 
     override fun onDestroy() {
         CorrectionWatch.onCheck = null
-        WakeWord.want(this, WAKE_OWNER, null)
         super.onDestroy()
     }
 
@@ -451,7 +415,6 @@ class VoicebarService : InputMethodService(), Bar.Listener {
     override fun onDismissCommand() {
         if (!dictation.dictating) {
             // at rest: just settle back down
-            WakeWord.dismiss()
             bar?.showCommand(null)
             return
         }
@@ -1315,8 +1278,6 @@ class VoicebarService : InputMethodService(), Bar.Listener {
                 if (!dictation.dictating) AppLog.log("field", "auto-listen didn't start (no mic permission, or the last dictation still finishing)")
             }
         }
-        // after any auto-start has had its turn (dictating, it stays off)
-        (bar as? android.view.View)?.post { updateWake() }
         if (!restarting) {
             tipShownThisOpen = false
             hideTip()
@@ -1330,7 +1291,6 @@ class VoicebarService : InputMethodService(), Bar.Listener {
         // held words were for this message box: leaving it throws them away
         if (heldShown) { heldShown = false; bar?.hideVoice() }
         hideTip()
-        WakeWord.want(this, WAKE_OWNER, null)
         getSystemService(ClipboardManager::class.java)?.removePrimaryClipChangedListener(clipListener)
         // keep what's been typed, before the view's reset would throw out a dictation in progress
         stopDictationKeepingText()
@@ -1752,12 +1712,8 @@ class VoicebarService : InputMethodService(), Bar.Listener {
             awaitField(REGAIN_MS, then = { bar?.startVoice() }, otherwise = { bar?.startVoice() })
             return false
         }
-        // dictating by hand: hands-free mode lets go of the microphone
-        if (com.ryderdavid.voicebar.voice.HandsFreeStart.active) com.ryderdavid.voicebar.voice.HandsFreeStart.stop()
         // a new dictation: the last one's corrections, if any, are in by now
         if (CorrectionWatch.pending?.field == fieldKey) CorrectionWatch.check(readField())
-        // the wake-word watcher lets go of the mic for the real dictation
-        WakeWord.want(this, WAKE_OWNER, null)
         bar?.showCommand(null)
         refreshCanPaste() // the paste button beside the voice pill shows what's on the clipboard
         forcePolish = false
@@ -1813,7 +1769,6 @@ class VoicebarService : InputMethodService(), Bar.Listener {
                 override fun onCleaning(raw: String) {}
                 override fun onResult(text: String) { runFix(text) }
                 override fun onIdle() {
-                    (bar as? View)?.post { updateWake() }
                     bar?.talkEnded()
                     // nothing said: the cleanup just takes another, closer look
                     if (fixTarget != null && !fixRunning) runFix("")
@@ -1822,7 +1777,6 @@ class VoicebarService : InputMethodService(), Bar.Listener {
                 override fun onError(message: String) {
                     AppLog.log("error", "fix: $message")
                     fixTarget = null
-                    (bar as? View)?.post { updateWake() }
                     bar?.talkEnded()
                     bar?.showMessage(message)
                 }
@@ -1845,8 +1799,6 @@ class VoicebarService : InputMethodService(), Bar.Listener {
             box.isBlank() -> { bar?.showNote(getString(R.string.fix_nothing_yet)); return false }
         }
         if (CleanupModels.resolve(this) == null) { bar?.showMessage(getString(R.string.dictation_reclean_no_key)); return false }
-        if (com.ryderdavid.voicebar.voice.HandsFreeStart.active) com.ryderdavid.voicebar.voice.HandsFreeStart.stop()
-        WakeWord.want(this, WAKE_OWNER, null)
         bar?.showCommand(null)
         bar?.voiceInField = false
         fixTarget = box
@@ -2112,9 +2064,6 @@ private const val DOUBLE_SPACE_MS = 450L
 
 /** How long after the way-back warning a second ABC tap switches anyway. */
 private const val WAY_BACK_WARNING_MS = 6_000L
-
-/** The keyboard's claim on the wake-word watcher (the Gboard button has its own). */
-private const val WAKE_OWNER = "bar"
 
 /** How long a spoken command must stay the last thing said before it runs. */
 private const val COMMAND_HOLD_MS = 700L

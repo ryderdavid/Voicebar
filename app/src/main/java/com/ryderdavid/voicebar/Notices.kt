@@ -18,12 +18,10 @@ object Notices {
     )
 
     val all = listOf(
-        Notice("sherpa-onnx 1.13.8", "Speech recognition on the phone (Parakeet), the voice-bar wake word, and the voiceprint",
+        Notice("sherpa-onnx 1.13.8", "Speech recognition on the phone (Parakeet) and the voiceprint",
             "Apache License 2.0", "k2-fsa", "https://github.com/k2-fsa/sherpa-onnx", licenseAsset = "apache-2.0.txt"),
         Notice("ONNX Runtime", "Runs the speech models (inside sherpa-onnx)",
             "MIT License", "Copyright (c) Microsoft Corporation", "https://github.com/microsoft/onnxruntime", licenseAsset = "mit-onnxruntime.txt"),
-        Notice("sherpa-onnx-kws-zipformer-gigaspeech-3.3M", "The \"voice bar\" wake-word model",
-            "Apache License 2.0", "k2-fsa", "https://github.com/k2-fsa/sherpa-onnx", licenseAsset = "apache-2.0.txt"),
         Notice("Silero VAD", "Tells speech from silence (the voiceprint and \"Only my voice\")",
             "MIT License", "Copyright (c) 2020-present Silero Team", "https://github.com/snakers4/silero-vad", licenseAsset = "mit-silero-vad.txt"),
         Notice("FUTO Swipe models (Powered by FUTO Swipe)", "Swipe typing: the encoder (honorable_sturgeon) and English decoder (magic_macaw), with their tuned scoring. Voicebar's own decoder runs them",
