@@ -1100,6 +1100,15 @@ class DockViewTest {
         assertEquals(null, dock.testCommand, "finishing puts it back")
     }
 
+    @Test fun voiceBarIsNothingAtRest() {
+        val before = dock.testItem(DockView.Act.MIC)
+        dock.showCommand("", false)
+        relayout()
+        assertEquals(null, dock.testCommand, "no wake word, so no purple pill while idle")
+        assertEquals(before, dock.testItem(DockView.Act.MIC), "the Voice pill keeps its place")
+        assertTrue(dock.testItem(DockView.Act.CURSOR) != null, "Cursor isn't covered")
+    }
+
     @Test fun polishingStaysInTheRecordingPillsPlace() {
         tap(DockView.Act.MIC)
         relayout()
