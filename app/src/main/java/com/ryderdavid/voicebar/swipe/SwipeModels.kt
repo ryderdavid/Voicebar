@@ -13,13 +13,17 @@ import java.io.File
  * probabilities for any layout; the English decoder refines them for QWERTY. Then
  * [SwipeDecoder.search] finds the words. Blocking and not thread-safe: use from one worker thread.
  */
-class SwipeModels private constructor(private val encoder: Module, private val decoder: Module, val params: SwipeDecoder.Params) {
+class SwipeModels private constructor(
+    private val encoder: Module, private val decoder: Module, val params: SwipeDecoder.Params,
+    /** FUTO's scoring for when the context model's odds are added in, and their weight. */
+    private val lmParams: SwipeDecoder.Params, private val lmAlpha: Double,
+) {
 
     /**
      * The words [points] most likely spells on a keyboard whose a-to-z key centers are [keys]
      * (x, y pairs in alphabetical order), both in the [0, 1] frame of the letter rows.
      */
-    fun decode(points: List<SwipeDecoder.Point>, keys: FloatArray, lexicon: SwipeDecoder.Lexicon, n: Int = 5): List<SwipeDecoder.Candidate> {
+    fun decode(points: List<SwipeDecoder.Point>, keys: FloatArray, lexicon: SwipeDecoder.Lexicon, n: Int = 5, lm: ((List<String>) -> FloatArray?)? = null): List<SwipeDecoder.Candidate> {
         require(keys.size == 2 * SwipeDecoder.LETTERS)
         val features = Tensor.fromBlob(SwipeDecoder.resample(points), longArrayOf(1, 2, SwipeDecoder.T_IN.toLong()))
         val layout = FloatArray(SwipeDecoder.MAX_KEYS * 2).also { keys.copyInto(it) }
@@ -33,7 +37,12 @@ class SwipeModels private constructor(private val encoder: Module, private val d
         val coef = out[1].toTensor().dataAsFloatArray   // [1, 32, 64]
         val gate = out[2].toTensor().dataAsFloatArray   // [1, 32, 1]
         val logp = decoderOutput(decoderInput(logE, coef, gate))
-        return SwipeDecoder.search(logp, lexicon, params, n)
+        if (lm == null) return SwipeDecoder.search(logp, lexicon, params, n)
+        // with the context model: FUTO's scoring tuned for it, and each word's odds in context added in
+        val found = SwipeDecoder.search(logp, lexicon, lmParams, maxOf(n, LM_RERANK))
+        val lms = found.takeIf { it.isNotEmpty() }?.let { lm(it.map { c -> c.word }) }?.takeIf { it.size == found.size }
+            ?: return SwipeDecoder.search(logp, lexicon, params, n)
+        return found.mapIndexed { i, c -> SwipeDecoder.Candidate(c.word, c.score + lmAlpha * lms[i]) }.sortedByDescending { it.score }.take(n)
     }
 
     /** The decoder's input at each step: the 26 letters' and blank's log-probabilities, the 64 coefficients, the gate. */
@@ -49,6 +58,10 @@ class SwipeModels private constructor(private val encoder: Module, private val d
     companion object {
         /** The tuned scoring for the encoder with the English decoder (and no context model), in scoring.json. */
         const val SCORING_KEY = "encoder:honorable_sturgeon decoder:magic_macaw"
+        /** And with the context model added (its odds weighed by "alpha"). */
+        const val LM_SCORING_KEY = "$SCORING_KEY contextlm:chosen_planarian"
+        /** The words a swipe could be that the context model weighs. */
+        private const val LM_RERANK = 8
         private const val DECODER_IN = 27 + 64 + 1
 
         internal fun decoderInput(logE: FloatArray, coef: FloatArray, gate: FloatArray): FloatArray {
@@ -73,9 +86,10 @@ class SwipeModels private constructor(private val encoder: Module, private val d
                 if (f.length() != size) context.assets.open("swipe/$name").use { i -> f.outputStream().use { i.copyTo(it) } }
                 return f.absolutePath
             }
-            val s = JSONObject(context.assets.open("swipe/scoring.json").bufferedReader().readText()).getJSONObject(SCORING_KEY)
-            val params = SwipeDecoder.Params(s.getDouble("gamma"), s.getDouble("lambda"), s.getDouble("beta"), s.getDouble("gamma_prune"), s.getDouble("beta_prune"))
-            return SwipeModels(Module.load(file("encoder.pte")), Module.load(file("decoder.pte")), params)
+            val scoring = JSONObject(context.assets.open("swipe/scoring.json").bufferedReader().readText())
+            fun params(s: JSONObject) = SwipeDecoder.Params(s.getDouble("gamma"), s.getDouble("lambda"), s.getDouble("beta"), s.getDouble("gamma_prune"), s.getDouble("beta_prune"))
+            val lm = scoring.getJSONObject(LM_SCORING_KEY)
+            return SwipeModels(Module.load(file("encoder.pte")), Module.load(file("decoder.pte")), params(scoring.getJSONObject(SCORING_KEY)), params(lm), lm.getDouble("alpha"))
         }
     }
 }

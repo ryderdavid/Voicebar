@@ -71,23 +71,81 @@ class WordSuggester(
     }
 
     /**
+     * One slip's correction: what it gives up in where the taps landed, how common it is, how many
+     * letters it changes in place, and whether it keeps the word's length (keys hit beside, or two
+     * swapped) rather than adding or dropping a letter.
+     */
+    private class Slip(val cost: Float, val freq: Int, val subs: Int, val sameLength: Boolean) {
+        val score get() = -cost + FREQ_WEIGHT * lnWeight(freq)
+    }
+
+    /**
      * What [word], typed with [taps] (one for each letter, null where it wasn't a tap) on [grid],
      * was most likely meant to be, when that's clearly another word; null to leave it as typed.
-     * Only a word that isn't one you use is changed, and only by one slip: a letter or two hit on
-     * a neighbor key (likelier the nearer the tap was to it), two letters swapped, one doubled or
-     * extra, or one missed. Among the words one slip away, how common each is decides, and the
-     * best has to beat the next by a clear margin. A word in the list that's rare there (often a
-     * common misspelling of a common word, like "teh") can be changed too, but only for a word far
-     * likelier than it.
+     * Only by one slip: a letter or two hit on a neighbor key (likelier the nearer the tap was to
+     * it), two letters swapped, one doubled or extra, or one missed.
+     *
+     * Without a language model ([lm] null, or it can't say), only a word that isn't one you use is
+     * changed: among the words one slip away, how common each is decides, and the best has to beat
+     * the next by a clear margin. A word in the list that's rare there (often a common misspelling
+     * of a common word, like "teh") can be changed too, but only for a word far likelier than it.
+     *
+     * With one, the words before decide too ([lm] weighs a list of words as the next one, in
+     * natural-log units), and a real word can be changed as well: "or" after "I'm not finding" is
+     * likely "it". Only when there are words before ([realWordsToo]), only for a slip that keeps its
+     * length ("yours" and "your" are both meant, and which depends on what comes after), and it has
+     * to lose by [WORD_LM_MARGIN] (where the taps landed and the context together), so taps
+     * squarely on its keys keep it. Never a word put back after a fix, nor one of yours that isn't
+     * in the list (a name, say).
      */
-    @Synchronized fun correct(word: String, taps: List<Tap?>, grid: KeyGrid): String? {
+    @Synchronized fun correct(word: String, taps: List<Tap?>, grid: KeyGrid, lm: ((List<String>) -> FloatArray?)? = null, realWordsToo: Boolean = true): String? {
         val w = word.lowercase().replace('’', '\'')
         if (w.length < 2 || taps.size != w.length || w.any { it !in 'a'..'z' && it != '\'' } || w.none { it in 'a'..'z' }) return null
+        if (w in kept) return null
         val own = ownWords()
-        if (own.containsKey(w)) return null
         val listed = exact(w)
         val typedFreq = if (listed >= 0) sortedFreq[listed] else -1
-        if (typedFreq >= KNOWN_FREQ) return null
+        val real = listed >= 0 || own.containsKey(w)
+        // without a model, a word you use or a common one is never changed; with one, a word of yours
+        // that isn't in the list never is
+        val plainKeeps = own.containsKey(w) || typedFreq >= KNOWN_FREQ
+        if ((lm == null || (real && !realWordsToo)) && plainKeeps) return null
+        if (own.containsKey(w) && listed < 0) return null
+        val slips = slips(w, taps, grid, own, if (lm != null) 2 else plainMaxSubs(w))
+            .let { all -> if (lm != null && plainKeeps) all.filterValues { it.sameLength } else all }
+        if (slips.isEmpty()) return null
+        fun plain(): String? {
+            if (plainKeeps) return null
+            val ranked = slips.entries.filter { it.value.subs <= plainMaxSubs(w) }.sortedByDescending { it.value.score }
+            val best = ranked.firstOrNull() ?: return null
+            val next = ranked.getOrNull(1)?.value?.score ?: Float.NEGATIVE_INFINITY
+            if (best.value.score - next < MARGIN) return null
+            // a listed word gives way only to a far likelier one
+            if (typedFreq >= 0 && best.value.score - FREQ_WEIGHT * lnWeight(typedFreq) < LISTED_MARGIN) return null
+            return caseLike(word, best.key)
+        }
+        if (lm == null) return plain()
+
+        // the likeliest few by the taps, and the word as typed when it's a word, weighed in context
+        val alts = slips.entries.sortedByDescending { it.value.score }.take(LM_CANDIDATES)
+        val asked = alts.map { it.key } + if (real) listOf(w) else emptyList()
+        val lms = lm(asked)?.takeIf { it.size == asked.size && it.all { s -> !s.isNaN() } } ?: return plain()
+        val totals = alts.mapIndexed { i, (cand, s) -> cand to (-s.cost + LM_WEIGHT * lms[i] + LM_FREQ_WEIGHT * lnWeight(s.freq)) }.sortedByDescending { it.second }
+        val (best, top) = totals.first()
+        val next = totals.getOrNull(1)?.second ?: Float.NEGATIVE_INFINITY
+        if (top - next < MARGIN) return null
+        if (real) {
+            val asTyped = LM_WEIGHT * lms.last() + LM_FREQ_WEIGHT * lnWeight(if (typedFreq >= 0) typedFreq else FREQ_TYPED)
+            val margin = if (typedFreq in 0 until KNOWN_FREQ && !own.containsKey(w)) LISTED_LM_MARGIN else WORD_LM_MARGIN
+            if (top - asTyped < margin) return null
+        }
+        return caseLike(word, best)
+    }
+
+    private fun plainMaxSubs(w: String) = if (w.length <= 4) 1 else 2
+
+    /** The words one slip from [w] (lowercase) that are in the list or [own], with what each slip gives up. */
+    private fun slips(w: String, taps: List<Tap?>, grid: KeyGrid, own: Map<String, Int>, maxSubs: Int): Map<String, Slip> {
         // what each tap gives up as each letter, against the letter it typed (only near keys)
         val cost = Array(w.length) { i ->
             val t = taps[i]
@@ -99,15 +157,14 @@ class WordSuggester(
                 }
             }
         }
-        val scores = HashMap<String, Float>()
-        fun offer(cand: String, slip: Float, freq: Int) {
+        val out = HashMap<String, Slip>()
+        fun offer(cand: String, slip: Float, freq: Int, subs: Int = 0) {
             if (cand == w || freq < MIN_FREQ) return
-            val s = -slip + FREQ_WEIGHT * lnWeight(freq)
-            if (s > (scores[cand] ?: Float.NEGATIVE_INFINITY)) scores[cand] = s
+            val s = Slip(slip, freq, subs, cand.length == w.length)
+            if (s.score > (out[cand]?.score ?: Float.NEGATIVE_INFINITY)) out[cand] = s
         }
         // letters hit on a neighbor key
-        val maxSubs = if (w.length <= 4) 1 else 2
-        fun subs(cand: String): Float? {
+        fun subs(cand: String): Pair<Float, Int>? {
             var n = 0; var c = 0f
             for (i in w.indices) {
                 if (cand[i] == w[i]) continue
@@ -116,10 +173,10 @@ class WordSuggester(
                 if (k == Float.NEGATIVE_INFINITY) return null
                 c += k
             }
-            return if (n == 0 || c < -MAX_SLIP_COST) null else -c
+            return if (n == 0 || c < -MAX_SLIP_COST) null else -c to n
         }
-        byLength[w.length]?.forEach { j -> subs(sorted[j])?.let { offer(sorted[j], it, sortedFreq[j]) } }
-        for ((o, _) in own) if (o.length == w.length) subs(o)?.let { offer(o, it, FREQ_TYPED) }
+        byLength[w.length]?.forEach { j -> subs(sorted[j])?.let { (c, n) -> offer(sorted[j], c, sortedFreq[j], n) } }
+        for ((o, _) in own) if (o.length == w.length) subs(o)?.let { (c, n) -> offer(o, c, FREQ_TYPED, n) }
         // two letters swapped, one too many, one missed
         fun known(cand: String, slip: Float) {
             if (own.containsKey(cand)) offer(cand, slip, FREQ_TYPED)
@@ -130,21 +187,18 @@ class WordSuggester(
         fun missing(cand: String) = (0 until cand.length).any { i -> cand.regionMatches(0, w, 0, i) && cand.regionMatches(i + 1, w, i, w.length - i) }
         byLength[w.length + 1]?.forEach { j -> if (missing(sorted[j])) offer(sorted[j], MISSED_COST, sortedFreq[j]) }
         for ((o, _) in own) if (o.length == w.length + 1 && missing(o)) offer(o, MISSED_COST, FREQ_TYPED)
-
-        val ranked = scores.entries.sortedByDescending { it.value }
-        val best = ranked.firstOrNull() ?: return null
-        val next = ranked.getOrNull(1)?.value ?: Float.NEGATIVE_INFINITY
-        if (best.value - next < MARGIN) return null
-        // a listed word gives way only to a far likelier one
-        if (typedFreq >= 0 && best.value - FREQ_WEIGHT * lnWeight(typedFreq) < LISTED_MARGIN) return null
-        return caseLike(word, best.key)
+        return out
     }
+
+    /** Words changed and put back with ⌫ (lowercase): meant as typed, never changed again. */
+    private val kept = HashSet<String>()
 
     /** A word that was changed and put back with ⌫: it's meant, and never changed again. */
     @Synchronized fun keep(word: String) {
         if (word.isEmpty()) return
         val key = words.firstOrNull { it.equals(word, ignoreCase = true) } ?: word
         typed[key] = maxOf(typed[key] ?: 0, KNOWN_TYPED)
+        kept += word.lowercase().replace('’', '\'')
         startOdds = null
     }
 
@@ -176,12 +230,16 @@ class WordSuggester(
         if (typed.size > MAX_TYPED) typed.entries.minByOrNull { it.value }?.let { typed.remove(it.key) }
     }
 
-    @Synchronized fun save(): String = JSONObject(typed as Map<*, *>).toString()
+    @Synchronized fun save(): String = JSONObject(typed as Map<*, *>).put(KEPT_KEY, org.json.JSONArray(kept.sorted())).toString()
 
     @Synchronized fun load(json: String?) {
         typed.clear()
+        kept.clear()
         startOdds = null
-        runCatching { val o = JSONObject(json ?: return); for (k in o.keys()) typed[k] = o.getInt(k) }
+        runCatching {
+            val o = JSONObject(json ?: return)
+            for (k in o.keys()) if (k == KEPT_KEY) o.getJSONArray(k).let { a -> for (i in 0 until a.length()) kept += a.getString(i) } else typed[k] = o.getInt(k)
+        }
     }
 
     companion object {
@@ -210,6 +268,19 @@ class WordSuggester(
         const val SWAP_COST = 2.0f
         const val EXTRA_COST = 3.0f
         const val MISSED_COST = 3.0f
+        /** With a language model: the likeliest this many corrections (by the taps) are weighed in context. */
+        const val LM_CANDIDATES = 8
+        /** How much the model's say counts (per natural log), against the taps' (whose costs are natural logs too). */
+        const val LM_WEIGHT = 1.0f
+        /** And how common a word is, a little (the model mostly knows that already). */
+        const val LM_FREQ_WEIGHT = 0.1f
+        /** A real word gives way only to one this much likelier, taps and context together (about 20 times). */
+        const val WORD_LM_MARGIN = 3.0f
+        /** A word rare in the list (often a misspelling, like "teh"), to one this much likelier. */
+        const val LISTED_LM_MARGIN = 1.5f
+        /** In what [save] writes: the words put back after a fix, beside the counts. */
+        private const val KEPT_KEY = "\u0000kept"
+
         /** The best correction has to beat the next by this much. */
         const val MARGIN = 1.0f
         /** And a listed word, by this much. */

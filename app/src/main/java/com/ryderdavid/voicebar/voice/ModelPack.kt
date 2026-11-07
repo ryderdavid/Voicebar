@@ -16,7 +16,8 @@ import java.util.concurrent.TimeUnit
  * up. Progress is shared, so any screen can follow it.
  */
 class ModelPack(val name: String, private val dirName: String, private val base: String, val files: List<File>) {
-    data class File(val name: String, val size: Long, val sha256: String)
+    /** A file kept as [name], downloaded from [remote] under the pack's URL (its name, unless given). */
+    data class File(val name: String, val size: Long, val sha256: String, val remote: String = name)
 
     sealed class State {
         data object Idle : State()
@@ -85,7 +86,7 @@ class ModelPack(val name: String, private val dirName: String, private val base:
                 while (out.length() < f.size) {
                     if (cancelled) { set(State.Idle); return }
                     val from = out.length()
-                    val req = Request.Builder().url(base + f.name).apply { if (from > 0) header("Range", "bytes=$from-") }.build()
+                    val req = Request.Builder().url(base + f.remote).apply { if (from > 0) header("Range", "bytes=$from-") }.build()
                     http.newCall(req).execute().use { r ->
                         if (r.code == 200 && from > 0) out.delete() // the server ignored the range: start over
                         else if (!r.isSuccessful) throw java.io.IOException("Download failed (${r.code})")

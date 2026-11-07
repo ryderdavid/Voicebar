@@ -14,6 +14,11 @@
   - **ERes2Net** speaker model (`3dspeaker_speech_eres2net_sv_en_voxceleb_16k.onnx`, from the
     [3D-Speaker](https://github.com/modelscope/3D-Speaker) project, Apache License 2.0; converted by the sherpa-onnx
     project, `csukuangfj/speaker-embedding-models`).
+  - **SmolLM2-135M** (Hugging Face), Apache License 2.0, as exported for ExecuTorch (8-bit, XNNPACK) by Software Mansion:
+    `135m/xnnpack/smollm2_135m_xnnpack_8da8w.pte` and `tokenizer.json` from
+    [software-mansion/SmolLM2-ExecuTorch](https://huggingface.co/software-mansion/SmolLM2-ExecuTorch) at revision
+    `f3ae600d5e957d9a7f216f6c55788315a9fe2f3c`, checked against SHA-256 sums. Autocorrect's (and swipes') word model when
+    chosen. Voicebar's tokenizer for it (`voice/BpeTokenizer.kt`) is its own.
 
 The app shows these, with the license texts the Apache and MIT licenses ask to travel with it
 (`app/src/main/assets/licenses/`), under Settings › Open-source notices.
@@ -22,6 +27,11 @@ The app shows these, with the license texts the Apache and MIT licenses ask to t
   decoder `magic_macaw/model_fp32.pte` (as `decoder.pte`), unmodified, and `scoring.json`, from
   [futo-org/futo-swipe](https://huggingface.co/futo-org/futo-swipe) at revision `18328c3042b066952c0936b3771d492fe2ec289a`.
   The license asks for a visible "Powered by FUTO Swipe": it's on the Swipe to type setting and in the app's notices.
+  Also the English context model `chosen_planarian/context_lm.pte` (as `context_lm.pte`) and its `vocab.txt` (as
+  `context_vocab.txt`), unmodified, from the same repository at revision `315d42583233b71d75665d076cfa2f2c7c6f43ad`
+  (where `scoring.json` also comes from, with its scoring for that model): the word model for autocorrect and swipes.
+  Voicebar's code for it (`voice/FutoContextLm.kt`) is its own, written to the model's interface (its inputs, how its
+  vocabulary is numbered, and how words outside it are hashed into its buckets, with wyhash, which is public domain).
   Voicebar's decoder (`swipe/SwipeDecoder.kt`) is its own, written from the FUTO Swipe technical report
   (arXiv 2606.25247), not FUTO's GPL library. Its tests use 31 swipes from FUTO's
   [swipe.futo.org](https://huggingface.co/datasets/futo-org/swipe.futo.org) test split (MIT).

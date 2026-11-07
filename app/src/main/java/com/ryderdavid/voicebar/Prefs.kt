@@ -111,6 +111,17 @@ object Prefs {
     /** Voicebar's keyboard puts a word right on space when it was clearly a slip (⌫ puts it back). */
     const val AUTOCORRECT = "autocorrect"
     const val DEFAULT_AUTOCORRECT = true
+    /**
+     * The language model autocorrect (and swipe typing) weighs the words before with: FUTO's small
+     * built-in one, SmolLM2 (downloaded when chosen), or none (taps and how common a word is only).
+     */
+    const val WORD_MODEL = "word_model"
+    const val WORD_MODEL_FUTO = "futo"
+    const val WORD_MODEL_SMOL = "smollm2"
+    const val WORD_MODEL_OFF = "off"
+    const val DEFAULT_WORD_MODEL = WORD_MODEL_FUTO
+    /** The word model being loaded (set before, cleared after): still set at the next start means that load crashed. */
+    const val WORD_MODEL_LOADING = "word_model_loading"
     /** The swipe models are being loaded (set before, cleared after): still set at the next start means the load crashed. */
     const val SWIPE_LOADING = "swipe_loading"
     /** The words typed on Voicebar's keyboard and how often (JSON), for its suggestions. */

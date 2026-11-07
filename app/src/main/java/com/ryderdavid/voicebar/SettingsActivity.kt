@@ -412,6 +412,7 @@ private fun LookPage(setup: SettingsActivity.Setup, onBack: () -> Unit) {
     var gboardReturn by remember { mutableStateOf(prefs.getString(Prefs.GBOARD_RETURN, Prefs.DEFAULT_GBOARD_RETURN) ?: Prefs.DEFAULT_GBOARD_RETURN) }
     val setGboardReturn = { v: String -> gboardReturn = v; prefs.edit { putString(Prefs.GBOARD_RETURN, v) } }
     val context = LocalContext.current
+    val wordModelRows = WordModelRows()
     SettingsPage(stringResource(R.string.page_look), onBack) {
         // docked across the bottom, or floating in a pill that collapses to the record button
         group(R.string.bar_style, listOf(
@@ -455,6 +456,9 @@ private fun LookPage(setup: SettingsActivity.Setup, onBack: () -> Unit) {
                 })
             },
         ))
+        // what autocorrect and swipes weigh the words before with
+        group(R.string.word_model_group, wordModelRows)
+        item { Footnote(stringResource(R.string.word_model_footnote)) }
         group(R.string.bar_side_group, listOf({ BarSideRow() }))
         // typing happens in Gboard: whether it's ready, and the button that brings Voicebar back
         group(R.string.gboard_group, listOf(

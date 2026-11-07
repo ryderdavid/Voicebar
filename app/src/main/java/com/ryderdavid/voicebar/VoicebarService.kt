@@ -617,7 +617,79 @@ class VoicebarService : InputMethodService(), Bar.Listener {
         }
         val grid = keyGrid ?: return null
         val taps = tapTrail.forWord(word) ?: return null
-        return suggester.correct(word, taps, grid)?.also { AppLog.log("keys", "autocorrect: ${word.length} letters to ${it.length}") }
+        // the words before, for the language model (more than [before] has)
+        val context = (currentInputConnection?.getTextBeforeCursor(LM_CONTEXT_CHARS, 0)?.toString() ?: before).let { if (it.endsWith(word)) it.dropLast(word.length) else it }
+        var lmName: String? = null
+        val lm = { cands: List<String> -> weighWords(context, cands, LM_WAIT_MS)?.let { (name, scores) -> lmName = name; scores } }
+        return suggester.correct(word, taps, grid, lm.takeIf { wordModelWanted() != Prefs.WORD_MODEL_OFF })
+            ?.also { AppLog.log("keys", "autocorrect${lmName?.let { n -> " ($n)" } ?: ""}: ${word.length} letters to ${it.length}") }
+    }
+
+    // ---------------------------------------------------------------- the word model (context for autocorrect and swipes)
+
+    /** The language model in use, and which it is ([Prefs.WORD_MODEL]'s value); touched only on [swipeWork]. */
+    private var wordLm: com.ryderdavid.voicebar.voice.WordLm? = null
+    private var wordLmKind: String? = null
+    /** Which model is loaded and ready, for the main thread (so a space never waits on a load). */
+    @Volatile private var wordLmReady: String? = null
+
+    /** The model chosen in Settings, as it can be had: SmolLM2 only once downloaded, FUTO's otherwise. */
+    private fun wordModelWanted(): String {
+        val p = Prefs.get(this).getString(Prefs.WORD_MODEL, Prefs.DEFAULT_WORD_MODEL) ?: Prefs.DEFAULT_WORD_MODEL
+        return if (p == Prefs.WORD_MODEL_SMOL && !com.ryderdavid.voicebar.voice.SmolLm.ready(this)) Prefs.WORD_MODEL_FUTO else p
+    }
+
+    /** The chosen model, loaded (or swapped for another) if need be: on [swipeWork] only. Null when off or it couldn't load. */
+    private fun wordModel(): com.ryderdavid.voicebar.voice.WordLm? {
+        val want = wordModelWanted()
+        if (want == wordLmKind) return wordLm
+        wordLmReady = null
+        wordLm?.close()
+        wordLm = null
+        wordLmKind = want
+        if (want == Prefs.WORD_MODEL_OFF) return null
+        val prefs = Prefs.get(this)
+        // a native crash can't be caught: if the last load of this model never finished, it took the
+        // keyboard down with it, so the next model down is used instead (SmolLM2, then FUTO's, then none)
+        if (prefs.getString(Prefs.WORD_MODEL_LOADING, null) == want) {
+            val fallback = if (want == Prefs.WORD_MODEL_SMOL) Prefs.WORD_MODEL_FUTO else Prefs.WORD_MODEL_OFF
+            prefs.edit().remove(Prefs.WORD_MODEL_LOADING).putString(Prefs.WORD_MODEL, fallback).commit()
+            AppLog.log("keys", "the last $want load crashed the keyboard: word model set to $fallback")
+            wordLmKind = null
+            return wordModel()
+        }
+        prefs.edit().putString(Prefs.WORD_MODEL_LOADING, want).commit()
+        val t0 = SystemClock.uptimeMillis()
+        wordLm = runCatching {
+            if (want == Prefs.WORD_MODEL_SMOL) com.ryderdavid.voicebar.voice.SmolLm.load(this) else com.ryderdavid.voicebar.voice.FutoContextLm.load(this)
+        }.onFailure { AppLog.log("keys", "word model $want couldn't load", it) }.getOrNull()
+        prefs.edit().remove(Prefs.WORD_MODEL_LOADING).apply()
+        wordLm?.let { AppLog.log("keys", "word model ${it.name} ready in ${SystemClock.uptimeMillis() - t0} ms"); wordLmReady = want }
+        return wordLm
+    }
+
+    /**
+     * How likely each of [candidates] is as the next word after [context], by the word model (and
+     * its name), waiting at most [waitMs]; null when it's off, not loaded, busy too long, or can't say.
+     */
+    private fun weighWords(context: String, candidates: List<String>, waitMs: Long): Pair<String, FloatArray>? {
+        // still loading (or the choice just changed): decide without it this time
+        if (wordLmReady != wordModelWanted()) { swipeWork.execute { wordModel() }; return null }
+        val task = swipeWork.submit<Pair<String, FloatArray>?> {
+            val m = wordModel() ?: return@submit null
+            val t0 = SystemClock.uptimeMillis()
+            m.score(context, candidates)?.let { m.name to it }
+                .also { AppLog.log("keys", "${m.name}: ${candidates.size} words in ${SystemClock.uptimeMillis() - t0} ms") }
+        }
+        return try {
+            task.get(waitMs, java.util.concurrent.TimeUnit.MILLISECONDS)
+        } catch (e: java.util.concurrent.TimeoutException) {
+            AppLog.log("keys", "word model took over $waitMs ms: left out")
+            null
+        } catch (t: Throwable) {
+            AppLog.log("keys", "word model failed", t)
+            null
+        }
     }
     /** A suggestion just went in with a space after it: punctuation next takes the space's place. */
     private var suggestionSpace = false
@@ -629,6 +701,9 @@ class VoicebarService : InputMethodService(), Bar.Listener {
             updateKeys()
             // the swipe models take a moment to load: now, so the first swipe doesn't wait
             if (Prefs.get(this).getBoolean(Prefs.SWIPE_TYPING, Prefs.DEFAULT_SWIPE_TYPING)) swipeWork.execute { swiper }
+            // and the word model too, so the first space doesn't wait for it
+            if (Prefs.get(this).getBoolean(Prefs.AUTOCORRECT, Prefs.DEFAULT_AUTOCORRECT) || Prefs.get(this).getBoolean(Prefs.SWIPE_TYPING, Prefs.DEFAULT_SWIPE_TYPING))
+                swipeWork.execute { wordModel() }
         } else Prefs.get(this).edit().putString(Prefs.TYPED_WORDS, suggester.save()).apply()
     }
 
@@ -673,15 +748,21 @@ class VoicebarService : InputMethodService(), Bar.Listener {
     private var swipeEnd = -1
 
     override fun onSwipe(points: List<com.ryderdavid.voicebar.swipe.SwipeDecoder.Point>, keys: FloatArray, caps: Int) {
+        // the words before, for the word model to weigh the swipe's words in (with the space it'll put first)
+        val context = currentInputConnection?.getTextBeforeCursor(LM_CONTEXT_CHARS, 0)?.toString().orEmpty()
+            .let { if (it.isEmpty() || it.last().isWhitespace() || it.last() in "([{\"“‘") it else "$it " }
+        val useLm = wordModelWanted() != Prefs.WORD_MODEL_OFF && com.ryderdavid.voicebar.voice.WordLm.lastWords(context, 1).isNotEmpty()
         swipeWork.execute {
             val s = swiper
             val t0 = SystemClock.uptimeMillis()
-            val words = s?.let { (models, lexicon) -> runCatching { models.decode(points, keys, lexicon, 4) }.onFailure { AppLog.log("swipe", "decode failed", it) }.getOrNull() }
+            val lm = if (useLm) wordModel() else null
+            val weigh = lm?.let { m -> { cands: List<String> -> runCatching { m.score(context, cands) }.onFailure { AppLog.log("swipe", "word model failed", it) }.getOrNull() } }
+            val words = s?.let { (models, lexicon) -> runCatching { models.decode(points, keys, lexicon, 4, weigh) }.onFailure { AppLog.log("swipe", "decode failed", it) }.getOrNull() }
                 .orEmpty().map { it.word }
             val ms = SystemClock.uptimeMillis() - t0
             (bar as? android.view.View)?.post {
                 if (s == null) { bar?.showMessage(getString(R.string.swipe_unavailable)); return@post }
-                AppLog.log("swipe", "${points.size} points, ${ms} ms: " + words.joinToString(" · ").ifEmpty { "nothing" })
+                AppLog.log("swipe", "${points.size} points, ${ms} ms${lm?.let { " (${it.name})" } ?: ""}: " + words.joinToString(" · ").ifEmpty { "nothing" })
                 val best = words.firstOrNull() ?: return@post
                 fun cased(w: String) = when (caps) { 2 -> w.uppercase(); 1 -> w.replaceFirstChar { it.uppercaseChar() }; else -> w }
                 val ic = currentInputConnection ?: return@post
@@ -2108,6 +2189,10 @@ internal fun stickMovingEnd(anchor: Int, target: Int, start: Int, end: Int): Int
 
 /** Your personal dictionary's words, in the swipe dictionary: as common as a fairly common word (of 255). */
 private const val PERSONAL_WORD_FREQ = 160
+/** How much text before the word the word model gets (it reads a few sentences at most). */
+private const val LM_CONTEXT_CHARS = 400
+/** How long a space waits for the word model before deciding without it. */
+private const val LM_WAIT_MS = 200L
 
 /** Two taps on space this close together type a period. */
 private const val DOUBLE_SPACE_MS = 450L
