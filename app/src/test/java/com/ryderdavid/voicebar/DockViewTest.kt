@@ -1329,6 +1329,81 @@ class DockViewTest {
         assertEquals(before + 40 * d, dock.height.toFloat(), 2f)
     }
 
+    /** The keyboard's key [label]'s middle, in the view's coordinates. */
+    private fun keyMiddle(label: String) = assertNotNull(dock.testKeys.testKey(label), label).let { PointF(it.centerX(), it.centerY() + dock.testBarTop) }
+
+    /** The open keyboard's side keys are inside the strips that keep the system's back gesture off, at the screen's very edge. */
+    private fun assertSideKeysExcluded() {
+        val rects = dock.keysGestureExclusion()
+        assertEquals(2, rects.size, "a strip down each side")
+        assertEquals(rects, dock.systemGestureExclusionRects, "handed to the system")
+        val (left, right) = rects
+        for (k in listOf("q", "a", "z")) assertTrue(left.contains(0, keyMiddle(k).y.toInt()), "$k's row at the left edge")
+        val back = assertNotNull(dock.testKeys.testKind(PopKeys.Kind.BACK)).centerY() + dock.testBarTop
+        for (y in listOf(keyMiddle("p").y, keyMiddle("l").y, back)) assertTrue(right.contains(dock.width - 1, y.toInt()), "the right edge at $y")
+        // the bottom row (?123 … ↵) too, and the whole panel from its top
+        val bottomRow = assertNotNull(dock.testKeys.testKind(PopKeys.Kind.ENTER)).centerY() + dock.testBarTop
+        assertTrue(left.contains(0, bottomRow.toInt()) && right.contains(dock.width - 1, bottomRow.toInt()))
+        assertTrue(left.top <= dock.testKeys.testHandle.top + dock.testBarTop + 1, "from the panel's top")
+        assertTrue(left.top >= 0 && left.bottom <= dock.height, "inside the keyboard's window")
+        assertTrue(left.width() >= (48 * d).toInt() - 1 && right.width() >= (48 * d).toInt() - 1, "wide enough for the gesture's edge zone")
+    }
+
+    @Test fun theOpenKeyboardKeepsTheBackGestureOffItsSideKeys() {
+        // the bar alone leaves the edges to the system
+        assertTrue(dock.keysGestureExclusion().isEmpty())
+        assertTrue(dock.systemGestureExclusionRects.isEmpty())
+        tap(DockView.Act.KEYBOARD)
+        // from the moment it opens, before its rise is done: the window already has the room
+        dock.measure(View.MeasureSpec.makeMeasureSpec(dock.width, View.MeasureSpec.EXACTLY), 0)
+        dock.layout(0, 0, dock.width, dock.measuredHeight)
+        val opening = dock.keysGestureExclusion()
+        assertEquals(2, opening.size)
+        assertEquals(opening, dock.systemGestureExclusionRects)
+        relayout()
+        assertEquals(opening, dock.keysGestureExclusion(), "the same as when it's settled")
+        assertSideKeysExcluded()
+
+        // resized with the handle's grip: the strips follow the keyboard's new top
+        val screenBottom = 2400f
+        fun top() = screenBottom - dock.height
+        val before = dock.keysGestureExclusion()[0]
+        val h = dock.testKeys.testHandle
+        val y0 = h.centerY() + dock.testBarTop + top()
+        touchScreen(MotionEvent.ACTION_DOWN, h.centerX(), y0, top()); idle(PopKeys.HANDLE_HOLD_MS + 50)
+        touchScreen(MotionEvent.ACTION_MOVE, h.centerX(), y0 - 40 * d, top())
+        relayout()
+        touchScreen(MotionEvent.ACTION_UP, h.centerX(), y0 - 40 * d, top()); idle(20)
+        relayout()
+        val after = dock.keysGestureExclusion()[0]
+        assertEquals(before.height() + 40 * d, after.height().toFloat(), 2f, "taller by what the keyboard grew")
+        assertSideKeysExcluded()
+
+        // closed: the edges are the system's again
+        pullKeysDown(); relayout()
+        assertEquals(DockView.Drawer.NONE, dock.drawer)
+        assertTrue(dock.keysGestureExclusion().isEmpty())
+        assertTrue(dock.systemGestureExclusionRects.isEmpty())
+    }
+
+    @Test fun theOpenKeyboardIsAllKeyboardWindowDockedOrFloating() {
+        for (float in listOf(false, true)) {
+            if (float) floating()
+            tap(DockView.Act.KEYBOARD)
+            relayout()
+            assertEquals(DockView.Drawer.KEYS, dock.drawer)
+            // nothing see-through above it: the service reports the whole window (insets, touchable area) as the keyboard
+            assertEquals(0, dock.floatRoom(), "floating=$float")
+            assertNull(dock.floatingInsets(), "floating=$float: not the floating pill's partial touch area")
+            // and the window holds all of it: the panel's top (its handle) to the bar's bottom
+            assertTrue(dock.testKeys.testHandle.top + dock.testBarTop >= 0f, "floating=$float")
+            assertTrue(dock.testBarTop + 52 * d <= dock.height + 1, "floating=$float")
+            assertSideKeysExcluded()
+            pullKeysDown(); relayout()
+            assertTrue(dock.systemGestureExclusionRects.isEmpty(), "floating=$float: none once it's closed")
+        }
+    }
+
     @Test fun abcTapOpensOurKeyboardAndAHoldHandsOffToGboard() {
         tap(DockView.Act.KEYBOARD)
         relayout()
