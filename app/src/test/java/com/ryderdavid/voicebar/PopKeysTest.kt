@@ -21,6 +21,8 @@ class PopKeysTest {
     private lateinit var keys: PopKeys
     private var height = PopKeys.DEFAULT_HEIGHT_DP
     private val resizes = mutableListOf<Pair<Float, Boolean>>()
+    private val letterTaps = mutableListOf<com.ryderdavid.voicebar.voice.Tap>()
+    private var lastGrid: com.ryderdavid.voicebar.voice.KeyGrid? = null
 
     @Before fun setUp() {
         keys = PopKeys(object : PopKeys.Host {
@@ -36,6 +38,7 @@ class PopKeysTest {
             override fun menu(anchor: android.graphics.RectF) { out += "menu" }
             override fun gboard() { out += "gboard" }
             override fun swipe(points: List<com.ryderdavid.voicebar.swipe.SwipeDecoder.Point>, keys: FloatArray, caps: Int) { swipes += Triple(points, keys, caps) }
+            override fun letterTap(tap: com.ryderdavid.voicebar.voice.Tap, grid: com.ryderdavid.voicebar.voice.KeyGrid) { letterTaps += tap; lastGrid = grid }
             override fun keysHeight() = height
             override fun resizeTo(dp: Float, done: Boolean) { height = dp; resizes += dp to done }
         })
@@ -356,5 +359,26 @@ class PopKeysTest {
         keys.down(0, r.left + 2f, r.centerY()); keys.up(0, r.left + 2f, r.centerY())
         keys.down(0, r.right - 2f, r.centerY()); keys.up(0, r.right - 2f, r.centerY())
         assertEquals(listOf("r", "r"), out)
+    }
+
+    @Test fun aTappedLetterTellsWhereTheFingerCameDownForAutocorrect() {
+        val h = keys.testKey("h")!!
+        keys.down(0, h.centerX() + 6f, h.centerY() - 4f); keys.up(0, h.centerX() + 6f, h.centerY() - 4f)
+        assertEquals(listOf("h"), out)
+        val t = letterTaps.single()
+        assertEquals(h.centerX() + 6f, t.x); assertEquals(h.centerY() - 4f, t.y)
+        val g = assertNotNull(lastGrid)
+        assertEquals(h.centerX(), g.centers[2 * ('h' - 'a')]); assertEquals(keys.testKey("q")!!.width(), g.keyW)
+        // slid well onto the next key: aimed at that key
+        val a = keys.testKey("a")!!; val s = keys.testKey("s")!!
+        keys.down(0, a.centerX(), a.centerY()); keys.move(0, s.centerX(), s.centerY()); keys.up(0, s.centerX(), s.centerY())
+        assertEquals(s.centerX(), letterTaps.last().x)
+        // not for a swipe, an accent picked from a hold, or the other pages
+        letterTaps.clear()
+        swipeThrough("then")
+        val e = keys.testKey("e")!!
+        keys.down(0, e.centerX(), e.centerY()); elapse(); keys.up(0, e.centerX(), e.centerY())
+        tapKind(PopKeys.Kind.PAGE); tap("1")
+        assertTrue(letterTaps.isEmpty())
     }
 }

@@ -394,6 +394,7 @@ private fun LookPage(setup: SettingsActivity.Setup, onBack: () -> Unit) {
     var barKey by remember { mutableStateOf(prefs.getString(Prefs.BAR_KEY, Prefs.DEFAULT_BAR_KEY) ?: Prefs.DEFAULT_BAR_KEY) }
     var abcTap by remember { mutableStateOf(prefs.getString(Prefs.ABC_TAP, Prefs.DEFAULT_ABC_TAP) ?: Prefs.DEFAULT_ABC_TAP) }
     var swipe by remember { mutableStateOf(prefs.getBoolean(Prefs.SWIPE_TYPING, Prefs.DEFAULT_SWIPE_TYPING)) }
+    var autocorrect by remember { mutableStateOf(prefs.getBoolean(Prefs.AUTOCORRECT, Prefs.DEFAULT_AUTOCORRECT)) }
     val defaultKeysHeight = PopKeys.DEFAULT_HEIGHT_DP.toInt()
     var keysUpright by remember { mutableIntStateOf(prefs.getInt(Prefs.KEYS_HEIGHT_PORTRAIT, defaultKeysHeight)) }
     var keysSideways by remember { mutableIntStateOf(prefs.getInt(Prefs.KEYS_HEIGHT_LANDSCAPE, defaultKeysHeight)) }
@@ -443,6 +444,7 @@ private fun LookPage(setup: SettingsActivity.Setup, onBack: () -> Unit) {
             { StyleRow(stringResource(R.string.abc_tap_gboard), stringResource(R.string.abc_tap_gboard_summary), abcTap == Prefs.ABC_TAP_GBOARD) { setAbcTap(Prefs.ABC_TAP_GBOARD) } },
             // FUTO's model license asks for "Powered by FUTO Swipe" where people can see it: here, and in the notices
             { SwitchRow(stringResource(R.string.swipe_typing), stringResource(R.string.swipe_typing_summary), swipe) { swipe = it; prefs.edit { putBoolean(Prefs.SWIPE_TYPING, it) } } },
+            { SwitchRow(stringResource(R.string.autocorrect), stringResource(R.string.autocorrect_summary), autocorrect) { autocorrect = it; prefs.edit { putBoolean(Prefs.AUTOCORRECT, it) } } },
             // the same heights the handle's grip sets, one for each way the phone is held
             { SliderRow(stringResource(R.string.keys_height_portrait), stringResource(R.string.keys_height_summary), keysUpright, keysHeights, { PopKeys.gripLabel(it.toFloat()) }) { keysUpright = it; prefs.edit { putInt(Prefs.KEYS_HEIGHT_PORTRAIT, it) } } },
             { SliderRow(stringResource(R.string.keys_height_landscape), null, keysSideways, keysHeights, { PopKeys.gripLabel(it.toFloat()) }) { keysSideways = it; prefs.edit { putInt(Prefs.KEYS_HEIGHT_LANDSCAPE, it) } } },

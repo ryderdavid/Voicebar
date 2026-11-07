@@ -48,6 +48,11 @@ class PopKeys(private val host: Host) {
          * both in the [0, 1] frame of the letter rows. [caps]: 0 none, 1 a capital, 2 all capitals.
          */
         fun swipe(points: List<com.ryderdavid.voicebar.swipe.SwipeDecoder.Point>, keys: FloatArray, caps: Int) {}
+        /**
+         * A letter is about to be typed by a tap: where the finger came down ([tap]) and where the
+         * letter keys are ([grid]), so autocorrect can weigh what else it might have been.
+         */
+        fun letterTap(tap: com.ryderdavid.voicebar.voice.Tap, grid: com.ryderdavid.voicebar.voice.KeyGrid) {}
         /** The keyboard's height above the bar, in dp, and how far the grip may take it. */
         fun keysHeight(): Float = DEFAULT_HEIGHT_DP
         fun heightRange(): ClosedFloatingPointRange<Float> = MIN_HEIGHT_DP..MAX_HEIGHT_DP
@@ -212,6 +217,8 @@ class PopKeys(private val host: Host) {
         val path = mutableListOf(Triple(x0, y0, android.os.SystemClock.uptimeMillis()))
         /** The finger slid off its letter: a swipe, typed as a whole word when it lifts. */
         var swiping = false
+        /** It slid onto another key, which it types: aimed at that key, not where it came down. */
+        var rolled = false
         val repeat = object : Runnable {
             override fun run() { host.key(Bar.Key.DELETE, true); host.post(this, REPEAT_MS) }
         }
@@ -272,7 +279,7 @@ class PopKeys(private val host: Host) {
         // the handle being pulled has the panel to itself
         if (touches.values.any { it.onHandle }) return
         // rolling thumbs: the first key goes in now, as the next comes down
-        for (t in touches.values) if (!t.done && !t.swiping && t.choices == null && t.key?.kind == Kind.CHAR) { host.cancel(t.hold); commit(t.key!!); t.done = true }
+        for (t in touches.values) if (!t.done && !t.swiping && t.choices == null && t.key?.kind == Kind.CHAR) { host.cancel(t.hold); commit(t.key!!, t); t.done = true }
         val t = Touch(id, null, x, y)
         t.yNow = screenY
         touches[id] = t
@@ -344,6 +351,7 @@ class PopKeys(private val host: Host) {
             if (now != null && now !== k && now.kind == Kind.CHAR) {
                 host.cancel(t.hold)
                 t.key = now
+                t.rolled = true
                 if (choicesFor(now).isNotEmpty()) host.post(t.hold, HOLD_MS)
                 host.invalidate()
             }
@@ -365,7 +373,7 @@ class PopKeys(private val host: Host) {
             t.slot >= 0 -> suggestions.getOrNull(slotWord(t.slot))?.let { if (slots[t.slot].contains(x, y)) host.suggest(it) }
             t.choices != null -> t.choices?.getOrNull(t.hot)?.let { typeChar(it) }
             t.done || t.sliding -> Unit
-            else -> t.key?.let { commit(it) }
+            else -> t.key?.let { commit(it, t) }
         }
         host.invalidate()
     }
@@ -414,6 +422,15 @@ class PopKeys(private val host: Host) {
         host.invalidate()
     }
 
+    /** Where a to z are (their keys' middles) and a letter key's size, in the bar's coordinates. */
+    private fun letterGrid(): com.ryderdavid.voicebar.voice.KeyGrid? {
+        val letters = rows.flatten().filter { it.isLetter() }
+        if (letters.size != 26) return null
+        val c = FloatArray(52)
+        for (k in letters) { val i = k.label[0] - 'a'; c[2 * i] = k.rect.centerX(); c[2 * i + 1] = k.rect.centerY() }
+        return com.ryderdavid.voicebar.voice.KeyGrid(c, letters[0].rect.width(), letters[0].rect.height())
+    }
+
     /** The letter rows' frame (the swipe models' [0, 1] square), and a swipe sent in it. */
     private fun sendSwipe(t: Touch) {
         val letters = rows.take(3).flatten().filter { it.kind == Kind.CHAR && it.label[0] in 'a'..'z' }
@@ -460,9 +477,14 @@ class PopKeys(private val host: Host) {
         return (if (upper) s.uppercase() else s).map { it.toString() }
     }
 
-    private fun commit(k: Key) {
+    private fun commit(k: Key, t: Touch? = null) {
         when (k.kind) {
-            Kind.CHAR -> typeChar(if (upper) k.label.uppercase() else k.label)
+            Kind.CHAR -> {
+                if (t != null && page == Page.LETTERS && k.isLetter()) letterGrid()?.let { g ->
+                    host.letterTap(if (t.rolled) com.ryderdavid.voicebar.voice.Tap(k.rect.centerX(), k.rect.centerY()) else com.ryderdavid.voicebar.voice.Tap(t.x0, t.y0), g)
+                }
+                typeChar(if (upper) k.label.uppercase() else k.label)
+            }
             Kind.SPACE -> host.type(" ")
             Kind.ENTER -> host.key(Bar.Key.ENTER, false)
             Kind.PAGE -> { page = k.to ?: Page.LETTERS; build() }

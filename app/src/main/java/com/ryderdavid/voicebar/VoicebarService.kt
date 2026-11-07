@@ -589,6 +589,36 @@ class VoicebarService : InputMethodService(), Bar.Listener {
 
     /** The last fix made on a space ("i" to "I"): ⌫ right after puts back what was typed. */
     private var lastFix: Pair<String, String>? = null
+    /** [lastFix] was autocorrect's (not a [KeyFixes] one): put back with ⌫, the word is yours from then on. */
+    private var lastFixCorrected = false
+
+    /** The tap behind the letter about to be typed (and the keys it was among), until it is. */
+    private var pendingTap: Pair<com.ryderdavid.voicebar.voice.Tap, com.ryderdavid.voicebar.voice.KeyGrid>? = null
+    /** Where the letters are on Voicebar's keyboard, as the last tap had them. */
+    private var keyGrid: com.ryderdavid.voicebar.voice.KeyGrid? = null
+    /** The taps behind the word at the cursor, for autocorrect. */
+    private val tapTrail = com.ryderdavid.voicebar.voice.TapTrail()
+
+    override fun onLetterTap(tap: com.ryderdavid.voicebar.voice.Tap, grid: com.ryderdavid.voicebar.voice.KeyGrid) { pendingTap = tap to grid }
+
+    /**
+     * What autocorrect makes of [word], just finished with a space ([before]: the text before the
+     * cursor, ending with it), or null to leave it. Only words typed by taps on Voicebar's keyboard,
+     * in fields that want corrections, with autocorrect on; never a capitalized word mid-sentence
+     * (most likely a name) or one with capitals after its first letter.
+     */
+    private fun autocorrect(word: String, before: String): String? {
+        if (word.isEmpty() || !Prefs.get(this).getBoolean(Prefs.AUTOCORRECT, Prefs.DEFAULT_AUTOCORRECT)) return null
+        if (!KeyFixes.autocorrects(currentInputEditorInfo?.inputType ?: return null)) return null
+        if (word.drop(1).any { it.isUpperCase() }) return null
+        if (word[0].isUpperCase()) {
+            val prev = before.dropLast(word.length).trimEnd().lastOrNull()
+            if (prev != null && (prev.isLetterOrDigit() || prev == ',')) return null
+        }
+        val grid = keyGrid ?: return null
+        val taps = tapTrail.forWord(word) ?: return null
+        return suggester.correct(word, taps, grid)?.also { AppLog.log("keys", "autocorrect: ${word.length} letters to ${it.length}") }
+    }
     /** A suggestion just went in with a space after it: punctuation next takes the space's place. */
     private var suggestionSpace = false
     private var lastSpaceAt = 0L
@@ -697,14 +727,19 @@ class VoicebarService : InputMethodService(), Bar.Listener {
         val now = SystemClock.uptimeMillis()
         lastFix = null
         swipeAdded = null
+        val tap = pendingTap
+        pendingTap = null
+        tap?.let { keyGrid = it.second }
         val afterSuggestion = suggestionSpace
         suggestionSpace = false
         // a letter straight after a swiped word is the next word: a space between them
         if (com.ryderdavid.voicebar.voice.WordSuggester.spaceAfterSwipe(before, lastSwipe?.first, text)) {
             lastSwipe = null
+            tapTrail.typed("", text[0], tap?.first)
             ic.commitText(" $text", 1)
             return
         }
+        if (text.length == 1 && text[0].isLetter()) tapTrail.typed(com.ryderdavid.voicebar.voice.WordSuggester.currentWord(before), text[0], tap?.first)
         when {
             text == " " -> {
                 // two spaces after a word: a period and a space
@@ -715,11 +750,14 @@ class VoicebarService : InputMethodService(), Bar.Listener {
                 }
                 lastSpaceAt = now
                 val word = com.ryderdavid.voicebar.voice.WordSuggester.currentWord(before)
-                suggester.learn(word)
-                val fixed = KeyFixes.fix(word)
+                val keyFix = KeyFixes.fix(word)
+                val fixed = keyFix ?: autocorrect(word, before)
+                // what's learned is the word meant: the correction, not the slip
+                suggester.learn(if (keyFix == null && fixed != null) fixed else word)
                 if (fixed != null) {
                     ic.beginBatchEdit(); ic.deleteSurroundingText(word.length, 0); ic.commitText("$fixed ", 1); ic.endBatchEdit()
                     lastFix = word to fixed
+                    lastFixCorrected = keyFix == null
                     return
                 }
             }
@@ -785,6 +823,8 @@ class VoicebarService : InputMethodService(), Bar.Listener {
     private fun undoFix(): Boolean {
         val (typed, fixed) = lastFix ?: return false
         lastFix = null
+        // autocorrect got it wrong: the word as typed is meant, and stays as typed from now on
+        if (lastFixCorrected) suggester.keep(typed)
         val ic = currentInputConnection ?: return false
         if (ic.getTextBeforeCursor(fixed.length + 1, 0)?.toString() != "$fixed ") return false
         ownEdit()

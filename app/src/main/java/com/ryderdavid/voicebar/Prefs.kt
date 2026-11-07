@@ -108,6 +108,9 @@ object Prefs {
     /** Sliding across the keyboard's letters types a word (FUTO Swipe). */
     const val SWIPE_TYPING = "swipe_typing"
     const val DEFAULT_SWIPE_TYPING = true
+    /** Voicebar's keyboard puts a word right on space when it was clearly a slip (⌫ puts it back). */
+    const val AUTOCORRECT = "autocorrect"
+    const val DEFAULT_AUTOCORRECT = true
     /** The swipe models are being loaded (set before, cleared after): still set at the next start means the load crashed. */
     const val SWIPE_LOADING = "swipe_loading"
     /** The words typed on Voicebar's keyboard and how often (JSON), for its suggestions. */

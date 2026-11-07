@@ -1230,6 +1230,7 @@ class DockView(context: Context, attrs: AttributeSet?) : View(context, attrs), K
         override fun menu(anchor: RectF) = openMenu(anchor)
         override fun gboard() { resumeAfterDrawer = false; setDrawer(Drawer.NONE); onUsed?.invoke("abc"); listener?.onSwitchToGboard() }
         override fun swipe(points: List<com.ryderdavid.voicebar.swipe.SwipeDecoder.Point>, keys: FloatArray, caps: Int) { listener?.onSwipe(points, keys, caps) }
+        override fun letterTap(tap: com.ryderdavid.voicebar.voice.Tap, grid: com.ryderdavid.voicebar.voice.KeyGrid) { listener?.onLetterTap(tap, grid) }
         override fun keysHeight() = keysDp()
         override fun heightRange() = keysRange()
         override fun resizeTo(dp: Float, done: Boolean) {

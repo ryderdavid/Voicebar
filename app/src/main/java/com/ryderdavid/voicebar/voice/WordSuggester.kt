@@ -17,12 +17,16 @@ class WordSuggester(
 ) {
     /** The list in alphabetical order (lowercase), and each word's share of use, for [nextLetters]. */
     private val sorted: Array<String>
+    private val sortedFreq: IntArray
     private val weights: DoubleArray
     init {
         val order = words.indices.sortedBy { words[it].lowercase() }
         sorted = Array(order.size) { words[order[it]].lowercase() }
-        weights = DoubleArray(order.size) { weight(freqs?.getOrNull(order[it]) ?: FREQ_TYPED) }
+        sortedFreq = IntArray(order.size) { freqs?.getOrNull(order[it]) ?: FREQ_TYPED }
+        weights = DoubleArray(order.size) { weight(sortedFreq[it]) }
     }
+    /** [sorted]'s indices by word length, for [correct]. */
+    private val byLength: Map<Int, IntArray> by lazy { sorted.indices.groupBy { sorted[it].length }.mapValues { it.value.toIntArray() } }
     /** The next letter's odds at the start of a word, the same every time. */
     private var startOdds: FloatArray? = null
 
@@ -66,6 +70,95 @@ class WordSuggester(
         return FloatArray(26) { (mass[it] / total).toFloat() }.also { if (p.isEmpty()) startOdds = it }
     }
 
+    /**
+     * What [word], typed with [taps] (one for each letter, null where it wasn't a tap) on [grid],
+     * was most likely meant to be, when that's clearly another word; null to leave it as typed.
+     * Only a word that isn't one you use is changed, and only by one slip: a letter or two hit on
+     * a neighbor key (likelier the nearer the tap was to it), two letters swapped, one doubled or
+     * extra, or one missed. Among the words one slip away, how common each is decides, and the
+     * best has to beat the next by a clear margin. A word in the list that's rare there (often a
+     * common misspelling of a common word, like "teh") can be changed too, but only for a word far
+     * likelier than it.
+     */
+    @Synchronized fun correct(word: String, taps: List<Tap?>, grid: KeyGrid): String? {
+        val w = word.lowercase().replace('’', '\'')
+        if (w.length < 2 || taps.size != w.length || w.any { it !in 'a'..'z' && it != '\'' } || w.none { it in 'a'..'z' }) return null
+        val own = ownWords()
+        if (own.containsKey(w)) return null
+        val listed = exact(w)
+        val typedFreq = if (listed >= 0) sortedFreq[listed] else -1
+        if (typedFreq >= KNOWN_FREQ) return null
+        // what each tap gives up as each letter, against the letter it typed (only near keys)
+        val cost = Array(w.length) { i ->
+            val t = taps[i]
+            FloatArray(26) { c ->
+                when {
+                    'a' + c == w[i] -> 0f
+                    t == null || w[i] !in 'a'..'z' -> Float.NEGATIVE_INFINITY
+                    else -> (grid.fit(t, 'a' + c) - grid.fit(t, w[i])).let { if (it < -MAX_LETTER_COST) Float.NEGATIVE_INFINITY else it }
+                }
+            }
+        }
+        val scores = HashMap<String, Float>()
+        fun offer(cand: String, slip: Float, freq: Int) {
+            if (cand == w || freq < MIN_FREQ) return
+            val s = -slip + FREQ_WEIGHT * lnWeight(freq)
+            if (s > (scores[cand] ?: Float.NEGATIVE_INFINITY)) scores[cand] = s
+        }
+        // letters hit on a neighbor key
+        val maxSubs = if (w.length <= 4) 1 else 2
+        fun subs(cand: String): Float? {
+            var n = 0; var c = 0f
+            for (i in w.indices) {
+                if (cand[i] == w[i]) continue
+                if (cand[i] !in 'a'..'z' || ++n > maxSubs) return null
+                val k = cost[i][cand[i] - 'a']
+                if (k == Float.NEGATIVE_INFINITY) return null
+                c += k
+            }
+            return if (n == 0 || c < -MAX_SLIP_COST) null else -c
+        }
+        byLength[w.length]?.forEach { j -> subs(sorted[j])?.let { offer(sorted[j], it, sortedFreq[j]) } }
+        for ((o, _) in own) if (o.length == w.length) subs(o)?.let { offer(o, it, FREQ_TYPED) }
+        // two letters swapped, one too many, one missed
+        fun known(cand: String, slip: Float) {
+            if (own.containsKey(cand)) offer(cand, slip, FREQ_TYPED)
+            exact(cand).takeIf { it >= 0 }?.let { offer(cand, slip, sortedFreq[it]) }
+        }
+        for (i in 0 until w.length - 1) if (w[i] != w[i + 1]) known(w.substring(0, i) + w[i + 1] + w[i] + w.substring(i + 2), SWAP_COST)
+        if (w.length >= 3) for (i in w.indices) known(w.removeRange(i, i + 1), EXTRA_COST)
+        fun missing(cand: String) = (0 until cand.length).any { i -> cand.regionMatches(0, w, 0, i) && cand.regionMatches(i + 1, w, i, w.length - i) }
+        byLength[w.length + 1]?.forEach { j -> if (missing(sorted[j])) offer(sorted[j], MISSED_COST, sortedFreq[j]) }
+        for ((o, _) in own) if (o.length == w.length + 1 && missing(o)) offer(o, MISSED_COST, FREQ_TYPED)
+
+        val ranked = scores.entries.sortedByDescending { it.value }
+        val best = ranked.firstOrNull() ?: return null
+        val next = ranked.getOrNull(1)?.value ?: Float.NEGATIVE_INFINITY
+        if (best.value - next < MARGIN) return null
+        // a listed word gives way only to a far likelier one
+        if (typedFreq >= 0 && best.value - FREQ_WEIGHT * lnWeight(typedFreq) < LISTED_MARGIN) return null
+        return caseLike(word, best.key)
+    }
+
+    /** A word that was changed and put back with ⌫: it's meant, and never changed again. */
+    @Synchronized fun keep(word: String) {
+        if (word.isEmpty()) return
+        val key = words.firstOrNull { it.equals(word, ignoreCase = true) } ?: word
+        typed[key] = maxOf(typed[key] ?: 0, KNOWN_TYPED)
+        startOdds = null
+    }
+
+    /** Your words (lowercase): ones you've typed at least [KNOWN_TYPED] times, and your dictionary's. */
+    private fun ownWords(): Map<String, Int> {
+        val out = HashMap<String, Int>()
+        for ((k, n) in typed) if (n >= KNOWN_TYPED) out[k.lowercase().replace('’', '\'')] = n
+        for (t in extra()) out[t.lowercase().replace('’', '\'')] = KNOWN_TYPED
+        return out
+    }
+
+    /** [w]'s index in [sorted], or -1. */
+    private fun exact(w: String): Int = lowerBound(w).takeIf { it < sorted.size && sorted[it] == w } ?: -1
+
     /** The first word in [sorted] that's not before [p]. */
     private fun lowerBound(p: String): Int {
         var lo = 0; var hi = sorted.size
@@ -99,6 +192,28 @@ class WordSuggester(
 
         /** A word's share of use from its 0-to-255 score: each 46 is about ten times as common. */
         fun weight(freq: Int): Double = Math.pow(10.0, freq / 46.0)
+        /** The natural log of [weight]. */
+        fun lnWeight(freq: Int): Float = (freq / 46.0 * Math.log(10.0)).toFloat()
+
+        /** Typed this many times (or put back after a fix), a word is yours: never corrected. */
+        const val KNOWN_TYPED = 2
+        /** A word at least this common in the list is never corrected (below, it may be a misspelling). */
+        const val KNOWN_FREQ = 40
+        /** Rarer words than this aren't offered as corrections. */
+        const val MIN_FREQ = 20
+        /** How much a word's commonness counts (per natural log of its frequency) against a slip's cost. */
+        const val FREQ_WEIGHT = 0.5f
+        /** One letter's hit can't be given up by more than this (about a tap in the middle of the key beside it). */
+        const val MAX_LETTER_COST = 3.6f
+        /** Nor the word's hits in all, more than this. */
+        const val MAX_SLIP_COST = 4.5f
+        const val SWAP_COST = 2.0f
+        const val EXTRA_COST = 3.0f
+        const val MISSED_COST = 3.0f
+        /** The best correction has to beat the next by this much. */
+        const val MARGIN = 1.0f
+        /** And a listed word, by this much. */
+        const val LISTED_MARGIN = 2.0f
 
         /** [word] in the case [prefix] was typed in: capitalized, all capitals, or as the word has it. */
         fun caseLike(prefix: String, word: String): String = when {
