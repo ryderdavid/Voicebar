@@ -381,4 +381,22 @@ class PopKeysTest {
         tapKind(PopKeys.Kind.PAGE); tap("1")
         assertTrue(letterTaps.isEmpty())
     }
+
+    @Test fun touchesOutToTheScreensEdgesGoToTheKeyAtThatEndOfTheRow() {
+        // the card sits 6 dp in from the screen's sides; past it, and in the a/l row's half-key spacers, still keys
+        val a = keys.testKey("a")!!; val l = keys.testKey("l")!!
+        val q = keys.testKey("q")!!; val p = keys.testKey("p")!!
+        for ((x, y, want) in listOf(Triple(-6f, a.centerY(), "a"), Triple(a.left - 10f, a.centerY(), "a"), Triple(446f, l.centerY(), "l"),
+            Triple(l.right + 10f, l.centerY(), "l"), Triple(-6f, q.centerY(), "q"), Triple(446f, p.top + 2f, "p"))) {
+            assertTrue(keys.contains(x, y), "($x, $y) is the keyboard's")
+            out.clear(); keys.down(0, x, y); keys.up(0, x, y)
+            assertEquals(listOf(want), out, "a touch at ($x, $y)")
+        }
+        // a swipe that starts at the very edge is a swipe
+        val s = keys.testKey("s")!!; val d = keys.testKey("d")!!
+        keys.down(0, -6f, a.centerY()); keys.move(0, s.centerX(), s.centerY(), 50L); keys.move(0, d.centerX(), d.centerY(), 100L); keys.up(0, d.centerX(), d.centerY(), 150L)
+        assertEquals(1, swipes.size)
+        // above the panel isn't the keyboard's
+        assertFalse(keys.contains(-6f, -231f))
+    }
 }

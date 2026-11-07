@@ -227,15 +227,23 @@ class PopKeys(private val host: Host) {
     private val touches = LinkedHashMap<Int, Touch>()
     private var lastShiftTap = Long.MIN_VALUE / 2
 
-    /** Whether ([x], [y]) is on the keyboard's panel (so its touches are ours). */
-    fun contains(x: Float, y: Float) = card.contains(x, y)
+    /**
+     * Whether ([x], [y]) is the keyboard's (so its touches are ours): anywhere across the panel's
+     * height, out to the screen's edges, as Gboard's keys are. The card is drawn a little in from
+     * the edges, but a thumb at the very edge still means the key at that end of the row.
+     */
+    fun contains(x: Float, y: Float) = !card.isEmpty && y >= card.top && y < card.bottom
 
     private fun keyAt(x: Float, y: Float): Key? {
         val all = rows.flatten().filter { it.kind != Kind.SPACER }
         // inside a key, else the nearest one (the gaps between keys still type)
         all.firstOrNull { it.rect.contains(x, y) }?.let { return it }
         if (y < (rows.firstOrNull()?.firstOrNull()?.rect?.top ?: 0f) - host.dp(4f)) return null
-        return all.minByOrNull { d2(it.rect, x, y) }?.takeIf { d2(it.rect, x, y) < host.dp(14f) * host.dp(14f) }
+        // beside a row (its end spacer, the card's margin, out to the screen's edge): that row's end key
+        val ends = HashSet<Key>()
+        for (row in rows) row.filter { it.kind != Kind.SPACER }.let { r -> r.firstOrNull()?.let { if (x < it.rect.left) ends += it }; r.lastOrNull()?.let { if (x > it.rect.right) ends += it } }
+        fun dist(k: Key) = if (k in ends) d2(RectF(Float.NEGATIVE_INFINITY, k.rect.top, Float.POSITIVE_INFINITY, k.rect.bottom), x, y) else d2(k.rect, x, y)
+        return all.minByOrNull { dist(it) }?.takeIf { dist(it) < host.dp(14f) * host.dp(14f) }
     }
 
     private fun Key.isLetter() = kind == Kind.CHAR && label.length == 1 && label[0] in 'a'..'z'
@@ -283,8 +291,10 @@ class PopKeys(private val host: Host) {
         val t = Touch(id, null, x, y)
         t.yNow = screenY
         touches[id] = t
+        // the handle and the suggestions reach the screen's edges too
+        val cx = x.coerceIn(card.left, card.right - 0.5f)
         when {
-            handle.contains(x, y) -> {
+            handle.contains(cx, y) -> {
                 t.onHandle = true
                 host.cancel(settle)
                 // a light tick: the handle's in hand
@@ -292,7 +302,7 @@ class PopKeys(private val host: Host) {
                 // held still, it turns into the grip
                 host.post(t.hold, HANDLE_HOLD_MS)
             }
-            strip.contains(x, y) -> t.slot = slots.indexOfFirst { it.contains(x, y) }
+            strip.contains(cx, y) -> t.slot = slots.indexOfFirst { it.contains(cx, y) }
             else -> {
                 val k = tapKey(x, y) ?: return
                 t.key = k
@@ -370,7 +380,7 @@ class PopKeys(private val host: Host) {
                 val flicked = pull > host.dp(PULL_FLICK_MIN_DP) && t.speed > host.dp(PULL_FLICK_DP_PER_MS)
                 if (pull > host.dp(PULL_CLOSE_DP) || flicked) host.close() else host.post(settle, 16L)
             }
-            t.slot >= 0 -> suggestions.getOrNull(slotWord(t.slot))?.let { if (slots[t.slot].contains(x, y)) host.suggest(it) }
+            t.slot >= 0 -> suggestions.getOrNull(slotWord(t.slot))?.let { if (slots[t.slot].contains(x.coerceIn(card.left, card.right - 0.5f), y)) host.suggest(it) }
             t.choices != null -> t.choices?.getOrNull(t.hot)?.let { typeChar(it) }
             t.done || t.sliding -> Unit
             else -> t.key?.let { commit(it, t) }

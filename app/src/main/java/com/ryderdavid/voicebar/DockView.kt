@@ -423,6 +423,46 @@ class DockView(context: Context, attrs: AttributeSet?) : View(context, attrs), K
         return super.onApplyWindowInsets(insets)
     }
 
+    // ---------------------------------------------------------------- system gestures
+
+    /**
+     * Where the system's back gesture stays off while the keyboard is open, in view coordinates: a
+     * strip down each side edge, from the open panel's top to the bar's bottom (its last row), so a
+     * tap or a swipe starting on q, a, z, p, l or ⌫ goes to the keys. Empty when it's closed (the
+     * bar alone leaves the edges to the system). The keyboard always opens docked, full width, at the
+     * bottom, floating too. Android may limit each edge to 200 dp of exclusion; it keeps the part
+     * nearest the bottom, so the bottom rows (and most of the letters) stay covered either way.
+     */
+    @VisibleForTesting internal fun keysGestureExclusion(): List<android.graphics.Rect> {
+        if (drawer != Drawer.KEYS || preview || width <= 0 || height <= 0) return emptyList()
+        val top = max(0f, barTop - drawerPx).toInt()
+        val bottom = min(height.toFloat(), barTop + barH).toInt()
+        if (bottom <= top) return emptyList()
+        // the back gesture's edge zones (wider when its sensitivity is turned up), and never less than a key's reach
+        val g = runCatching { ViewCompat.getRootWindowInsets(this)?.getInsets(WindowInsetsCompat.Type.systemGestures()) }.getOrNull()
+        val floor = dp(EDGE_EXCLUDE_DP).toInt()
+        val left = max(g?.left ?: 0, floor).coerceAtMost(width / 2)
+        val right = max(g?.right ?: 0, floor).coerceAtMost(width / 2)
+        return listOf(android.graphics.Rect(0, top, left, bottom), android.graphics.Rect(width - right, top, width, bottom))
+    }
+
+    private var gestureExclusion: List<android.graphics.Rect> = emptyList()
+
+    /** Hands the system the keyboard's edge strips (or none), when they've changed. */
+    private fun updateGestureExclusion() {
+        if (Build.VERSION.SDK_INT < 29) return
+        val r = keysGestureExclusion()
+        if (r == gestureExclusion) return
+        gestureExclusion = r
+        systemGestureExclusionRects = r
+    }
+
+    override fun onLayout(changed: Boolean, left: Int, top: Int, right: Int, bottom: Int) {
+        super.onLayout(changed, left, top, right, bottom)
+        // opened, closed, resized with the handle's grip, or the navigation area changed
+        updateGestureExclusion()
+    }
+
     override fun onAttachedToWindow() {
         super.onAttachedToWindow()
         updateInset()
@@ -692,6 +732,8 @@ class DockView(context: Context, attrs: AttributeSet?) : View(context, attrs), K
             roomFor = d
             if (opening && !drawerRoom) { drawerRoom = true; requestLayout() } else if (resized) requestLayout()
         }
+        // the keyboard's edges are its own from the moment it opens, and the system's again once it closes
+        updateGestureExclusion()
         invalidate()
     }
 
@@ -4071,6 +4113,8 @@ class DockView(context: Context, attrs: AttributeSet?) : View(context, attrs), K
         const val SPAN_DP = 440f
         const val PULSE_MS = 1400L
         const val DRAWER_DP = 220f
+        /** The open keyboard keeps the back gesture off at least this far in from each side edge. */
+        const val EDGE_EXCLUDE_DP = 48f
         /** Material 3 shape scale: panels are extra large (28), what sits inside them large (16): 28 less their 12 inset. */
         const val PANEL_CORNER_DP = 28f
         /** Holding a recent dictation in the menu this long opens its options. */

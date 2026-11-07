@@ -1383,7 +1383,7 @@ class VoicebarService : InputMethodService(), Bar.Listener {
     override fun onEvaluateFullscreenMode() = false
 
     /**
-     * The docked bar is an ordinary bottom keyboard: the window wraps it, and it draws its own
+     * The docked bar is an ordinary bottom keyboard in a screen-high, see-through window, and it draws its own
      * surface under the navigation area. On Android 15+ the system's ⌄/switcher band is hidden so
      * the bar sits right on the gesture area (back still closes the keyboard; switching lives in ⋮).
      */
@@ -1395,9 +1395,13 @@ class VoicebarService : InputMethodService(), Bar.Listener {
             val night = (resources.configuration.uiMode and android.content.res.Configuration.UI_MODE_NIGHT_MASK) ==
                 android.content.res.Configuration.UI_MODE_NIGHT_YES
             androidx.core.view.WindowCompat.getInsetsController(w, view).isAppearanceLightNavigationBars = !night
+            // the window is the screen's height, see-through above the keyboard, as Gboard's is: apps
+            // that look for the keyboard by its window (edge-gesture apps) find it there from the
+            // start, not bar-high and then growing when ABC opens. The app still only moves out of the
+            // way of what's showing, and only that takes touches (onComputeInsets).
             val lp = w.attributes
-            if (lp.height != ViewGroup.LayoutParams.WRAP_CONTENT) {
-                lp.height = ViewGroup.LayoutParams.WRAP_CONTENT
+            if (lp.height != ViewGroup.LayoutParams.MATCH_PARENT) {
+                lp.height = ViewGroup.LayoutParams.MATCH_PARENT
                 w.attributes = lp
             }
             if (android.os.Build.VERSION.SDK_INT >= 35) {
@@ -1409,6 +1413,8 @@ class VoicebarService : InputMethodService(), Bar.Listener {
             it.height = ViewGroup.LayoutParams.WRAP_CONTENT
             inputArea.layoutParams = it
         }
+        // the screen-high window stacks its contents from the top: the bar goes to the bottom
+        (inputArea?.parent as? android.widget.LinearLayout)?.gravity = android.view.Gravity.BOTTOM
         view.requestApplyInsets()
     }
 
