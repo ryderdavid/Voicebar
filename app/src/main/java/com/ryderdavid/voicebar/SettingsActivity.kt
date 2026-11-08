@@ -735,8 +735,13 @@ private fun cleanupSummary(context: android.content.Context): String {
     val p = Prefs.get(context)
     return when {
         !p.getBoolean(Prefs.CLEANUP, Prefs.DEFAULT_CLEANUP) -> stringResource(R.string.cleanup_summary_off)
-        CleanupModels.resolve(context) == null -> stringResource(R.string.cleanup_summary_need_key)
-        else -> CleanupModels.label(context, CleanupModels.resolve(context)!!.model)
+        else -> when (com.ryderdavid.voicebar.voice.OfflineCleanup.plan(com.ryderdavid.voicebar.voice.OfflineCleanup.mode(context),
+            com.ryderdavid.voicebar.voice.LocalLm.ready(context), CleanupModels.resolve(context) != null, online = true)) {
+            com.ryderdavid.voicebar.voice.OfflineCleanup.Plan.NONE -> stringResource(R.string.cleanup_summary_need_key)
+            com.ryderdavid.voicebar.voice.OfflineCleanup.Plan.LOCAL -> stringResource(R.string.cleanup_summary_local)
+            com.ryderdavid.voicebar.voice.OfflineCleanup.Plan.ONLINE_THEN_LOCAL -> stringResource(R.string.cleanup_summary_with_local, CleanupModels.label(context, CleanupModels.resolve(context)!!.model))
+            com.ryderdavid.voicebar.voice.OfflineCleanup.Plan.ONLINE -> CleanupModels.label(context, CleanupModels.resolve(context)!!.model)
+        }
     }
 }
 
@@ -760,6 +765,7 @@ private fun CleanupPage(onBack: () -> Unit, openLogs: () -> Unit = {}) {
     @Suppress("UNUSED_EXPRESSION") keysVersion
     val hasClaude = Secrets.has(context, Secrets.ANTHROPIC)
     val hasOpenAI = Secrets.has(context, Secrets.OPENAI)
+    val localRows = LocalCleanupRows(enabled = cleanup)
 
     SettingsPage(stringResource(R.string.page_cleanup), onBack) {
         group(null, listOf<@Composable () -> Unit>(
@@ -791,6 +797,7 @@ private fun CleanupPage(onBack: () -> Unit, openLogs: () -> Unit = {}) {
                 }
             },
         ))
+        group(R.string.local_cleanup_group, localRows)
         group(R.string.send_finder_group, listOf<@Composable () -> Unit>(
             {
                 val running = CleanupModels.resolve(context)?.model

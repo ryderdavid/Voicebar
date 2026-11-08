@@ -94,6 +94,8 @@ dependencies {
     implementation(files("libs/sherpa-onnx-1.13.8-arm64.aar"))
     // swipe typing: runs FUTO Swipe's models (assets/swipe/); BSD license, with fbjni and SoLoader (Apache 2.0)
     implementation("org.pytorch:executorch-android:1.5.1")
+    // offline cleanup: Gemma 4 E2B (downloaded on request) through Google's LiteRT-LM, on the GPU (Apache 2.0)
+    implementation("com.google.ai.edge.litertlm:litertlm-android:0.19.1")
     // the settings screen: Jetpack Compose with Material 3 (dynamic color)
     implementation(platform("androidx.compose:compose-bom:2026.09.00"))
     implementation("androidx.compose.material3:material3")

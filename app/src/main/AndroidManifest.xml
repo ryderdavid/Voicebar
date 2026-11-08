@@ -6,6 +6,8 @@
     <!-- hold-to-talk dictation: the microphone, streamed to the speech service you add a key for -->
     <uses-permission android:name="android.permission.RECORD_AUDIO" />
     <uses-permission android:name="android.permission.INTERNET" />
+    <!-- whether there's a working connection: without one, the cleanup runs on the phone (Gemma) and speech on Parakeet -->
+    <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
     <!-- one tap in setup to let Voicebar keep running (so Android doesn't stop the Gboard button's service) -->
     <uses-permission android:name="android.permission.REQUEST_IGNORE_BATTERY_OPTIMIZATIONS" />
 
@@ -35,6 +37,10 @@
         android:label="@string/app_name"
         android:supportsRtl="true"
         android:theme="@style/Theme.Voicebar">
+
+        <!-- the cleanup model on the phone (LiteRT-LM) runs on the GPU through the vendor's OpenCL -->
+        <uses-native-library android:name="libOpenCL.so" android:required="false" />
+        <uses-native-library android:name="libvndksupport.so" android:required="false" />
 
         <service
             android:name=".VoicebarService"

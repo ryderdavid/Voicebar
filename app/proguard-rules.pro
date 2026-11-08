@@ -11,3 +11,8 @@
 -keep @com.facebook.jni.annotations.DoNotStrip class * { *; }
 -keepclassmembers class * { @com.facebook.jni.annotations.DoNotStrip *; }
 -keep class com.facebook.soloader.** { *; }
+
+# LiteRT-LM (the cleanup model on the phone): its native side calls back into these classes by name,
+# and it reads its configs and messages through Gson and Kotlin reflection
+-keep class com.google.ai.edge.litertlm.** { *; }
+-dontwarn com.google.ai.edge.litertlm.**

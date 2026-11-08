@@ -163,6 +163,13 @@ object Prefs {
     const val SILENCE_TIMEOUT = "silence_timeout_s"
     const val CLEANUP = "voice_cleanup"
     const val CLEANUP_MODEL = "voice_cleanup_model"
+    /** The cleanup on this phone (Gemma 4 E2B, once downloaded): off, when there's no connection or key, or always. */
+    const val LOCAL_CLEANUP = "local_cleanup"
+    const val LOCAL_CLEANUP_OFF = "off"
+    const val LOCAL_CLEANUP_FALLBACK = "fallback"
+    const val LOCAL_CLEANUP_ALWAYS = "always"
+    val LOCAL_CLEANUP_MODES = listOf(LOCAL_CLEANUP_OFF, LOCAL_CLEANUP_FALLBACK, LOCAL_CLEANUP_ALWAYS)
+    const val DEFAULT_LOCAL_CLEANUP = LOCAL_CLEANUP_FALLBACK
 
     const val DEFAULT_CLEANUP = true
     const val DEFAULT_VOICE_LIVE = true

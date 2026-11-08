@@ -61,6 +61,11 @@ class VoicebarService : InputMethodService(), Bar.Listener {
     private fun pickTranscriber(): Transcriber? = run {
                 // on the phone when Parakeet is chosen and downloaded (the screen is still read, for the cleanup)
                 if (com.ryderdavid.voicebar.voice.Parakeet.inUse(this)) { readScreen(); com.ryderdavid.voicebar.voice.ParakeetTranscriber(this) }
+                // no connection: Parakeet, if it's downloaded, rather than a speech service that can't be reached
+                else if (com.ryderdavid.voicebar.voice.Parakeet.ready(this) && !com.ryderdavid.voicebar.voice.OfflineCleanup.online(this)) {
+                    AppLog.log("dictation", "no connection: speech on Parakeet")
+                    readScreen(); com.ryderdavid.voicebar.voice.ParakeetTranscriber(this)
+                }
                 else Secrets.get(this, Secrets.ELEVENLABS)?.let {
                     val useTerms = Prefs.get(this).getBoolean(Prefs.DICT_KEYTERMS, Prefs.DEFAULT_DICT_KEYTERMS)
                     val terms = if (useTerms) Dictionary.of(this).keyterms() else emptyList()
@@ -87,6 +92,9 @@ class VoicebarService : InputMethodService(), Bar.Listener {
             },
             ui = object : DictationController.Ui {
                 override fun onListening() {
+                    // Gemma takes a few seconds to load: start now, so it's ready when the talking stops
+                    if (com.ryderdavid.voicebar.voice.OfflineCleanup.plan(this@VoicebarService) == com.ryderdavid.voicebar.voice.OfflineCleanup.Plan.LOCAL)
+                        com.ryderdavid.voicebar.voice.LocalLm.warm(this@VoicebarService)
                     micChunks = 0
                     micPeak = 0f
                     dismissedWords = 0
@@ -2023,34 +2031,47 @@ class VoicebarService : InputMethodService(), Bar.Listener {
     private var forcePolish = false
 
     /**
-     * Claude Haiku or GPT-6 Luna: the one chosen, or whichever has a key; null when cleanup is off
-     * (unless [polish] forces it) or there's no key. [forField]: it's for the field being typed in, so
-     * it gets the screen's text and the text around the cursor; a retry from the ⋮ menu gets neither.
+     * Claude Haiku or GPT-6 Luna (the one chosen, or whichever has a key), or Gemma on this phone when
+     * there's no connection or key (or always, if chosen; see [OfflineCleanup]); with both, the online
+     * model first and Gemma if it gives nothing back. Null when cleanup is off (unless [polish] forces
+     * it) or there's nothing to clean with. [forField]: it's for the field being typed in, so it gets
+     * the screen's text and the text around the cursor; a retry from the ⋮ menu gets neither.
      */
     private fun newCleaner(polish: Boolean, forField: Boolean): com.ryderdavid.voicebar.voice.Cleaner? {
         val prefs = Prefs.get(this)
         val choice = CleanupModels.resolve(this)
-        AppLog.log("cleanup", "model ${choice?.model ?: "none (no key)"} cleanupOn=${prefs.getBoolean(Prefs.CLEANUP, Prefs.DEFAULT_CLEANUP)} forced=$polish")
-        if ((!polish && !prefs.getBoolean(Prefs.CLEANUP, Prefs.DEFAULT_CLEANUP)) || choice == null) return null
+        val plan = com.ryderdavid.voicebar.voice.OfflineCleanup.plan(this)
+        AppLog.log("cleanup", "model ${choice?.model ?: "none (no key)"} plan=$plan cleanupOn=${prefs.getBoolean(Prefs.CLEANUP, Prefs.DEFAULT_CLEANUP)} forced=$polish")
+        if ((!polish && !prefs.getBoolean(Prefs.CLEANUP, Prefs.DEFAULT_CLEANUP)) || plan == com.ryderdavid.voicebar.voice.OfflineCleanup.Plan.NONE) return null
         val screen = { if (!forField) "" else runCatching { screenNow?.get(SCREEN_WAIT_MS, TimeUnit.MILLISECONDS) }.getOrNull()?.prompt ?: "" }
         val around = { if (forField) aroundCursor else null }
-        val cleaner = if (choice.provider == CleanupModels.Provider.OPENAI) com.ryderdavid.voicebar.voice.OpenAICleaner(
-            // a little more room than Claude gets: a slow first reply shouldn't lose the cleanup
-            choice.key, choice.model, http.newBuilder().callTimeout(12, TimeUnit.SECONDS).build(),
-            dictionary = { Dictionary.of(this).promptSection() },
-            screen = screen,
-            children = { com.ryderdavid.voicebar.voice.ChildVoices.enabled(this) },
-            around = around,
-            onUsage = usage::addClaude,
-        )
-        else ClaudeCleaner(
-            choice.key, choice.model, http,
-            dictionary = { Dictionary.of(this).promptSection() },
-            screen = screen,
-            children = { com.ryderdavid.voicebar.voice.ChildVoices.enabled(this) },
-            around = around,
-            onUsage = usage::addClaude,
-        )
+        val dictionary = { Dictionary.of(this).promptSection() }
+        val children = { com.ryderdavid.voicebar.voice.ChildVoices.enabled(this) }
+        val online = choice?.let { c ->
+            if (c.provider == CleanupModels.Provider.OPENAI) com.ryderdavid.voicebar.voice.OpenAICleaner(
+                // a little more room than Claude gets: a slow first reply shouldn't lose the cleanup
+                c.key, c.model, http.newBuilder().callTimeout(12, TimeUnit.SECONDS).build(),
+                dictionary = dictionary,
+                screen = screen,
+                children = children,
+                around = around,
+                onUsage = usage::addClaude,
+            )
+            else ClaudeCleaner(
+                c.key, c.model, http,
+                dictionary = dictionary,
+                screen = screen,
+                children = children,
+                around = around,
+                onUsage = usage::addClaude,
+            )
+        }
+        val local = { com.ryderdavid.voicebar.voice.LocalCleaner(this, dictionary, screen, children) }
+        val cleaner = when (plan) {
+            com.ryderdavid.voicebar.voice.OfflineCleanup.Plan.LOCAL -> local()
+            com.ryderdavid.voicebar.voice.OfflineCleanup.Plan.ONLINE_THEN_LOCAL -> com.ryderdavid.voicebar.voice.FallbackCleaner(online ?: return null, local())
+            else -> online ?: return null
+        }
         if (forField) fieldCleaner = cleaner
         return cleaner
     }
