@@ -1437,7 +1437,7 @@ class DockView(context: Context, attrs: AttributeSet?) : View(context, attrs), K
     // ---------------------------------------------------------------- the own key's choices
 
     /**
-     * The seven-button bar's own key held, or swiped up from: every choice in a column above it,
+     * The seven-button bar's own key held, or swiped or flicked up from: every choice in a column above it,
      * space nearest the thumb. Slide onto one and let go, or let go first and tap one; that one
      * becomes the key (nothing runs: press the key to use it). Anywhere else closes it.
      */
@@ -2734,6 +2734,7 @@ class DockView(context: Context, attrs: AttributeSet?) : View(context, attrs), K
     private var dragDownY = 0f
     private var downX = 0f
     private var downY = 0f
+    private var downAt = 0L
     private var sliding = false
     private var slideX = 0f
     /** The press already did its thing (a hold); its release does nothing more. */
@@ -2791,6 +2792,7 @@ class DockView(context: Context, attrs: AttributeSet?) : View(context, attrs), K
 
     private fun onDown(x: Float, y: Float) {
         downX = x; downY = y
+        downAt = SystemClock.uptimeMillis()
         sliding = false
         consumed = false
         repeatHalted = false
@@ -3025,8 +3027,19 @@ class DockView(context: Context, attrs: AttributeSet?) : View(context, attrs), K
         if (p == null) { invalidate(); return }
         if (p.act == Act.PAD) { padUp(); return }
         if (consumed || sliding) { sliding = false; invalidate(); return }
+        // flicked up off an own key: most of a flick comes with the lift, after the last move,
+        // so it's caught here; its choices open and stay up for a tap, and the key doesn't run
+        if (flickedUp(p, x, y)) { openPicker(p.act); return }
         act(p)
         invalidate()
+    }
+
+    /** Let go above an own key's press: past the swipe line, or a shorter quick flick. */
+    private fun flickedUp(p: Item, x: Float, y: Float): Boolean {
+        if (keyOf(p.act) == null || drawer != Drawer.NONE) return false
+        val up = downY - y
+        if (up <= abs(x - downX)) return false
+        return up > dp(SWIPE_UP_DP) || (up > dp(FLICK_DP) && SystemClock.uptimeMillis() - downAt < FLICK_MS)
     }
 
     private fun onCancel() {
@@ -4197,6 +4210,9 @@ class DockView(context: Context, attrs: AttributeSet?) : View(context, attrs), K
         const val GESTURE_ROOM_MAX_DP = 22f
         /** How far up the purple pill must be swiped to wave "voice bar" off. */
         const val SWIPE_UP_DP = 22f
+        /** A flick up off an own key: this far, let go within [FLICK_MS], opens its choices too. */
+        const val FLICK_DP = 10f
+        const val FLICK_MS = 160L
         const val MESSAGE_ACTION_MS = 6000L
         const val DOUBLE_TAP_MS = 350L
         const val REPEAT_START_MS = 400L

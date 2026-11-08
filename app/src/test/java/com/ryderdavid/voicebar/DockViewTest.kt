@@ -869,6 +869,44 @@ class DockViewTest {
         assertTrue(keys.isEmpty(), "set, not run")
     }
 
+    @Test fun aFlickUpOpensTheChoicesEvenWhenTheLiftCarriesMostOfIt() {
+        sevenButtons()
+        val key = at(DockView.Act.SPACE_ALT)
+        // the last move is barely off the key; the lift is well above it
+        touch(MotionEvent.ACTION_DOWN, key)
+        touch(MotionEvent.ACTION_MOVE, PointF(key.x, key.y - 6 * d))
+        touch(MotionEvent.ACTION_UP, PointF(key.x + 4 * d, key.y - 34 * d))
+        idle(20)
+        assertTrue(dock.testPicker, "the flick opened the choices")
+        assertTrue(keys.isEmpty(), "and typed no space")
+        relayout()
+        val undo = dock.testPickerRow(Bar.ExtraKey.UNDO)!!
+        touch(MotionEvent.ACTION_DOWN, undo); touch(MotionEvent.ACTION_UP, undo); idle(20)
+        assertFalse(dock.testPicker)
+        assertEquals("undo", Prefs.get(activity).getString(Prefs.BAR_KEY, null))
+    }
+
+    @Test fun aShortQuickFlickOpensTheChoicesButASlowDriftIsATap() {
+        sevenButtons()
+        val key = at(DockView.Act.SPACE_ALT)
+        touch(MotionEvent.ACTION_DOWN, key)
+        touch(MotionEvent.ACTION_UP, PointF(key.x, key.y - 14 * d))
+        idle(20)
+        assertTrue(dock.testPicker, "14 dp up at once is a flick")
+        relayout()
+        val enter = at(DockView.Act.ENTER)
+        touch(MotionEvent.ACTION_DOWN, enter); touch(MotionEvent.ACTION_UP, enter); idle(20)
+        assertFalse(dock.testPicker)
+        // the same 14 dp, let go after a while: a tap that wandered, so it types its space
+        relayout()
+        val k2 = at(DockView.Act.SPACE_ALT)
+        touch(MotionEvent.ACTION_DOWN, k2); idle(250)
+        touch(MotionEvent.ACTION_UP, PointF(k2.x, k2.y - 14 * d))
+        idle(20)
+        assertFalse(dock.testPicker)
+        assertTrue(keys.contains(Bar.Key.SPACE), "a slow drift is still a press")
+    }
+
     @Test fun lettingGoFirstLeavesTheChoicesUpForATapAndATapElsewhereClosesThem() {
         sevenButtons()
         val key = at(DockView.Act.SPACE_ALT)
