@@ -2137,6 +2137,10 @@ class VoicebarService : InputMethodService(), Bar.Listener {
 
     /** A pause in hands-free dictation: polish what's been said so far, keep listening. */
     override fun onQuiet() { if (!fixer.dictating) dictation.pause() }
+    override fun onTalkHold(held: Boolean) {
+        AppLog.log("dictation", if (held) "paused by hand" else "going on after a pause")
+        if (fixer.dictating) fixer.hold(held) else dictation.hold(held)
+    }
 
     override fun onTalkEnd(cancel: Boolean) {
         if (fixer.dictating) {

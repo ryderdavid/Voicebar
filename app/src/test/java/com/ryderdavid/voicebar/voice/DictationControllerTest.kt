@@ -28,10 +28,11 @@ class DictationControllerTest {
     private class FakeTranscriber : Transcriber {
         lateinit var listener: Transcriber.Listener
         var sent = 0
+        var lastSent: ByteArray? = null
         var cancelled = false
         var finalText: String? = null
         override fun start(listener: Transcriber.Listener) { this.listener = listener }
-        override fun send(pcm: ByteArray) { sent++ }
+        override fun send(pcm: ByteArray) { sent++; lastSent = pcm }
         override fun finish(onDone: () -> Unit) { finalText?.let { listener.onCommitted(it) }; onDone() }
         override fun cancel() { cancelled = true }
         var commits = 0
@@ -76,6 +77,33 @@ class DictationControllerTest {
         controller.stop(cancel = false)
         assertEquals("she said <quote> it's long </quote>", rec.calls.single().second)
         assertEquals("result:She said \"it's long\".", events.first { it.startsWith("result:") })
+    }
+
+    @Test fun pausedTheRecognizerHearsSilenceAndWhatWasSaidIsCleanedAndKept() {
+        val rec = Recorder { cleaned, raw -> if (cleaned.isEmpty()) "Meet on Tuesday." else "$cleaned At three." }
+        cleaner = rec
+        controller.start()
+        audio.chunk!!(byteArrayOf(5, 6, 7))
+        assertEquals(listOf<Byte>(5, 6, 7), transcriber.lastSent!!.toList(), "the microphone, as it is")
+        transcriber.listener.onPartial("meet on tuesday")
+        transcriber.commitText = "meet on tuesday"
+        controller.hold(true)
+        kotlin.test.assertTrue(controller.isHeld)
+        assertEquals(listOf("" to "meet on tuesday"), rec.calls, "what's been said is cleaned, as at a pause")
+        audio.chunk!!(byteArrayOf(5, 6, 7))
+        assertEquals(listOf<Byte>(0, 0, 0), transcriber.lastSent!!.toList(), "paused: silence, the same length, so the connection stays open")
+        kotlin.test.assertTrue(audio.running, "the microphone itself stays open, ready to go on")
+        controller.hold(false)
+        audio.chunk!!(byteArrayOf(5, 6, 7))
+        assertEquals(listOf<Byte>(5, 6, 7), transcriber.lastSent!!.toList(), "going on: the microphone again")
+        // the same dictation: finishing cleans the earlier part and the new words together
+        transcriber.finalText = "at three"
+        controller.stop(cancel = false)
+        assertEquals("Meet on Tuesday." to "at three", rec.calls.last())
+        assertEquals("result:Meet on Tuesday. At three.", events.first { it.startsWith("result:") })
+        // a new dictation starts unpaused
+        controller.start()
+        kotlin.test.assertFalse(controller.isHeld)
     }
 
     @Test fun aPauseCleansWhatWasSaidAndKeepsListening() {

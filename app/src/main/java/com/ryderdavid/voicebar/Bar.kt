@@ -82,6 +82,8 @@ object Bar {
         fun onTalkEnd(cancel: Boolean) {}
         /** Dictation has been quiet for a while: polish what's been said so far and keep listening. */
         fun onQuiet() {}
+        /** ⏸ / ▶ while dictating: listening paused ([held]) or going on again. */
+        fun onTalkHold(held: Boolean) {}
         /** The cursor pad: a drag started. */
         fun onStickStart() {}
         /** Move [cols] characters and [lines] lines; while [selecting] it extends the selection. */

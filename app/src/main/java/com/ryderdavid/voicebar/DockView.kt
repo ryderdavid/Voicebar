@@ -55,6 +55,8 @@ class DockView(context: Context, attrs: AttributeSet?) : View(context, attrs), K
         PANEL,
         /** The floating pill's grip (⠿): drag it to move the pill. */
         GRIP,
+        /** While dictating (docked): pause listening, and pick it up again. */
+        PAUSE,
     }
 
     /** A control where it should be now: [id] ties it to its animation across layouts. */
@@ -94,6 +96,12 @@ class DockView(context: Context, attrs: AttributeSet?) : View(context, attrs), K
     private var talking = false
         set(v) { field = v; keepScreenOn = v }
     private var talkStartedAt = 0L
+    /**
+     * Dictation paused with ⏸ (docked): the microphone is off for the words, which stay as they are,
+     * the silence countdown waits, and the pill says Paused; ▶ picks the same dictation up again.
+     */
+    private var held = false
+        set(v) { field = v; invalidate() }
     private var silenceMs = Prefs.DEFAULT_SILENCE_TIMEOUT * 1000L
     private var silenceDeadline = 0L
     private val levels = FloatArray(WAVE_HISTORY)
@@ -223,6 +231,7 @@ class DockView(context: Context, attrs: AttributeSet?) : View(context, attrs), K
     }
 
     override fun talkEnded() {
+        held = false
         fixMode = false
         commandSaid = null
         silenceDeadline = 0L
@@ -350,6 +359,7 @@ class DockView(context: Context, attrs: AttributeSet?) : View(context, attrs), K
             // the keyboard has the bar's row: it gives it back to the recording pill
             if (drawer == Drawer.KEYS) setDrawer(Drawer.NONE)
             talking = true
+            held = false
             talkStartedAt = SystemClock.uptimeMillis()
             lastHeardAt = talkStartedAt
             silenceDeadline = talkStartedAt + silenceMs
@@ -364,6 +374,7 @@ class DockView(context: Context, attrs: AttributeSet?) : View(context, attrs), K
 
     /** ✓ (and a tap on the pill) always polishes; the silence timeout follows the setting. */
     private fun endTalk(cancel: Boolean, polish: Boolean) {
+        held = false
         fixMode = false
         commandSaid = null
         silenceDeadline = 0L
@@ -375,6 +386,27 @@ class DockView(context: Context, attrs: AttributeSet?) : View(context, attrs), K
     }
 
     @VisibleForTesting internal val testTalking get() = talking
+    @VisibleForTesting internal val testHeld get() = held
+
+    /** ⏸ / ▶ while dictating: listening pauses (what's been said is kept, and cleaned as at any pause), then goes on. */
+    private fun toggleHold() {
+        if (!talking) return
+        held = !held
+        onUsed?.invoke(if (held) "pause" else "resume")
+        if (held) {
+            silenceDeadline = 0L
+            removeCallbacks(silenceRunnable)
+        } else {
+            val now = SystemClock.uptimeMillis()
+            lastHeardAt = now
+            silenceDeadline = now + silenceMs
+            quietSent = false
+            removeCallbacks(silenceRunnable)
+            postDelayed(silenceRunnable, Bar.quietMs(silenceMs))
+        }
+        listener?.onTalkHold(held)
+        performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP)
+    }
 
     // ---------------------------------------------------------------- geometry
 
@@ -1136,6 +1168,14 @@ class DockView(context: Context, attrs: AttributeSet?) : View(context, attrs), K
             if (!inPill) items.add(Item("bksp", Act.BACKSPACE, slot(5), k))
             items.add(Item("enter", Act.ENTER, slot(n - 1), k))
         }
+        // docked, dictating: ⏸ takes the place right of the pill, the ⌫ key moves into ↵'s, and ↵ slides
+        // off the right edge the way ☰ and the key after it slide off the left
+        fun talkRightKeys(k: Float, out: Float) {
+            if (inPill) { rightKeys(k); return }
+            items.add(Item("pause", Act.PAUSE, slot(5), k))
+            items.add(Item("bksp", Act.BACKSPACE, slot(6), k))
+            items.add(Item("enter", Act.ENTER, slot(6).apply { offset(out, 0f) }, 0f))
+        }
 
         when {
             // the keyboard is up and has the bar's row: the bar's own keys (and a dictation's polishing,
@@ -1154,7 +1194,7 @@ class DockView(context: Context, attrs: AttributeSet?) : View(context, attrs), K
                 items.add(Item("cursor", Act.CURSOR, slot(0), k))
                 items.add(Item("abc", Act.KEYBOARD, talkAbc, k))
                 items.add(Item("voice", Act.MIC, RectF(talkAbc.right + gap, y, voicePill.right, y + b)))
-                rightKeys(k)
+                talkRightKeys(k, out)
             }
             busyVoice -> items.add(Item("voice", Act.MIC, RectF(pad, y, w - pad, y + b)))
             else -> {
@@ -3095,6 +3135,7 @@ class DockView(context: Context, attrs: AttributeSet?) : View(context, attrs), K
             // the equal layout's own key (in the ⌫ tray, space is handled on release instead); mid-dictation
             // it acts at the cursor like any key, so a paste there keeps what's been said
             Act.SPACE_ALT -> pressExtra(keyOf(Act.SPACE_ALT) ?: Bar.ExtraKey.SPACE, Act.SPACE_ALT)
+            Act.PAUSE -> toggleHold()
             Act.PAD, Act.PANEL, Act.CLEAR_ALL, Act.GRIP -> Unit
         }
     }
@@ -3261,15 +3302,17 @@ class DockView(context: Context, attrs: AttributeSet?) : View(context, attrs), K
             tiered && act == Act.DISCARD -> if (down) ColorUtils.blendARGB(pal.discard, pal.onDiscard, 0.14f) else pal.discard
             act == Act.DISCARD -> if (down) ColorUtils.blendARGB(pal.error, Color.BLACK, 0.18f) else pal.error
             act == Act.FINISH -> if (down) ColorUtils.blendARGB(pal.pressed, Color.BLACK, 0.18f) else pal.pressed
+            // paused: ▶ stands out, the way back to talking
+            act == Act.PAUSE && held -> if (down) ColorUtils.blendARGB(pal.pressed, Color.BLACK, 0.18f) else pal.pressed
             tiered && lit(act) -> pal.letters
-            tiered && down && (act == Act.BACKSPACE || act == Act.SPACE_ALT || act == Act.ENTER) -> ColorUtils.blendARGB(pal.cardinal, pal.onCardinal, 0.14f)
-            tiered && (act == Act.BACKSPACE || act == Act.SPACE_ALT || act == Act.ENTER) -> pal.cardinal
+            tiered && down && (act == Act.BACKSPACE || act == Act.SPACE_ALT || act == Act.ENTER || act == Act.PAUSE) -> ColorUtils.blendARGB(pal.cardinal, pal.onCardinal, 0.14f)
+            tiered && (act == Act.BACKSPACE || act == Act.SPACE_ALT || act == Act.ENTER || act == Act.PAUSE) -> pal.cardinal
             tiered && act == Act.MORE -> if (down) pal.cardinal else Color.TRANSPARENT
             down -> pal.pressed
             act == Act.CLEAR_ALL -> pal.discard
             lit(act) -> pal.pressed
             // the own keys: secondary, whatever they're set to
-            act in TONAL || act == Act.ENTER -> pal.diagonal
+            act in TONAL || act == Act.ENTER || act == Act.PAUSE -> pal.diagonal
             drawer == Drawer.NONE && (act == Act.MORE || act == Act.SPACE_ALT) -> pal.diagonal
             else -> Color.TRANSPARENT
         }
@@ -3278,12 +3321,13 @@ class DockView(context: Context, attrs: AttributeSet?) : View(context, attrs), K
             tiered && act == Act.DISCARD -> pal.onDiscard
             act == Act.DISCARD -> pal.onError
             act == Act.FINISH -> pal.onPressed
+            act == Act.PAUSE && held -> pal.onPressed
             tiered && lit(act) -> pal.onLetters
-            tiered && (act == Act.BACKSPACE || act == Act.SPACE_ALT || act == Act.ENTER || act == Act.MORE) -> pal.onCardinal
+            tiered && (act == Act.BACKSPACE || act == Act.SPACE_ALT || act == Act.ENTER || act == Act.MORE || act == Act.PAUSE) -> pal.onCardinal
             down -> pal.onPressed
             act == Act.CLEAR_ALL -> pal.onDiscard
             lit(act) -> pal.onPressed
-            act in TONAL || act == Act.ENTER -> pal.onDiagonal
+            act in TONAL || act == Act.ENTER || act == Act.PAUSE -> pal.onDiagonal
             drawer == Drawer.NONE && (act == Act.MORE || act == Act.SPACE_ALT) -> pal.onDiagonal
             else -> pal.onCardinal
         }
@@ -3759,9 +3803,10 @@ class DockView(context: Context, attrs: AttributeSet?) : View(context, attrs), K
                 val shapesFit = !fixMode && hintStyle != 0 && gestureHintFits(r)
                 val (hintIdx, hintP) = if (showText) 0 to 0f else hintAt(now, if ((hintStyle == 0 && fits) || shapesFit) 1 else 2)
                 // still connecting: that's what the pill says, the whole time, over the waveform
-                val shapes = !connecting && !fixMode && hintStyle != 0 && (shapesFit || hintIdx == 1)
-                val hint = if (connecting && !showText) 1f else hintP
+                val shapes = !connecting && !held && !fixMode && hintStyle != 0 && (shapesFit || hintIdx == 1)
+                val hint = if ((connecting || held) && !showText) 1f else hintP
                 val hintText = when {
+                    held -> context.getString(R.string.dock_paused)
                     connecting -> context.getString(R.string.dock_connecting)
                     fixMode -> context.getString(R.string.dock_fix_hint)
                     hintStyle != 0 -> context.getString(R.string.dock_tap_to_finish)
@@ -4041,6 +4086,7 @@ class DockView(context: Context, attrs: AttributeSet?) : View(context, attrs), K
         when (act) {
             Act.BACKSPACE -> keyOf(Act.BACKSPACE)?.let { drawExtraGlyph(canvas, it, x, y, size, c) } ?: Icons.draw(canvas, Icons.Glyph.BACKSPACE, x, y, size, fill)
             Act.CURSOR -> Icons.draw(canvas, Icons.Glyph.TEXT_CURSOR, x, y, size, fill)
+            Act.PAUSE -> Icons.draw(canvas, if (held) Icons.Glyph.PLAY else Icons.Glyph.PAUSE, x, y, size, fill)
             Act.DISCARD -> Icons.draw(canvas, Icons.Glyph.DISCARD, x, y, size, fill)
             Act.KEYBOARD -> drawKeyboard(canvas, x, y, size, c)
             // ⠿: two columns of three dots

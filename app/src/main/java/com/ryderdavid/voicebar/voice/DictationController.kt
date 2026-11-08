@@ -52,6 +52,8 @@ class DictationController(
         private set
 
     private var session = 0
+    /** Paused ([hold]): the microphone's audio goes on to the recognizer as silence, so nothing more is heard. */
+    @Volatile private var held = false
     private var transcriber: Transcriber? = null
     private val committed = ArrayList<String>()
     private var partial = ""
@@ -122,6 +124,19 @@ class DictationController(
     }
 
     /**
+     * Paused by hand ([on]) or going on again: while paused, nothing more is heard (the recognizer
+     * gets silence), and what's been said is committed and cleaned as at any pause. The dictation
+     * stays the same one, so finishing cleans it all together.
+     */
+    fun hold(on: Boolean) {
+        if (state != State.LISTENING || held == on) return
+        held = on
+        if (on) pause()
+    }
+
+    val isHeld get() = held
+
+    /**
      * A pause while listening: commit what's been said and clean it now, keeping the microphone
      * open. Does nothing without cleanup, or when there's nothing new since the last cleanup.
      */
@@ -185,6 +200,7 @@ class DictationController(
         pauseWaiting = false
         pauseCleaning = false
         heardCount = 0
+        held = false
         generation++
         transcriber = t
         t.start(object : Transcriber.Listener {
@@ -215,8 +231,9 @@ class DictationController(
             })
         })
         val ok = audio.start(
-            onChunk = { pcm -> if (id == session) t.send(pcm) },
-            onLevel = { level -> main(Runnable { if (id == session && state == State.LISTENING) ui.onLevel(level) }) },
+            // paused: silence in the microphone's place, so the recognizer's connection stays open
+            onChunk = { pcm -> if (id == session) t.send(if (held) ByteArray(pcm.size) else pcm) },
+            onLevel = { level -> main(Runnable { if (id == session && state == State.LISTENING) ui.onLevel(if (held) 0f else level) }) },
         )
         if (!ok) {
             t.cancel()

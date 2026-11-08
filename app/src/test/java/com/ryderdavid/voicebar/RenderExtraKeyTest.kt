@@ -54,7 +54,7 @@ class RenderExtraKeyTest {
     @Config(qualifiers = "w454dp-h717dp-port-night-440dpi")
     @Test fun listeningDark() = renderListening("listening-dark", 0xFF111318.toInt())
 
-    /** The seven-button bar at rest, partway into dictation (Cursor and ABC sliding left), and dictating. */
+    /** The seven-button bar at rest, partway into dictation (Cursor and ABC sliding left), dictating, and paused. */
     private fun renderListening(name: String, bg: Int) {
         val activity = Robolectric.buildActivity(Activity::class.java).setup().get()
         Prefs.get(activity).edit { clear(); putString(Prefs.BAR_KEY, "paste") }
@@ -87,6 +87,15 @@ class RenderExtraKeyTest {
         repeat(12) { i -> dock.showLevel(listOf(0.2f, 0.6f, 0.9f, 0.4f)[i % 4]) }
         dock.testFrame(); shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMillis(90)); dock.testFrame()
         grab()
+        shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMillis(600))
+        dock.settle()
+        grab()
+        // ⏸ tapped: paused, the pill says so and ⏸ turns ▶
+        val pz = dock.testItem(DockView.Act.PAUSE)!!
+        val t = SystemClock.uptimeMillis()
+        for (a in listOf(MotionEvent.ACTION_DOWN, MotionEvent.ACTION_UP)) {
+            val e = MotionEvent.obtain(t, SystemClock.uptimeMillis(), a, pz.centerX(), pz.centerY(), 0); dock.dispatchTouchEvent(e); e.recycle()
+        }
         shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMillis(600))
         dock.settle()
         grab()

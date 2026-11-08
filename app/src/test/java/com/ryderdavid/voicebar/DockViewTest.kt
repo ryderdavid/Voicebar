@@ -65,6 +65,7 @@ class DockViewTest {
             override fun onTalkEnd(cancel: Boolean) { talk.add(if (cancel) "cancel" else "end") }
             override fun onTalkFinish(polish: Boolean) { talk.add(if (polish) "polish" else "end") }
             override fun onQuiet() { talk.add("quiet") }
+            override fun onTalkHold(held: Boolean) { talk.add(if (held) "hold" else "go on") }
             override fun onStickStart() { stick.add("start") }
             override fun onStickStep(cols: Int, lines: Int, selecting: Boolean) { stick.add("step $cols $lines ${if (selecting) "sel" else "aim"}") }
             override fun onStickTap() { stick.add("tap") }
@@ -477,7 +478,7 @@ class DockViewTest {
         assertEquals(more, dock.testItem(DockView.Act.CURSOR), "Cursor takes ⋮'s place, as an icon")
         val abc = dock.testItem(DockView.Act.KEYBOARD)!!
         assertEquals(more.width(), abc.width(), 1f)
-        assertEquals(bksp, dock.testItem(DockView.Act.BACKSPACE), "⌫ stays put")
+        assertEquals(bksp, dock.testItem(DockView.Act.PAUSE), "⏸ in ⌫'s place, right of the pill")
         val pill = dock.testItem(DockView.Act.MIC)!!
         assertTrue(pill.left > abc.right); assertEquals(voice.right, pill.right, 1f)
         assertFalse(dock.testHas(DockView.Act.TALK_PASTE) || dock.testHas(DockView.Act.DISCARD))
@@ -499,11 +500,47 @@ class DockViewTest {
         assertFalse(dock.testHas(DockView.Act.MORE) || dock.testHas(DockView.Act.SPACE_ALT), "those are pushed off the bar")
         val pill = dock.testItem(DockView.Act.MIC)!!
         assertEquals(own.right + 5 * d, pill.left, 1f); assertEquals(voice.right, pill.right, 1f)
+        assertEquals(bksp, dock.testItem(DockView.Act.PAUSE), "⏸ takes the place right of the pill")
+        assertEquals(enter, dock.testItem(DockView.Act.BACKSPACE), "⌫ moves into ↵'s place")
+        assertFalse(dock.testHas(DockView.Act.ENTER), "↵ slides off the right edge")
+        tap(DockView.Act.BACKSPACE)
+        assertEquals<List<Any>>(listOf(Bar.Key.DELETE), keys)
+        assertTrue(dock.testTalking, "keys don't end the dictation")
+        // finished: everything back where it was
+        tap(DockView.Act.MIC)
+        relayout()
         assertEquals(bksp, dock.testItem(DockView.Act.BACKSPACE))
         assertEquals(enter, dock.testItem(DockView.Act.ENTER))
-        tap(DockView.Act.ENTER)
-        assertEquals<List<Any>>(listOf(Bar.Key.ENTER), keys)
-        assertTrue(dock.testTalking, "keys don't end the dictation")
+        assertFalse(dock.testHas(DockView.Act.PAUSE), "no ⏸ when not dictating")
+    }
+
+    @Test fun pauseStopsListeningWithoutEndingTheDictationAndPlayPicksItUpAgain() {
+        tap(DockView.Act.MIC)
+        relayout()
+        tap(DockView.Act.PAUSE)
+        assertTrue(dock.testHeld, "paused")
+        assertTrue(dock.testTalking, "still the same dictation")
+        assertEquals(listOf("start", "hold"), talk)
+        // the silence countdown waits while paused: a long quiet doesn't finish it
+        idle(30_000)
+        assertTrue(dock.testTalking && dock.testHeld, "not finished by the quiet")
+        assertFalse("end" in talk || "quiet" in talk)
+        tap(DockView.Act.PAUSE)
+        assertFalse(dock.testHeld)
+        assertTrue(dock.testTalking)
+        assertEquals(listOf("start", "hold", "go on"), talk)
+        // and finishing ends the pause with it
+        tap(DockView.Act.PAUSE)
+        tap(DockView.Act.MIC)
+        assertFalse(dock.testTalking || dock.testHeld)
+    }
+
+    @Test fun theFloatingPillKeepsItsOwnKeyWhileDictating() {
+        floating()
+        tap(DockView.Act.MIC)
+        relayout()
+        assertFalse(dock.testHas(DockView.Act.PAUSE), "no room for ⏸ in the pill")
+        assertTrue(dock.testHas(DockView.Act.ENTER))
     }
 
     @Test fun anOwnKeySetToFixListensForWhatToFix() {
