@@ -6,6 +6,7 @@
   {"id": "finish", "title": "Tap or swipe to finish", "text": "Tap the pill when you're done. Swipe it right to send, or left to throw it away. Before it sends, it gives your message one last read, and if the cleanup can't finish, it holds the message for you to check."},
   {"id": "keyboard", "title": "Voicebar's keyboard", "text": "Need to type? Tap ABC, and a full keyboard takes over the bar, with suggestions as you go. Hold its handle to make it taller or shorter, and pull it down to bring the bar back."},
   {"id": "swipe", "title": "Swipe to type", "text": "Or slide across the letters to swipe a whole word, and backspace takes the whole word back."},
+  {"id": "onehand", "title": "One-handed", "text": "On a big screen, its menu makes the keyboard one-handed, with the keys drawn in toward your thumb. Tap the arrow to move them across, or the corners to spread them back out."},
   {"id": "pause", "title": "Pause to fix something", "text": "While you talk, Cursor and ABC stay close. Tap one to fix something, and listening picks up again when you're done."},
   {"id": "keys", "title": "Keys you choose", "text": "Three of the bar's keys are yours. Hold one to choose what it does: space, backspace, enter, punctuation, or fix last dictation."},
   {"id": "marks", "title": "Punctuation at hand", "text": "Set one to punctuation, and it opens a palette of marks. Your recent ones come first, swipe for more, and hold a dotted one for other kinds, like curly quotes or euros. Tap anywhere else to close it."},

@@ -935,6 +935,181 @@
   ]
  },
  {
+  "id": "onehand",
+  "title": "One-handed",
+  "text": "On a big screen, its menu makes the keyboard one-handed, with the keys drawn in toward your thumb. Tap the arrow to move them across, or the corners to spread them back out.",
+  "audio": "narration/onehand.mp3",
+  "lead": 0.35,
+  "frames": 349,
+  "words": [
+   {
+    "w": "On",
+    "start": 0,
+    "end": 0.08
+   },
+   {
+    "w": "a",
+    "start": 0.16,
+    "end": 0.24
+   },
+   {
+    "w": "big",
+    "start": 0.36,
+    "end": 0.48
+   },
+   {
+    "w": "screen,",
+    "start": 0.56,
+    "end": 1.08
+   },
+   {
+    "w": "its",
+    "start": 1.12,
+    "end": 1.28
+   },
+   {
+    "w": "menu",
+    "start": 1.36,
+    "end": 1.68
+   },
+   {
+    "w": "makes",
+    "start": 1.8,
+    "end": 1.92
+   },
+   {
+    "w": "the",
+    "start": 1.96,
+    "end": 2
+   },
+   {
+    "w": "keyboard",
+    "start": 2.08,
+    "end": 2.56
+   },
+   {
+    "w": "one-handed,",
+    "start": 2.64,
+    "end": 3.64
+   },
+   {
+    "w": "with",
+    "start": 3.68,
+    "end": 3.76
+   },
+   {
+    "w": "the",
+    "start": 3.84,
+    "end": 3.92
+   },
+   {
+    "w": "keys",
+    "start": 4.08,
+    "end": 4.24
+   },
+   {
+    "w": "drawn",
+    "start": 4.32,
+    "end": 4.56
+   },
+   {
+    "w": "in",
+    "start": 4.64,
+    "end": 4.8
+   },
+   {
+    "w": "toward",
+    "start": 4.88,
+    "end": 5.12
+   },
+   {
+    "w": "your",
+    "start": 5.2,
+    "end": 5.28
+   },
+   {
+    "w": "thumb.",
+    "start": 5.68,
+    "end": 6.12
+   },
+   {
+    "w": "Tap",
+    "start": 6.16,
+    "end": 6.4
+   },
+   {
+    "w": "the",
+    "start": 6.48,
+    "end": 6.56
+   },
+   {
+    "w": "arrow",
+    "start": 6.64,
+    "end": 6.96
+   },
+   {
+    "w": "to",
+    "start": 7.04,
+    "end": 7.12
+   },
+   {
+    "w": "move",
+    "start": 7.2,
+    "end": 7.28
+   },
+   {
+    "w": "them",
+    "start": 7.36,
+    "end": 7.44
+   },
+   {
+    "w": "across,",
+    "start": 7.52,
+    "end": 8.373
+   },
+   {
+    "w": "or",
+    "start": 8.427,
+    "end": 8.48
+   },
+   {
+    "w": "the",
+    "start": 8.52,
+    "end": 8.56
+   },
+   {
+    "w": "corners",
+    "start": 8.64,
+    "end": 9.12
+   },
+   {
+    "w": "to",
+    "start": 9.2,
+    "end": 9.28
+   },
+   {
+    "w": "spread",
+    "start": 9.36,
+    "end": 9.52
+   },
+   {
+    "w": "them",
+    "start": 9.6,
+    "end": 9.68
+   },
+   {
+    "w": "back",
+    "start": 9.76,
+    "end": 10
+   },
+   {
+    "w": "out.",
+    "start": 10.08,
+    "end": 10.8
+   }
+  ]
+ },
+ {
   "id": "pause",
   "title": "Pause to fix something",
   "text": "While you talk, Cursor and ABC stay close. Tap one to fix something, and listening picks up again when you're done.",

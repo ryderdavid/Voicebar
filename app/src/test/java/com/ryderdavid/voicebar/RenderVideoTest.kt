@@ -305,6 +305,18 @@ class RenderVideoTest {
                     tap(cue("backspace") + 4) { dock.testKeys.testKind(PopKeys.Kind.BACK)!!.let { PointF(it.centerX(), it.centerY() + dock.testBarTop) } }
                     at(cue("backspace") + 6) { field = Field("Sounds ", false); dock.keySuggestions = emptyList() }
                 }
+                "onehand" -> {
+                    field = Field("Sounds great ", false)
+                    touch(MotionEvent.ACTION_DOWN, item(DockView.Act.KEYBOARD)); touch(MotionEvent.ACTION_UP, item(DockView.Act.KEYBOARD))
+                    idle(30); relayout(); dock.settle()
+                    fun handKey(k: PopKeys.Kind) = dock.testKeys.testHandKey(k)!!.let { PointF(it.centerX(), it.centerY() + dock.testBarTop) }
+                    // the keyboard's ⋮, then its One-handed row
+                    tap(cue("menu")) { dock.testKeys.testKind(PopKeys.Kind.MENU)!!.let { PointF(it.centerX(), it.centerY() + dock.testBarTop) } }
+                    tap(maxOf(cue("one"), cue("menu") + 14)) { dock.testMenuAt(DockView.MenuItem.ONE_HAND)!! }
+                    // the arrow moves the keys across; the corners spread them back out
+                    tap(maxOf(cue("arrow"), cue("one") + 20)) { handKey(PopKeys.Kind.HAND_MOVE) }
+                    tap(maxOf(cue("corners"), cue("arrow") + 16)) { handKey(PopKeys.Kind.HAND_FULL) }
+                }
                 "pause" -> {
                     alreadyTalking("So let's meet at the trailhead at nine")
                     tap(cue("tap")) { item(DockView.Act.CURSOR) }
