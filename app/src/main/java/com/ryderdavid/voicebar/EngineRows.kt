@@ -50,6 +50,7 @@ fun EngineRows(): List<@Composable () -> Unit> {
     val prefs = remember { Prefs.get(context) }
     var engine by remember { mutableStateOf(prefs.getString(Prefs.SPEECH_ENGINE, Prefs.ENGINE_ELEVENLABS) ?: Prefs.ENGINE_ELEVENLABS) }
     val dl = rememberParakeet()
+    var fallback by remember { mutableStateOf(prefs.getBoolean(Prefs.SPEECH_FALLBACK, Prefs.DEFAULT_SPEECH_FALLBACK)) }
     val cs = MaterialTheme.colorScheme
     fun choose(e: String) { engine = e; prefs.edit { putString(Prefs.SPEECH_ENGINE, e) } }
     val mb = Parakeet.TOTAL / 1_000_000
@@ -100,6 +101,20 @@ fun EngineRows(): List<@Composable () -> Unit> {
                     modifier = Modifier.padding(start = 60.dp, bottom = 6.dp),
                 ) { Text(stringResource(R.string.engine_remove, mb)) }
             }
+        },
+        {
+            // with ElevenLabs chosen, Parakeet (once downloaded) stands by for a slow or missing connection
+            val ready = dl == com.ryderdavid.voicebar.voice.ModelPack.State.Ready
+            SwitchRow(
+                stringResource(R.string.engine_fallback),
+                stringResource(when {
+                    !ready -> R.string.engine_fallback_needs_download
+                    engine == Prefs.ENGINE_PARAKEET -> R.string.engine_fallback_parakeet_chosen
+                    else -> R.string.engine_fallback_summary
+                }),
+                checked = fallback,
+                enabled = ready && engine == Prefs.ENGINE_ELEVENLABS,
+            ) { fallback = it; prefs.edit { putBoolean(Prefs.SPEECH_FALLBACK, it) } }
         },
     )
 }

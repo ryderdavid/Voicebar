@@ -49,6 +49,9 @@ object Prefs {
     const val SPEECH_ENGINE = "speech_engine"
     const val ENGINE_ELEVENLABS = "elevenlabs"
     const val ENGINE_PARAKEET = "parakeet"
+    /** With ElevenLabs chosen and Parakeet downloaded: Parakeet takes over when the connection is slow or drops. */
+    const val SPEECH_FALLBACK = "speech_fallback"
+    const val DEFAULT_SPEECH_FALLBACK = true
     /** First-run tips on the bar ("Skip tips" turns them off; Settings › How to use it turns them back on). */
     const val CHILD_FILTER = "child_filter_on"
     const val CHILD_FILTER_STRENGTH = "child_filter_strength"

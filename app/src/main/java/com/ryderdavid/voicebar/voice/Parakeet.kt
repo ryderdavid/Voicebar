@@ -52,6 +52,11 @@ object Parakeet {
         pack.remove(context)
     }
 
+    /** Downloaded, ElevenLabs chosen, and allowed to step in when the connection is slow or drops. */
+    fun standsBy(context: Context): Boolean =
+        !inUse(context) && ready(context) &&
+            com.ryderdavid.voicebar.Prefs.get(context).getBoolean(com.ryderdavid.voicebar.Prefs.SPEECH_FALLBACK, com.ryderdavid.voicebar.Prefs.DEFAULT_SPEECH_FALLBACK)
+
     // ---------------------------------------------------------------- the recognizer, loaded once
 
     /**
@@ -88,8 +93,8 @@ object Parakeet {
         }
 
         /** Loads it in the background if it's chosen and not loaded yet (the keyboard opened). */
-        fun warm(context: Context) {
-            if (rec != null || !inUse(context)) return
+        fun warm(context: Context, evenIfStandingBy: Boolean = false) {
+            if (rec != null || !(inUse(context) || (evenIfStandingBy && ready(context)))) return
             val app = context.applicationContext
             Thread({ runCatching { get(app) }; done() }, "voicebar-parakeet-load").apply { isDaemon = true }.start()
         }

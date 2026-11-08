@@ -61,9 +61,10 @@ class VoicebarService : InputMethodService(), Bar.Listener {
     private fun pickTranscriber(): Transcriber? = run {
                 // on the phone when Parakeet is chosen and downloaded (the screen is still read, for the cleanup)
                 if (com.ryderdavid.voicebar.voice.Parakeet.inUse(this)) { readScreen(); com.ryderdavid.voicebar.voice.ParakeetTranscriber(this) }
-                // no connection: Parakeet, if it's downloaded, rather than a speech service that can't be reached
-                else if (com.ryderdavid.voicebar.voice.Parakeet.ready(this) && !com.ryderdavid.voicebar.voice.OfflineCleanup.online(this)) {
-                    AppLog.log("dictation", "no connection: speech on Parakeet")
+                // no connection (or no key): Parakeet, if it's downloaded, rather than a speech service that can't be reached
+                else if (com.ryderdavid.voicebar.voice.Parakeet.standsBy(this) &&
+                    (!com.ryderdavid.voicebar.voice.OfflineCleanup.online(this) || !Secrets.has(this, Secrets.ELEVENLABS))) {
+                    AppLog.log("dictation", if (Secrets.has(this, Secrets.ELEVENLABS)) "no connection: speech on Parakeet" else "no ElevenLabs key: speech on Parakeet")
                     readScreen(); com.ryderdavid.voicebar.voice.ParakeetTranscriber(this)
                 }
                 else Secrets.get(this, Secrets.ELEVENLABS)?.let {
@@ -75,8 +76,15 @@ class VoicebarService : InputMethodService(), Bar.Listener {
                     // sentence you typed in this box.
                     readScreen()
                     val lead = aroundCursor?.before?.let { ScreenContext.leadIn(it) }
-                    ElevenLabsTranscriber(it, http, onAudio = usage::addAudio, keyterms = terms,
+                    val eleven = ElevenLabsTranscriber(it, http, onAudio = usage::addAudio, keyterms = terms,
                         context = if (lead == null) null else ({ ElevenLabsTranscriber.Context(terms, lead) }))
+                    // Parakeet downloaded: it takes over if the connection is slow, drops, or loses the last words
+                    if (!com.ryderdavid.voicebar.voice.Parakeet.standsBy(this)) eleven
+                    else com.ryderdavid.voicebar.voice.FallbackTranscriber(
+                        eleven,
+                        backup = { com.ryderdavid.voicebar.voice.ParakeetTranscriber(this) },
+                        warmBackup = { com.ryderdavid.voicebar.voice.Parakeet.Engine.warm(this, evenIfStandingBy = true) },
+                    )
                 }
     }
 

@@ -400,6 +400,10 @@
     <string name="engine_download">Download</string>
     <string name="engine_retry">Retry</string>
     <string name="engine_pause">Pause</string>
+    <string name="engine_fallback">Parakeet when the connection is slow</string>
+    <string name="engine_fallback_summary">If ElevenLabs can’t be reached, is slow to connect, or drops partway, Parakeet on this phone carries on from where it left off</string>
+    <string name="engine_fallback_needs_download">Download Parakeet above to keep dictating when the connection is slow or gone</string>
+    <string name="engine_fallback_parakeet_chosen">Parakeet is doing all the listening already</string>
     <string name="engine_remove">Remove Parakeet (free %1$d MB)</string>
     <string name="group_voiceprint">Other voices</string>
     <string name="vp_switch">Only my voice</string>
