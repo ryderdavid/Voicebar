@@ -263,7 +263,8 @@ class GboardButtonService : AccessibilityService() {
     /** The focused text field's text, or null (none, or a password). */
     fun focusedText(): String? = runCatching {
         val n = rootInActiveWindow?.findFocus(AccessibilityNodeInfo.FOCUS_INPUT) ?: return null
-        if (n.isPassword) null else n.text?.toString()
+        // an empty box reports its hint ("Message…") as its text on some apps
+        if (n.isPassword) null else if (android.os.Build.VERSION.SDK_INT >= 26 && n.isShowingHintText) "" else n.text?.toString()
     }.getOrNull()
 
     /**

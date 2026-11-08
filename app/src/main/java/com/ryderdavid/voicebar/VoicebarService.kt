@@ -1214,6 +1214,25 @@ class VoicebarService : InputMethodService(), Bar.Listener {
         return true
     }
 
+    /**
+     * The same box restarted its connection to the keyboard mid-dictation. Apps do that when they set
+     * the box's text themselves, most often when their own Send empties it: the cursor never reports
+     * moving back to the start, so [onUpdateSelection] doesn't see it. Looked at once the new
+     * connection is up: empty means the message went. Otherwise our draft is gone from the new
+     * connection (typing it again would double it), so what's typed stays and later words follow.
+     */
+    private fun boxRestarted() {
+        val key = fieldKey
+        sendHandler.post {
+            if (fieldKey != key || !dictation.dictating) return@post
+            if (sentByApp()) return@post
+            if (liveTyper.typedWords() == 0) return@post
+            AppLog.log("dictation", "the box restarted mid-dictation with text in it: what's typed stays, later words follow")
+            // not keyDuringDictation: that counts as the user touching the bar (the auto-listen guard)
+            liveTyper.interrupt(newSegment = dictation.markBoundary(liveTyper.typedWords()))
+        }
+    }
+
     private fun userTookOver() {
         if (sentByApp()) return
         if (dictation.state != DictationController.State.LISTENING) return
@@ -1334,7 +1353,7 @@ class VoicebarService : InputMethodService(), Bar.Listener {
             if (CorrectionWatch.pending != null) CorrectionWatch.finish(null)
             stopDictationKeepingText()
             strippedTail = null
-        }
+        } else if (key != null && dictation.dictating && liveTyping) boxRestarted()
         fieldKey = key
         // the last real text box: what to get back to when the keyboard finds itself without one
         if (attribute != null && attribute.inputType != InputType.TYPE_NULL && attribute.packageName != null)
