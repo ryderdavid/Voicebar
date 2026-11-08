@@ -854,18 +854,23 @@ class DockViewTest {
         assertEquals(listOf(Bar.EditAction.PASTE), edits, "a press uses it")
     }
 
-    @Test fun aSwipeUpOpensTheChoicesAtOnce() {
+    @Test fun aFlickUpOpensTheChoicesAtOnceAndLeavesThemUpForATap() {
         sevenButtons()
         val key = at(DockView.Act.SPACE_ALT)
         touch(MotionEvent.ACTION_DOWN, key)
         touch(MotionEvent.ACTION_MOVE, PointF(key.x, key.y - 40 * d))
         assertTrue(dock.testPicker)
         relayout()
+        // the flick carries on over a choice and lets go there: nothing is chosen
         val undo = dock.testPickerRow(Bar.ExtraKey.UNDO)!!
         touch(MotionEvent.ACTION_MOVE, undo)
         touch(MotionEvent.ACTION_UP, undo)
         idle(20)
-        assertEquals("undo", Prefs.get(activity).getString(Prefs.BAR_KEY, null))
+        assertTrue(dock.testPicker, "still up, as after a hold")
+        assertEquals("space", Prefs.get(activity).getString(Prefs.BAR_KEY, null), "the lift chose nothing")
+        touch(MotionEvent.ACTION_DOWN, undo); touch(MotionEvent.ACTION_UP, undo); idle(20)
+        assertFalse(dock.testPicker)
+        assertEquals("undo", Prefs.get(activity).getString(Prefs.BAR_KEY, null), "a tap chooses")
         assertTrue(keys.isEmpty(), "set, not run")
     }
 

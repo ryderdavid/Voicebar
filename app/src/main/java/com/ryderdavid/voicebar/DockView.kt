@@ -1437,9 +1437,10 @@ class DockView(context: Context, attrs: AttributeSet?) : View(context, attrs), K
     // ---------------------------------------------------------------- the own key's choices
 
     /**
-     * The seven-button bar's own key held, or swiped or flicked up from: every choice in a column above it,
-     * space nearest the thumb. Slide onto one and let go, or let go first and tap one; that one
-     * becomes the key (nothing runs: press the key to use it). Anywhere else closes it.
+     * The seven-button bar's own key held, or flicked up from: every choice in a column above it,
+     * space nearest the thumb. Held, slide onto one and let go, or let go first and tap one; flicked,
+     * it just opens (one tick) and waits for a tap. That one becomes the key (nothing runs: press the
+     * key to use it). Anywhere else closes it.
      */
     private var picker = false
     private var pickerAt = 0L
@@ -1447,6 +1448,8 @@ class DockView(context: Context, attrs: AttributeSet?) : View(context, attrs), K
     private var pickerHot: Bar.ExtraKey? = null
     /** A press that started on the open column (the tap after letting go). */
     private var pickerTap = false
+    /** Opened by a flick: the rest of that press chooses nothing, and the column waits for a tap. */
+    private var pickerFlicked = false
     /** Which own key the open column chooses for, by its slot ([ownSlots]). */
     private var pickerFor = Act.SPACE_ALT
     private val pickerHoldRunnable = Runnable {
@@ -1491,6 +1494,7 @@ class DockView(context: Context, attrs: AttributeSet?) : View(context, attrs), K
         removeCallbacks(pickerHoldRunnable)
         pickerFor = act
         picker = true
+        pickerFlicked = false
         pickerAt = SystemClock.uptimeMillis()
         pickerHot = null
         consumed = true
@@ -1503,6 +1507,7 @@ class DockView(context: Context, attrs: AttributeSet?) : View(context, attrs), K
         if (!picker) return
         removeCallbacks(pickerHoldRunnable)
         picker = false
+        pickerFlicked = false
         pickerHot = null
         pickerTap = false
         requestLayout()
@@ -2900,7 +2905,7 @@ class DockView(context: Context, attrs: AttributeSet?) : View(context, attrs), K
 
     private fun onMove(x: Float, y: Float) {
         val p = pressed ?: return
-        if (picker) { pickerHover(x, y); return }
+        if (picker) { if (!pickerFlicked) pickerHover(x, y); return }
         // the collapsed pill at rest follows a finger that moves off it (a press that stays put is a tap);
         // the open floating pill follows its grip
         val drags = (collapsed && !talking && (voice == Bar.Voice.OFF || voice == Bar.Voice.MESSAGE) && p.id != "notice" && (p.act == Act.MIC || p.act == Act.MORE || p.act == Act.GRIP)) ||
@@ -2924,9 +2929,10 @@ class DockView(context: Context, attrs: AttributeSet?) : View(context, attrs), K
             }
             return
         }
-        // a swipe up from either of the bar's own keys opens its choices at once
+        // a flick up from either of the bar's own keys opens its choices at once, as a hold does
+        // (where the finger goes after that chooses nothing: the column waits for a tap)
         if (keyOf(p.act) != null && drawer == Drawer.NONE && !sliding &&
-            downY - y > dp(SWIPE_UP_DP) && downY - y > abs(x - downX)) { removeCallbacks(repeatRunnable); openPicker(p.act); pickerHover(x, y); return }
+            downY - y > dp(SWIPE_UP_DP) && downY - y > abs(x - downX)) { removeCallbacks(repeatRunnable); openPicker(p.act); pickerFlicked = true; return }
         // the purple "voice bar" pill swiped up while dictating: not a command after all
         if (p.act == Act.MIC && talking && commandSaid != null && !swiping && !sliding &&
             downY - y > dp(SWIPE_UP_DP) && downY - y > abs(x - downX)) {
@@ -3019,7 +3025,8 @@ class DockView(context: Context, attrs: AttributeSet?) : View(context, attrs), K
             return
         }
         if (picker) {
-            // let go on a choice: that's it; anywhere else, the column stays up for a tap
+            // let go on a choice after a hold: that's it; after a flick, or anywhere else, the column stays up for a tap
+            if (pickerFlicked) { pickerFlicked = false; invalidate(); return }
             pickerHot?.let { pick(it) } ?: invalidate()
             return
         }
