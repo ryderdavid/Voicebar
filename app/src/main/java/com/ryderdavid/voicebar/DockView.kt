@@ -315,6 +315,7 @@ class DockView(context: Context, attrs: AttributeSet?) : View(context, attrs), K
         upright = prefs.getBoolean(Prefs.BAR_UPRIGHT, false)
         keysHeightPortrait = prefs.getInt(Prefs.KEYS_HEIGHT_PORTRAIT, PopKeys.DEFAULT_HEIGHT_DP.toInt()).toFloat()
         keysHeightLandscape = prefs.getInt(Prefs.KEYS_HEIGHT_LANDSCAPE, PopKeys.DEFAULT_HEIGHT_DP.toInt()).toFloat()
+        loadHand()
         own.clear()
         for ((act, slot) in ownSlots()) {
             val shown = if (floating) previewFloatKey else previewKeys[act]
@@ -478,6 +479,40 @@ class DockView(context: Context, attrs: AttributeSet?) : View(context, attrs), K
     override fun onConfigurationChanged(newConfig: android.content.res.Configuration?) {
         super.onConfigurationChanged(newConfig)
         updateInset(); requestApplyInsets()
+        // folded or unfolded: each screen has its own one-handed setting
+        loadHand()
+    }
+
+    // ---------------------------------------------------------------- one-handed
+
+    /** A wide screen (a tablet, an unfolded phone) keeps its own one-handed setting apart from a narrow one's. */
+    private val wideScreen get() = resources.configuration.smallestScreenWidthDp >= WIDE_DP
+
+    /** The side one-handed mode goes to when turned on: the last one used. */
+    private fun handSide(): PopKeys.Hand =
+        if (Prefs.get(context).getString(Prefs.ONE_HAND_SIDE, Prefs.ONE_HAND_RIGHT) == Prefs.ONE_HAND_LEFT) PopKeys.Hand.LEFT else PopKeys.Hand.RIGHT
+
+    private fun loadHand() {
+        if (preview) { keys.hand = null; return }
+        val on = Prefs.get(context).getBoolean(if (wideScreen) Prefs.ONE_HAND_WIDE else Prefs.ONE_HAND_NARROW, false)
+        keys.hand = if (on) handSide() else null
+        requestLayout()
+    }
+
+    /** One-handed set to [hand] (null: full width), kept for this kind of screen; the side for next time. */
+    private fun saveHand(hand: PopKeys.Hand?) {
+        if (preview) return
+        Prefs.get(context).edit().apply {
+            putBoolean(if (wideScreen) Prefs.ONE_HAND_WIDE else Prefs.ONE_HAND_NARROW, hand != null)
+            if (hand != null) putString(Prefs.ONE_HAND_SIDE, if (hand == PopKeys.Hand.LEFT) Prefs.ONE_HAND_LEFT else Prefs.ONE_HAND_RIGHT)
+        }.apply()
+        onUsed?.invoke("onehand")
+    }
+
+    private fun setHand(hand: PopKeys.Hand?) {
+        keys.hand = hand
+        saveHand(hand)
+        invalidate()
     }
 
     /**
@@ -1282,6 +1317,7 @@ class DockView(context: Context, attrs: AttributeSet?) : View(context, attrs), K
             invalidate()
             if (done && !preview) Prefs.get(context).edit().putInt(if (landscape) Prefs.KEYS_HEIGHT_LANDSCAPE else Prefs.KEYS_HEIGHT_PORTRAIT, dp.toInt()).apply()
         }
+        override fun handChanged(hand: PopKeys.Hand?) { saveHand(hand); invalidate() }
     })
 
     override var keySuggestions: List<String>
@@ -1630,7 +1666,7 @@ class DockView(context: Context, attrs: AttributeSet?) : View(context, attrs), K
     // ---------------------------------------------------------------- the menu (☰)
 
     /** What the menu offers below its row of edit keys, top to bottom. */
-    enum class MenuItem { PASTE, DICTATIONS, COLLAPSE, EXPAND, UPRIGHT, SIDEWAYS, DOCK, FLOAT, SWITCH, SETTINGS }
+    enum class MenuItem { PASTE, DICTATIONS, COLLAPSE, EXPAND, UPRIGHT, SIDEWAYS, DOCK, FLOAT, ONE_HAND, FULL_WIDTH, SWITCH, SETTINGS }
     /** The menu's row of edit keys. */
     enum class MenuEdit { UNDO, CUT, COPY, PASTE, SELECT_ALL }
     /** The menu's pages: its items, or the recent dictations (that row morphs the list into them). */
@@ -1672,6 +1708,8 @@ class DockView(context: Context, attrs: AttributeSet?) : View(context, attrs), K
         if (collapsed) add(MenuItem.EXPAND) else if (floating) add(MenuItem.COLLAPSE)
         if (floating) add(if (upright) MenuItem.SIDEWAYS else MenuItem.UPRIGHT)
         add(if (floating) MenuItem.DOCK else MenuItem.FLOAT)
+        // opened from the keyboard's ⋮: one-handed, or back to full width
+        if (drawer == Drawer.KEYS) add(if (keys.hand != null) MenuItem.FULL_WIDTH else MenuItem.ONE_HAND)
         add(MenuItem.SWITCH)
         add(MenuItem.SETTINGS)
     }
@@ -1845,6 +1883,8 @@ class DockView(context: Context, attrs: AttributeSet?) : View(context, attrs), K
                     MenuItem.SIDEWAYS -> setUpright(false)
                     MenuItem.DOCK -> setStyle(false)
                     MenuItem.FLOAT -> setStyle(true)
+                    MenuItem.ONE_HAND -> setHand(handSide())
+                    MenuItem.FULL_WIDTH -> setHand(null)
                     MenuItem.SWITCH -> { setDrawer(Drawer.NONE); l?.onSwitchKeyboard() }
                     MenuItem.SETTINGS -> { setDrawer(Drawer.NONE); l?.onOpenSettings() }
                     MenuItem.DICTATIONS -> Unit
@@ -2439,6 +2479,8 @@ class DockView(context: Context, attrs: AttributeSet?) : View(context, attrs), K
             MenuItem.SIDEWAYS -> strokePath(canvas, ix, row.centerY(), dp(22f), c) { m, l -> m(3f, 9f); l(21f, 9f); l(21f, 15f); l(3f, 15f); l(3f, 9f) }
             MenuItem.DOCK -> drawDockGlyph(canvas, ix, row.centerY(), dp(22f), c)
             MenuItem.FLOAT -> drawFloatGlyph(canvas, ix, row.centerY(), dp(22f), c)
+            MenuItem.ONE_HAND -> drawOneHandGlyph(canvas, ix, row.centerY(), dp(22f), c, handSide() == PopKeys.Hand.LEFT)
+            MenuItem.FULL_WIDTH -> drawExpandGlyph(canvas, ix, row.centerY(), dp(22f), c)
             MenuItem.SWITCH -> Icons.draw(canvas, Icons.Glyph.SWITCH_KEYBOARD, ix, row.centerY(), dp(21f), fill)
             MenuItem.SETTINGS -> Icons.draw(canvas, Icons.Glyph.SETTINGS, ix, row.centerY(), dp(21f), fill)
         }
@@ -2513,6 +2555,15 @@ class DockView(context: Context, attrs: AttributeSet?) : View(context, attrs), K
         strokePath(canvas, x, y, size, c) { m, l -> m(19f, 5f); l(14f, 10f); m(14f, 6f); l(14f, 10f); l(18f, 10f); m(5f, 19f); l(10f, 14f); m(6f, 14f); l(10f, 14f); l(10f, 18f) }
     private fun drawExpandGlyph(canvas: Canvas, x: Float, y: Float, size: Float, c: Int) =
         strokePath(canvas, x, y, size, c) { m, l -> m(14f, 10f); l(19f, 5f); m(15f, 5f); l(19f, 5f); l(19f, 9f); m(10f, 14f); l(5f, 19f); m(5f, 15f); l(5f, 19f); l(9f, 19f) }
+    /** One-handed: a small keyboard against one edge, a chevron pointing it there. */
+    private fun drawOneHandGlyph(canvas: Canvas, x: Float, y: Float, size: Float, c: Int, left: Boolean) {
+        fun fx(v: Float) = if (left) 24f - v else v
+        strokePath(canvas, x, y, size, c) { m, l ->
+            m(fx(9f), 6f); l(fx(21f), 6f); l(fx(21f), 18f); l(fx(9f), 18f); l(fx(9f), 6f)
+            m(fx(12f), 10f); l(fx(18f), 10f); m(fx(12f), 14f); l(fx(18f), 14f)
+            m(fx(5f), 8f); l(fx(2.5f), 12f); l(fx(5f), 16f)
+        }
+    }
     /** Docked: a screen with the bar across its bottom. */
     private fun drawDockGlyph(canvas: Canvas, x: Float, y: Float, size: Float, c: Int) {
         strokePath(canvas, x, y, size, c) { m, l -> m(5f, 4f); l(19f, 4f); l(19f, 20f); l(5f, 20f); l(5f, 4f) }
@@ -4178,6 +4229,7 @@ class DockView(context: Context, attrs: AttributeSet?) : View(context, attrs), K
             MenuItem.COLLAPSE to R.string.menu_collapse, MenuItem.EXPAND to R.string.menu_expand,
             MenuItem.UPRIGHT to R.string.menu_upright, MenuItem.SIDEWAYS to R.string.menu_sideways,
             MenuItem.DOCK to R.string.menu_dock, MenuItem.FLOAT to R.string.menu_float,
+            MenuItem.ONE_HAND to R.string.menu_one_hand, MenuItem.FULL_WIDTH to R.string.menu_full_width,
             MenuItem.SWITCH to R.string.dock_switch, MenuItem.SETTINGS to R.string.dock_settings,
         )
         /** The docked bar's own keys: each slot's pref and what it is unless changed (☰ is always ☰). */

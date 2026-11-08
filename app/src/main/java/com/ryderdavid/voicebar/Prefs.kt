@@ -142,6 +142,12 @@ object Prefs {
     const val DEFAULT_BAR_KEY_ENTER = "enter"
     /** The bar's colors: "classic" or "tiered" (one dark action; modes tonal; keys neutral). */
     /** On wide screens (tablets, unfolded phones): where the bar's buttons sit. */
+    /** Voicebar's keyboard one-handed, on narrow screens and on wide ones (a Fold's cover and inner screens), and to which side. */
+    const val ONE_HAND_NARROW = "one_hand_narrow"
+    const val ONE_HAND_WIDE = "one_hand_wide"
+    const val ONE_HAND_SIDE = "one_hand_side"
+    const val ONE_HAND_LEFT = "left"
+    const val ONE_HAND_RIGHT = "right"
     const val BAR_SIDE = "bar_side"
     const val BAR_SIDE_FULL = "full"
     const val BAR_SIDE_LEFT = "left"

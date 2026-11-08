@@ -21,8 +21,9 @@ import kotlin.math.min
  * Suggestions across the top; shift (tap once, double-tap to lock) and the field's own
  * capitals; ?123 and =\< pages; hold a key for its accents or number and slide to one; slide on
  * space to move the cursor; hold ⌫ to keep deleting; a second thumb types the first thumb's key at
- * once. It lays itself out in the panel [DockView] gives it, draws itself and takes its touches;
- * what it types goes through [Host].
+ * once. One-handed ([hand]), the keys draw in toward one edge and the room beside them holds two
+ * keys of their own: back to full width, and over to the other side. It lays itself out in the
+ * panel [DockView] gives it, draws itself and takes its touches; what it types goes through [Host].
  */
 class PopKeys(private val host: Host) {
     interface Host {
@@ -58,11 +59,14 @@ class PopKeys(private val host: Host) {
         fun heightRange(): ClosedFloatingPointRange<Float> = MIN_HEIGHT_DP..MAX_HEIGHT_DP
         /** The grip dragged: the keyboard's height is now [dp]; [done] when it's let go (keep it). */
         fun resizeTo(dp: Float, done: Boolean) {}
+        /** One-handed was changed from the keyboard's own keys: to [hand], or full width when null (keep it). */
+        fun handChanged(hand: Hand?) {}
     }
 
     enum class Page { LETTERS, NUMBERS, SYMBOLS }
     enum class Shift { OFF, ONCE, LOCK }
-    enum class Kind { CHAR, SHIFT, BACK, ENTER, PAGE, SPACE, SPACER, MENU }
+    enum class Kind { CHAR, SHIFT, BACK, ENTER, PAGE, SPACE, SPACER, MENU, HAND_FULL, HAND_MOVE }
+    enum class Hand { LEFT, RIGHT }
 
     class Key(val kind: Kind, val label: String, val sub: String = "", val flex: Float = 1f, val to: Page? = null) {
         val rect = RectF()
@@ -88,6 +92,19 @@ class PopKeys(private val host: Host) {
      * edge lean toward the likelier key ([tapKey]).
      */
     var letterOdds: FloatArray? = null
+
+    /**
+     * One-handed: the keys against this edge, [ONE_HAND_SHARE] of the panel's width (at most
+     * [ONE_HAND_MAX_DP]); null for full width.
+     */
+    var hand: Hand? = null
+        set(v) {
+            if (field == v) return
+            field = v
+            cancel()
+            if (!card.isEmpty) layout(card)
+            host.invalidate()
+        }
 
     /** Sliding across the letters types a word (swipe typing). */
     var swipeEnabled = true
@@ -126,6 +143,11 @@ class PopKeys(private val host: Host) {
     private val strip = RectF()
     private val slots = List(3) { RectF() }
     private var rows: List<List<Key>> = emptyList()
+    /** Where the keys are across the panel: all of it, or one-handed, the part against [hand]'s edge. */
+    private var keysLeft = 0f
+    private var keysRight = 0f
+    /** One-handed, the two keys in the room beside the letters: full width, and the other side. */
+    private val handKeys = listOf(Key(Kind.HAND_FULL, "full"), Key(Kind.HAND_MOVE, "move"))
 
     init { build() }
 
@@ -165,23 +187,53 @@ class PopKeys(private val host: Host) {
         val side = host.dp(6f)
         val gap = host.dp(KEY_GAP_DP)
         val rowGap = host.dp(ROW_GAP_DP)
+        val inner = card.width() - 2 * side
+        val kw = if (hand == null) inner else oneHandWidth(inner, host.dp(1f))
+        keysLeft = if (hand == Hand.RIGHT) card.right - side - kw else card.left + side
+        keysRight = keysLeft + kw
+        // the handle takes touches all the way across; the suggestions stay over the keys
         handle.set(card.left, card.top, card.right, card.top + host.dp(HANDLE_DP))
-        strip.set(card.left + side, handle.bottom, card.right - side, handle.bottom + host.dp(STRIP_DP))
+        strip.set(keysLeft, handle.bottom, keysRight, handle.bottom + host.dp(STRIP_DP))
         val sw = strip.width() / 3
         for (i in 0..2) slots[i].set(strip.left + i * sw, strip.top, strip.left + (i + 1) * sw, strip.bottom)
         val top = strip.bottom + host.dp(4f)
         val bottom = card.bottom - host.dp(8f)
         val kh = (bottom - top - (rows.size - 1) * rowGap) / rows.size
-        val w = card.width() - 2 * side
         for ((r, row) in rows.withIndex()) {
             val flex = row.sumOf { it.flex.toDouble() }.toFloat()
-            val unit = (w - (row.size - 1) * gap) / flex
-            var x = card.left + side
+            val unit = (kw - (row.size - 1) * gap) / flex
+            var x = keysLeft
             val y = top + r * (kh + rowGap)
             for (k in row) {
                 k.rect.set(x, y, x + unit * k.flex, y + kh)
                 x += unit * k.flex + gap
             }
+        }
+        // one-handed: its two keys stacked in the room beside the letters, against them (on a wide
+        // screen the room is wide, and the far edge is out of reach), level with the middle rows
+        for (k in handKeys) k.rect.setEmpty()
+        if (hand != null) {
+            val room = inner - kw
+            val bw = min(room - 2 * gap, host.dp(HAND_KEY_DP))
+            val m = min((room - bw) / 2, host.dp(HAND_KEY_GAP_DP))
+            val bx = if (hand == Hand.RIGHT) keysLeft - m - bw else keysRight + m
+            for ((i, k) in handKeys.withIndex()) {
+                val y = top + (1 + i) * (kh + rowGap)
+                k.rect.set(bx, y, bx + bw, y + kh)
+            }
+        }
+    }
+
+    /** Where a touch at [x] falls on the suggestions: they reach the screen's edge, but not into the one-handed room. */
+    private fun stripX(x: Float) = if (inRoom(x)) x else x.coerceIn(strip.left, strip.right - 0.5f)
+
+    /** One-handed, whether x is in the room beside the keys (past half the gap from their edge). */
+    private fun inRoom(x: Float): Boolean {
+        val half = host.dp(KEY_GAP_DP) / 2
+        return when (hand) {
+            Hand.RIGHT -> x < keysLeft - half
+            Hand.LEFT -> x > keysRight + half
+            null -> false
         }
     }
 
@@ -235,6 +287,8 @@ class PopKeys(private val host: Host) {
     fun contains(x: Float, y: Float) = !card.isEmpty && y >= card.top && y < card.bottom
 
     private fun keyAt(x: Float, y: Float): Key? {
+        // one-handed, the room beside the keys has only its own two: a tap anywhere else there is nothing
+        if (inRoom(x)) return handKeys.firstOrNull { RectF(it.rect).apply { inset(-host.dp(6f), -host.dp(ROW_GAP_DP) / 2) }.contains(x, y) }
         val all = rows.flatten().filter { it.kind != Kind.SPACER }
         // inside a key, else the nearest one (the gaps between keys still type)
         all.firstOrNull { it.rect.contains(x, y) }?.let { return it }
@@ -302,7 +356,7 @@ class PopKeys(private val host: Host) {
                 // held still, it turns into the grip
                 host.post(t.hold, HANDLE_HOLD_MS)
             }
-            strip.contains(cx, y) -> t.slot = slots.indexOfFirst { it.contains(cx, y) }
+            strip.contains(stripX(x), y) -> t.slot = slots.indexOfFirst { it.contains(stripX(x), y) }
             else -> {
                 val k = tapKey(x, y) ?: return
                 t.key = k
@@ -380,7 +434,7 @@ class PopKeys(private val host: Host) {
                 val flicked = pull > host.dp(PULL_FLICK_MIN_DP) && t.speed > host.dp(PULL_FLICK_DP_PER_MS)
                 if (pull > host.dp(PULL_CLOSE_DP) || flicked) host.close() else host.post(settle, 16L)
             }
-            t.slot >= 0 -> suggestions.getOrNull(slotWord(t.slot))?.let { if (slots[t.slot].contains(x.coerceIn(card.left, card.right - 0.5f), y)) host.suggest(it) }
+            t.slot >= 0 -> suggestions.getOrNull(slotWord(t.slot))?.let { if (slots[t.slot].contains(stripX(x), y)) host.suggest(it) }
             t.choices != null -> t.choices?.getOrNull(t.hot)?.let { typeChar(it) }
             t.done || t.sliding -> Unit
             else -> t.key?.let { commit(it, t) }
@@ -472,8 +526,8 @@ class PopKeys(private val host: Host) {
         val h = k.rect.height()
         val total = w * choices.size
         var left = k.rect.centerX() - w / 2
-        if (left + total > card.right - host.dp(6f)) left = card.right - host.dp(6f) - total
-        left = max(card.left + host.dp(6f), left)
+        if (left + total > keysRight) left = keysRight - total
+        left = max(keysLeft, left)
         val top = k.rect.top - host.dp(6f) - h
         t.choiceRects.clear()
         for (i in choices.indices) t.choiceRects += RectF(left + i * w, top, left + (i + 1) * w, top + h)
@@ -500,6 +554,8 @@ class PopKeys(private val host: Host) {
             Kind.PAGE -> { page = k.to ?: Page.LETTERS; build() }
             Kind.SHIFT -> tapShift()
             Kind.MENU -> host.menu(android.graphics.RectF(k.rect))
+            Kind.HAND_FULL -> { hand = null; host.handChanged(null) }
+            Kind.HAND_MOVE -> { val to = if (hand == Hand.LEFT) Hand.RIGHT else Hand.LEFT; hand = to; host.handChanged(to) }
             Kind.BACK, Kind.SPACER -> Unit
         }
     }
@@ -542,11 +598,13 @@ class PopKeys(private val host: Host) {
         if (resizing) drawGrip(canvas, pal, al) else {
             fill.color = alpha(pal.onCardinal, al * 0.45f)
             val hw = host.dp(18f)
-            canvas.drawRoundRect(card.centerX() - hw, handle.centerY() - host.dp(2f), card.centerX() + hw, handle.centerY() + host.dp(2f), host.dp(2f), host.dp(2f), fill)
+            val cx = (keysLeft + keysRight) / 2
+            canvas.drawRoundRect(cx - hw, handle.centerY() - host.dp(2f), cx + hw, handle.centerY() + host.dp(2f), host.dp(2f), host.dp(2f), fill)
         }
         drawStrip(canvas, pal, al)
         val pressedKeys = touches.values.filter { !it.done && it.choices == null && !it.swiping }.mapNotNull { it.key }.toSet()
         for (row in rows) for (k in row) if (k.kind != Kind.SPACER) drawKey(canvas, pal, al, k, k in pressedKeys)
+        if (hand != null) for (k in handKeys) drawKey(canvas, pal, al, k, k in pressedKeys)
         // what's under each finger, larger, above it (letters only)
         for (t in touches.values) {
             val k = t.key ?: continue
@@ -560,7 +618,7 @@ class PopKeys(private val host: Host) {
     private fun drawGrip(canvas: Canvas, pal: Palette, al: Float) {
         val hw = host.dp(GRIP_W_DP) / 2
         val hh = host.dp(GRIP_H_DP) / 2
-        val cx = card.centerX(); val cy = handle.centerY()
+        val cx = (keysLeft + keysRight) / 2; val cy = handle.centerY()
         fill.color = alpha(pal.command, al)
         canvas.drawRoundRect(cx - hw, cy - hh, cx + hw, cy + hh, hh, hh, fill)
         stroke.color = alpha(pal.onCommand, al)
@@ -648,8 +706,34 @@ class PopKeys(private val host: Host) {
             Kind.BACK -> { fill.color = c; Icons.draw(canvas, Icons.Glyph.BACKSPACE, r.centerX(), r.centerY(), host.dp(24f), fill) }
             Kind.ENTER -> drawEnter(canvas, r.centerX(), r.centerY(), c)
             Kind.MENU -> { fill.color = c; for (i in -1..1) canvas.drawCircle(r.centerX(), r.centerY() + i * host.dp(6f), host.dp(2f), fill) }
+            Kind.HAND_FULL -> drawFullWidth(canvas, r.centerX(), r.centerY(), c)
+            Kind.HAND_MOVE -> drawMove(canvas, r.centerX(), r.centerY(), c, if (hand == Hand.LEFT) 1f else -1f)
             Kind.SPACER -> Unit
         }
+    }
+
+    /** Full width: two corners pulling apart. */
+    private fun drawFullWidth(canvas: Canvas, cx: Float, cy: Float, c: Int) {
+        val s = host.dp(1f)
+        stroke.color = c
+        stroke.strokeWidth = 1.9f * s
+        path.reset()
+        // as the menu's Full-width keyboard draws it: out to the top right and the bottom left
+        path.moveTo(cx + 2 * s, cy - 8 * s); path.lineTo(cx + 8 * s, cy - 8 * s); path.lineTo(cx + 8 * s, cy - 2 * s)
+        path.moveTo(cx + 8 * s, cy - 8 * s); path.lineTo(cx + 2.5f * s, cy - 2.5f * s)
+        path.moveTo(cx - 8 * s, cy + 2 * s); path.lineTo(cx - 8 * s, cy + 8 * s); path.lineTo(cx - 2 * s, cy + 8 * s)
+        path.moveTo(cx - 8 * s, cy + 8 * s); path.lineTo(cx - 2.5f * s, cy + 2.5f * s)
+        canvas.drawPath(path, stroke)
+    }
+
+    /** Over to the other side: a chevron pointing where the keys will go ([dir]: 1 right, -1 left). */
+    private fun drawMove(canvas: Canvas, cx: Float, cy: Float, c: Int, dir: Float) {
+        val s = host.dp(1f)
+        stroke.color = c
+        stroke.strokeWidth = 2.2f * s
+        path.reset()
+        path.moveTo(cx - 3 * s * dir, cy - 7 * s); path.lineTo(cx + 4 * s * dir, cy); path.lineTo(cx - 3 * s * dir, cy + 7 * s)
+        canvas.drawPath(path, stroke)
     }
 
     /** The swipe's trail: the last stretch of the path, fading and thinning toward its start. */
@@ -745,6 +829,7 @@ class PopKeys(private val host: Host) {
         rows.flatten().firstOrNull { it.label == label && it.kind != Kind.SPACER }?.rect
     @androidx.annotation.VisibleForTesting internal fun testKind(kind: Kind): RectF? = rows.flatten().firstOrNull { it.kind == kind }?.rect
     @androidx.annotation.VisibleForTesting internal fun testSlot(i: Int): RectF = slots[i]
+    @androidx.annotation.VisibleForTesting internal fun testHandKey(kind: Kind): RectF? = handKeys.firstOrNull { it.kind == kind }?.rect?.takeIf { hand != null }
     @androidx.annotation.VisibleForTesting internal val testHandle get() = RectF(handle)
     @androidx.annotation.VisibleForTesting internal fun testChoices(id: Int): List<RectF>? = touches[id]?.choiceRects?.takeIf { touches[id]?.choices != null }
 
@@ -770,6 +855,17 @@ class PopKeys(private val host: Host) {
 
         /** The height as the grip and the settings show it: "Default", or a share of the default. */
         fun gripLabel(h: Float): String = if (Math.round(h) == Math.round(DEFAULT_HEIGHT_DP)) "Default" else "${Math.round(h / DEFAULT_HEIGHT_DP * 100)}%"
+
+        /** One-handed, the keys take this share of the panel's width, at most this much, leaving at least this much room. */
+        const val ONE_HAND_SHARE = 0.8f
+        const val ONE_HAND_MAX_DP = 340f
+        const val ONE_HAND_ROOM_DP = 60f
+        /** The one-handed keys' width, and their gap from the letters (they're centered in a narrow room). */
+        const val HAND_KEY_DP = 52f
+        const val HAND_KEY_GAP_DP = 12f
+
+        /** How wide the keys are one-handed, in a panel [inner] wide (inside its margins); [dp] is one dp. */
+        fun oneHandWidth(inner: Float, dp: Float): Float = min(min(inner * ONE_HAND_SHARE, ONE_HAND_MAX_DP * dp), inner - ONE_HAND_ROOM_DP * dp)
 
         const val HANDLE_DP = 18f
         /** The handle pulled this far down and let go closes the keyboard... */

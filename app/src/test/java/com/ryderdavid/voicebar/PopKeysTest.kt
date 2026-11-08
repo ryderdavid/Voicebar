@@ -41,6 +41,7 @@ class PopKeysTest {
             override fun letterTap(tap: com.ryderdavid.voicebar.voice.Tap, grid: com.ryderdavid.voicebar.voice.KeyGrid) { letterTaps += tap; lastGrid = grid }
             override fun keysHeight() = height
             override fun resizeTo(dp: Float, done: Boolean) { height = dp; resizes += dp to done }
+            override fun handChanged(hand: PopKeys.Hand?) { out += "hand:$hand" }
         })
         keys.layout(RectF(0f, -230f, 440f, 50f))
     }
@@ -398,5 +399,72 @@ class PopKeysTest {
         assertEquals(1, swipes.size)
         // above the panel isn't the keyboard's
         assertFalse(keys.contains(-6f, -231f))
+    }
+
+    // ---------------------------------------------------------------- one-handed
+
+    private fun tapAt(x: Float, y: Float) { keys.down(0, x, y); keys.up(0, x, y) }
+    private fun tapHand(kind: PopKeys.Kind) { val (x, y) = center(assertNotNull(keys.testHandKey(kind), "$kind is up")); tapAt(x, y) }
+
+    @Test fun oneHandedTheKeysDrawInToTheChosenEdge() {
+        // a 440 panel: 428 inside its margins, 80% of which is past the 340 most
+        keys.hand = PopKeys.Hand.RIGHT
+        val q = keys.testKey("q")!!; val p = keys.testKey("p")!!
+        assertEquals(434f, p.right, 0.01f)
+        assertEquals(94f, q.left, 0.01f)
+        assertEquals(94f, keys.testKind(PopKeys.Kind.PAGE)!!.left, 0.01f)
+        assertEquals(434f, keys.testKind(PopKeys.Kind.ENTER)!!.right, 0.01f)
+        // its two keys in the room to the left, the full-width one above the other
+        val full = assertNotNull(keys.testHandKey(PopKeys.Kind.HAND_FULL))
+        val move = assertNotNull(keys.testHandKey(PopKeys.Kind.HAND_MOVE))
+        assertTrue(full.right < q.left && move.right < q.left && full.left >= 6f)
+        assertTrue(full.bottom <= move.top)
+        // the letters type as ever, and swipes and autocorrect see where they now are
+        tap("h")
+        assertEquals(listOf("h"), out)
+        assertEquals(keys.testKey("h")!!.centerX(), lastGrid!!.centers[2 * ('h' - 'a')], 0.01f)
+        // anywhere else in the room is nothing; past the screen-side end of a row is still its end key
+        tapAt(20f, q.centerY())
+        tapAt(60f, keys.testKind(PopKeys.Kind.SPACE)!!.centerY())
+        assertEquals(listOf("h"), out)
+        tapAt(439f, q.centerY())
+        assertEquals(listOf("h", "p"), out)
+    }
+
+    @Test fun oneHandedItsKeysMoveItAndPutItBack() {
+        keys.hand = PopKeys.Hand.RIGHT
+        tapHand(PopKeys.Kind.HAND_MOVE)
+        assertEquals(PopKeys.Hand.LEFT, keys.hand)
+        assertEquals("hand:LEFT", out.last())
+        assertEquals(6f, keys.testKey("q")!!.left, 0.01f)
+        assertTrue(keys.testHandKey(PopKeys.Kind.HAND_MOVE)!!.left > keys.testKey("p")!!.right)
+        tapHand(PopKeys.Kind.HAND_FULL)
+        assertEquals(null, keys.hand)
+        assertEquals("hand:null", out.last())
+        assertEquals(null, keys.testHandKey(PopKeys.Kind.HAND_FULL), "full width: no room, no keys")
+        assertEquals(6f, keys.testKey("q")!!.left, 0.01f)
+        assertEquals(434f, keys.testKey("p")!!.right, 0.01f)
+    }
+
+    @Test fun oneHandedTheSuggestionsStayOverTheKeys() {
+        keys.suggestions = listOf("you", "your", "you're")
+        keys.hand = PopKeys.Hand.RIGHT
+        assertEquals(94f, keys.testSlot(0).left, 0.01f)
+        assertEquals(434f, keys.testSlot(2).right, 0.01f)
+        // a tap in the room at their height isn't one, a tap at the screen's edge is the nearest
+        val y = keys.testSlot(0).centerY()
+        tapAt(20f, y)
+        assertTrue(out.none { it.startsWith("suggest") })
+        tapAt(439f, y)
+        assertEquals("suggest:you're", out.last())
+    }
+
+    @Test fun oneHandedWidthOnACoverAndAnUnfoldedScreen() {
+        // the Fold's cover (411 dp, 387 inside the panel's margins) and its inner screen (750)
+        assertEquals(309.6f, PopKeys.oneHandWidth(387f, 1f), 0.01f)
+        assertEquals(340f, PopKeys.oneHandWidth(726f, 1f), 0.01f)
+        // a small panel still leaves room for its keys
+        assertEquals(240f, PopKeys.oneHandWidth(300f, 1f), 0.01f)
+        assertEquals(190f, PopKeys.oneHandWidth(250f, 1f), 0.01f)
     }
 }

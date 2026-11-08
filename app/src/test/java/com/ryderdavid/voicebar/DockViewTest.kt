@@ -1582,4 +1582,38 @@ class DockViewTest {
         tap(DockView.Act.CURSOR); frames(); tap(DockView.Act.MORE); relayout(); frames()
         menu(DockView.MenuItem.DICTATIONS); frames()
     }
+
+    @Test fun theKeyboardsMenuTurnsOneHandedOnAndOff() {
+        assertFalse(DockView.MenuItem.ONE_HAND in dock.testMenuItems().also { tap(DockView.Act.MORE); relayout() }.let { dock.testMenuItems() }, "not from the bar's own menu")
+        tap(DockView.Act.MORE); relayout()
+        tap(DockView.Act.KEYBOARD); relayout()
+        val q0 = dock.testKeys.testKey("q")!!.left
+        touch(MotionEvent.ACTION_DOWN, keysMenuKey()); touch(MotionEvent.ACTION_UP, keysMenuKey()); relayout()
+        assertTrue(DockView.MenuItem.ONE_HAND in dock.testMenuItems())
+        assertEquals(DockView.MenuItem.SWITCH, dock.testMenuItems().let { it[it.indexOf(DockView.MenuItem.ONE_HAND) + 1] })
+        menu(DockView.MenuItem.ONE_HAND)
+        assertEquals(PopKeys.Hand.RIGHT, dock.testKeys.hand, "right-handed to begin with")
+        assertTrue(dock.testKeys.testKey("q")!!.left > q0)
+        assertTrue(Prefs.get(activity).getBoolean(Prefs.ONE_HAND_NARROW, false))
+        assertFalse(Prefs.get(activity).getBoolean(Prefs.ONE_HAND_WIDE, false), "a wide screen keeps its own")
+        // its own key moves it, and the side is kept for next time
+        dock.testKeys.testHandKey(PopKeys.Kind.HAND_MOVE)!!.let { PointF(it.centerX(), it.centerY() + dock.testBarTop) }.let {
+            touch(MotionEvent.ACTION_DOWN, it); touch(MotionEvent.ACTION_UP, it); relayout()
+        }
+        assertEquals(PopKeys.Hand.LEFT, dock.testKeys.hand)
+        assertEquals(Prefs.ONE_HAND_LEFT, Prefs.get(activity).getString(Prefs.ONE_HAND_SIDE, null))
+        // the menu now offers full width
+        touch(MotionEvent.ACTION_DOWN, keysMenuKey()); touch(MotionEvent.ACTION_UP, keysMenuKey()); relayout()
+        assertFalse(DockView.MenuItem.ONE_HAND in dock.testMenuItems())
+        menu(DockView.MenuItem.FULL_WIDTH)
+        assertEquals(null, dock.testKeys.hand)
+        assertFalse(Prefs.get(activity).getBoolean(Prefs.ONE_HAND_NARROW, true))
+        // and on again, it goes back to the left
+        touch(MotionEvent.ACTION_DOWN, keysMenuKey()); touch(MotionEvent.ACTION_UP, keysMenuKey()); relayout()
+        menu(DockView.MenuItem.ONE_HAND)
+        assertEquals(PopKeys.Hand.LEFT, dock.testKeys.hand)
+        // a new keyboard (the settings reloaded) comes up as it was left
+        dock.reloadSettings(); relayout()
+        assertEquals(PopKeys.Hand.LEFT, dock.testKeys.hand)
+    }
 }

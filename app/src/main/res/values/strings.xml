@@ -166,6 +166,8 @@
     <string name="menu_sideways">Turn it sideways</string>
     <string name="menu_dock">Dock the bar</string>
     <string name="menu_float">Floating bar</string>
+    <string name="menu_one_hand">One-handed keyboard</string>
+    <string name="menu_full_width">Full-width keyboard</string>
     <string name="bar_key_enter_summary">A new line, or the box\'s own Send, Search or Go. While you dictate, always a line break</string>
     <string name="bar_key_space">Space</string>
     <string name="bar_key_space_summary">A space; slide it sideways to move the cursor</string>
