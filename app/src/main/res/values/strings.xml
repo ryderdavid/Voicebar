@@ -115,7 +115,7 @@
     <string name="voice_anthropic_help">Create one at console.anthropic.com under API keys and paste it here.</string>
     <string name="voice_model_default">Use default</string>
     <string name="help_talk_title">Talk</string>
-    <string name="help_talk">Tap Voice and talk; the words go straight into the field. Pause and what you\'ve said is polished while it keeps listening. Tap the pill to finish (always polished), swipe it right to finish and send, or swipe it left to throw it away. ⌫ keeps working while you talk. Or say “voice bar, done” (or send, keyboard, clean up, cancel) at the end. It also finishes by itself after a stretch of silence. Slide sideways on the idle Voice pill to move the cursor.</string>
+    <string name="help_talk">Tap Voice and talk; the words go straight into the field. Pause and what you\'ve said is polished while it keeps listening. Tap the pill to finish (always polished), swipe it right and hold until it thunks to finish and send, or swipe it left and hold to throw it away. ⌫ keeps working while you talk. Or say “voice bar, done” (or send, keyboard, clean up, cancel) at the end. It also finishes by itself after a stretch of silence. Slide sideways on the idle Voice pill to move the cursor.</string>
     <string name="help_edit_title">Delete</string>
     <string name="help_edit">Tap ⌫ to delete a character; tap then hold to keep deleting. ☰ is always the menu; the other keys around Cursor, ABC and Voice (space, ⌫ and ↵ unless you change them) are yours to choose: hold one to pick, and it stays that way.</string>
     <string name="try_tip">Tap Voice and talk; tap ABC to type, or hold it for Gboard.</string>
@@ -232,6 +232,8 @@
     <string name="dock_swipe_cancel">Cancel</string>
     <string name="dock_let_go_send">Let go to send</string>
     <string name="dock_let_go_cancel">Let go to cancel</string>
+    <string name="dock_hold_send">Hold to send…</string>
+    <string name="dock_hold_cancel">Hold to cancel…</string>
     <string name="dock_command_wait">Voice bar…</string>
     <string name="learned_note">Learned “%1$s” · tap to undo</string>
     <string name="learned_casing_note">From now on, “%1$s” is written like that · tap to undo</string>
@@ -381,7 +383,7 @@
     <string name="tip_voice_title">Tap Voice and talk</string>
     <string name="tip_voice">Words go straight into the box as you speak. Pause, and what you said gets tidied up.</string>
     <string name="tip_finish_title">Tap to finish</string>
-    <string name="tip_finish">Or swipe the pill right to finish and send, left to throw it away. ⌫ still works while you talk.</string>
+    <string name="tip_finish">Or swipe the pill right and hold it till it thunks to send, left to throw it away. ⌫ still works while you talk.</string>
     <string name="tip_abc_title">Need to type?</string>
     <string name="tip_abc">Tap ABC for Voicebar\'s keyboard; pull its handle down to bring the bar back, or hold the handle to make the keyboard taller or shorter. Hold ABC to switch to Gboard; the mic button on Gboard brings you back here.</string>
     <string name="tip_cursor_title">Move the cursor</string>

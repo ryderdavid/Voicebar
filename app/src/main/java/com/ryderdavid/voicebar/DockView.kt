@@ -2959,6 +2959,7 @@ class DockView(context: Context, attrs: AttributeSet?) : View(context, attrs), K
         if (!swiping || swipeArmed == 0 || !talking) return@Runnable
         swipeConfirmed = true
         Haptics.thunk(this)
+        invalidate()
     }
 
     /** Let go: past a mark and confirmed, its action; short of it, or not held long enough, the pill springs back. */
@@ -3494,7 +3495,12 @@ class DockView(context: Context, attrs: AttributeSet?) : View(context, attrs), K
         swipeBody.set(r)
         if (sw > 0f) swipeBody.left += sw else swipeBody.right += sw
         val armed = swiping && abs(sw) >= swipeMark(r)
-        swipeNote = if (!armed) null else context.getString(if (sw > 0f) R.string.dock_let_go_send else R.string.dock_let_go_cancel)
+        // held at the mark: "Hold…" until the thunk, then what letting go will do
+        swipeNote = if (!armed) null else context.getString(when {
+            !swipeConfirmed -> if (sw > 0f) R.string.dock_hold_send else R.string.dock_hold_cancel
+            sw > 0f -> R.string.dock_let_go_send
+            else -> R.string.dock_let_go_cancel
+        })
         drawVoicePillBody(canvas, swipeBody, rad, al, now, false)
         swipeNote = null
         if (!swiping) postInvalidateOnAnimation()
