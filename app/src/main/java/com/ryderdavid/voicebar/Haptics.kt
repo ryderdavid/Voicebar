@@ -45,9 +45,8 @@ object Haptics {
     /** One short, firm thunk (it also ends a [buzz]). */
     fun thunk(v: View) {
         val vib = vibrator(v.context) ?: return
+        // a full-strength click: short and sharp (THUD would be a slow 300 ms rumble on the Fold8)
         val effect = when {
-            Build.VERSION.SDK_INT >= 31 && vib.areAllPrimitivesSupported(VibrationEffect.Composition.PRIMITIVE_THUD) ->
-                VibrationEffect.startComposition().addPrimitive(VibrationEffect.Composition.PRIMITIVE_THUD, 1f).compose()
             Build.VERSION.SDK_INT >= 30 && vib.areAllPrimitivesSupported(VibrationEffect.Composition.PRIMITIVE_CLICK) ->
                 VibrationEffect.startComposition().addPrimitive(VibrationEffect.Composition.PRIMITIVE_CLICK, 1f).compose()
             Build.VERSION.SDK_INT >= 29 -> VibrationEffect.createPredefined(VibrationEffect.EFFECT_HEAVY_CLICK)
