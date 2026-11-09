@@ -586,4 +586,13 @@
     <string name="bg_row">Keep running in the background</string>
     <string name="bg_on">Allowed (battery optimization off), so Android won\'t stop it or switch off the Gboard button</string>
     <string name="bg_off">Battery optimization is on: Android may stop Voicebar and switch off the Gboard button. Tap to allow</string>
+    <string name="keys_offer_learn">Always “%1$s” for “%2$s”?</string>
+    <string name="keys_offer_learned">Learned: “%1$s” instead of “%2$s” from now on</string>
+    <string name="keys_polish_working">%1$s is reading it over…</string>
+    <string name="keys_polish_done">Polished by %1$s · ⌫ puts it back</string>
+    <string name="keys_polish_same">Reads right as it is</string>
+    <string name="keys_polish_nothing">Nothing to polish yet</string>
+    <string name="keys_polish_off">Not in this kind of field</string>
+    <string name="keys_polish_unavailable">To polish, download Gemma (Settings ▸ Cleanup ▸ On this phone) or add a cleanup key</string>
+    <string name="keys_polish_failed">Couldn’t polish it: %1$s</string>
 </resources>

@@ -13,6 +13,8 @@ interface KeyboardSurface {
     var dictations: List<DictationHistory.Entry>
     /** Over Voicebar's keyboard: words that finish the one being typed, best first. */
     var keySuggestions: List<String>
+    /** Over Voicebar's keyboard, in the suggestions' place: something to accept with a tap ("Always “words”?"), or null. */
+    var keyOffer: String?
     /** Over Voicebar's keyboard: how likely each letter, a to z, is next in the word; null when unknown. */
     var keyOdds: FloatArray?
     /** The field wants a capital at the cursor (the start of a sentence). */

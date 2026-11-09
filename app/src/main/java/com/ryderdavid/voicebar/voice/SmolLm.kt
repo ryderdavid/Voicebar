@@ -42,6 +42,24 @@ class SmolLm private constructor(private val module: Module, private val tok: Bp
         }
     }
 
+    override fun predict(before: String, n: Int): List<Pair<String, Float>>? {
+        val (text, space) = contextOf(before)
+        val ctx = intArrayOf(BOS) + tok.encode(text).let { if (it.size > MAX_CONTEXT) it.copyOfRange(it.size - MAX_CONTEXT, it.size) else it }
+        var k = 0
+        while (k < ctx.size && k < cached.size && ctx[k] == cached[k]) k++
+        k = minOf(k, ctx.size - 1)
+        val next = logSoftmax(run(ctx.copyOfRange(k, ctx.size), k))
+        cached = ctx
+        // the likeliest tokens that are whole words with the right space before them (a word after a
+        // space starts with one; the field's first word doesn't)
+        val wantSpace = space || text.isNotEmpty()
+        val heap = java.util.PriorityQueue<Int>(PREDICT_TOKENS + 1, compareBy { next[it] })
+        for (i in next.indices) { if (heap.size < PREDICT_TOKENS) heap += i else if (next[i] > next[heap.peek()!!]) { heap.poll(); heap += i } }
+        return heap.sortedByDescending { next[it] }.mapNotNull { id ->
+            tok.word(id)?.takeIf { it.second == wantSpace }?.let { it.first to next[id] }
+        }.distinctBy { it.first.lowercase() }.take(n)
+    }
+
     /** The model's next-token logits after [tokens], placed from [pos] on. */
     private fun run(tokens: IntArray, pos: Int): FloatArray {
         val t = Tensor.fromBlob(LongArray(tokens.size) { tokens[it].toLong() }, longArrayOf(1, tokens.size.toLong()))
@@ -56,6 +74,8 @@ class SmolLm private constructor(private val module: Module, private val tok: Bp
         private const val BOS = 1
         /** The context's tokens the model reads, at most (a few sentences). */
         private const val MAX_CONTEXT = 96
+        /** The likeliest next tokens looked through for whole words. */
+        private const val PREDICT_TOKENS = 60
 
         private const val BASE = "https://huggingface.co/software-mansion/SmolLM2-ExecuTorch/resolve/f3ae600d5e957d9a7f216f6c55788315a9fe2f3c/"
         val pack = ModelPack(NAME, "smollm2-135m", BASE, listOf(

@@ -16,7 +16,7 @@ import java.io.File
 class SwipeModels private constructor(
     private val encoder: Module, private val decoder: Module, val params: SwipeDecoder.Params,
     /** FUTO's scoring for when the context model's odds are added in, and their weight. */
-    private val lmParams: SwipeDecoder.Params, private val lmAlpha: Double,
+    private val lmParams: SwipeDecoder.Params, val lmAlpha: Double,
 ) {
 
     /**
@@ -61,7 +61,7 @@ class SwipeModels private constructor(
         /** And with the context model added (its odds weighed by "alpha"). */
         const val LM_SCORING_KEY = "$SCORING_KEY contextlm:chosen_planarian"
         /** The words a swipe could be that the context model weighs. */
-        private const val LM_RERANK = 8
+        private const val LM_RERANK = 12
         private const val DECODER_IN = 27 + 64 + 1
 
         internal fun decoderInput(logE: FloatArray, coef: FloatArray, gate: FloatArray): FloatArray {

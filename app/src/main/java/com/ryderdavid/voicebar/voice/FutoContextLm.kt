@@ -21,6 +21,23 @@ class FutoContextLm private constructor(private val module: Module, private val 
         val numExact get() = exactBias.size
         val numBuckets get() = hashedBias.size
 
+        /** Every vocabulary word's score after the context that gave [h], by its id less 1. */
+        fun scoreAll(h: FloatArray): FloatArray = FloatArray(numExact) { id ->
+            var s = exactBias[id]
+            val o = id * dim
+            for (d in 0 until dim) s += h[d] * exact[o + d]
+            s
+        }
+
+        /** The log of the sum of e to every vocabulary word's score: what makes them log-probabilities. */
+        fun logSum(h: FloatArray, all: FloatArray = scoreAll(h)): Float {
+            var m = Float.NEGATIVE_INFINITY
+            for (v in all) if (v > m) m = v
+            var sum = 0.0
+            for (v in all) sum += kotlin.math.exp((v - m).toDouble())
+            return m + kotlin.math.ln(sum).toFloat()
+        }
+
         /** [word]'s score after the context that gave [h]. */
         fun score(h: FloatArray, vocab: Vocab, word: String): Float {
             val id = vocab.id(word)
@@ -53,7 +70,12 @@ class FutoContextLm private constructor(private val module: Module, private val 
             }
         }
 
+        private val words = lines
+
         fun id(word: String): Int = ids[word] ?: lower[word.lowercase()] ?: outside
+
+        /** The word numbered [id], or null. */
+        fun word(id: Int): String? = words.getOrNull(id - 1)
 
         /** The two hash buckets (of [count], a power of two) standing in for a word not in the vocabulary. */
         fun buckets(word: String, count: Int): IntArray {
@@ -70,6 +92,25 @@ class FutoContextLm private constructor(private val module: Module, private val 
 
     override fun score(before: String, candidates: List<String>): FloatArray? {
         if (candidates.isEmpty()) return null
+        val h = vector(before) ?: return null
+        // as log-probabilities: less the log of the sum over its words, so different contexts compare
+        // (worked out once per context: the same words are often weighed again)
+        val z = if (h.contentEquals(lastH)) lastZ else out.logSum(h).also { lastH = h; lastZ = it }
+        return FloatArray(candidates.size) { out.score(h, vocab, candidates[it].lowercase().replace('’', '\'')) - z }
+    }
+
+    private var lastH: FloatArray? = null
+    private var lastZ = 0f
+
+    override fun predict(before: String, n: Int): List<Pair<String, Float>>? {
+        val h = vector(before) ?: return null
+        val all = out.scoreAll(h)
+        val z = out.logSum(h, all)
+        return top(all, n * 4).mapNotNull { id -> vocab.word(id + 1)?.takeIf { w -> w.all { it.isLetter() || it == '\'' } && w[0].isLetter() }?.let { it to all[id] - z } }.take(n)
+    }
+
+    /** The model's vector after the last words of [before], or null with none. */
+    private fun vector(before: String): FloatArray? {
         // FUTO only asks it with some context: with none, it isn't trained to say much
         val ctx = WordLm.lastWords(before, CONTEXT).ifEmpty { return null }
         val ids = LongArray(CONTEXT)
@@ -84,11 +125,17 @@ class FutoContextLm private constructor(private val module: Module, private val 
             EValue.from(Tensor.fromBlob(hashes, longArrayOf(1, CONTEXT.toLong(), 2))),
         )[0].toTensor().dataAsFloatArray // [1, 16, dim]: the vector after each place
         val at = maxOf(0, ctx.size - 1)
-        val h = FloatArray(out.dim) { y[at * out.dim + it] }
-        return FloatArray(candidates.size) { out.score(h, vocab, candidates[it].lowercase().replace('’', '\'')) }
+        return FloatArray(out.dim) { y[at * out.dim + it] }
     }
 
     override fun close() = module.destroy()
+
+    /** The indices of the [k] largest of [a], largest first. */
+    private fun top(a: FloatArray, k: Int): List<Int> {
+        val heap = java.util.PriorityQueue<Int>(k + 1, compareBy { a[it] })
+        for (i in a.indices) { if (heap.size < k) heap += i else if (a[i] > a[heap.peek()!!]) { heap.poll(); heap += i } }
+        return heap.sortedByDescending { a[it] }
+    }
 
     companion object {
         /** The words of context the model reads. */

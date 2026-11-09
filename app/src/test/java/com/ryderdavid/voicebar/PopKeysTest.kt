@@ -42,6 +42,8 @@ class PopKeysTest {
             override fun keysHeight() = height
             override fun resizeTo(dp: Float, done: Boolean) { height = dp; resizes += dp to done }
             override fun handChanged(hand: PopKeys.Hand?) { out += "hand:$hand" }
+            override fun offer(yes: Boolean) { out += "offer:$yes" }
+            override fun polish() { out += "polish" }
         })
         keys.layout(RectF(0f, -230f, 440f, 50f))
     }
@@ -499,5 +501,26 @@ class PopKeysTest {
         keys.up(0, x0, y0)
         assertTrue(out.isEmpty())
         assertEquals(PopKeys.Page.NUMBERS, keys.page)
+    }
+
+    @Test fun holdingEnterPolishesInsteadOfSending() {
+        val (x, y) = center(keys.testKind(PopKeys.Kind.ENTER)!!)
+        keys.down(0, x, y); elapse(); keys.up(0, x, y)
+        assertEquals(listOf("polish"), out)
+        tapKind(PopKeys.Kind.ENTER)
+        assertEquals(listOf("polish", "ENTER"), out)
+    }
+
+    @Test fun theOfferTakesTheStripAndAnswersEitherWay() {
+        keys.suggestions = listOf("a", "b", "c")
+        keys.offer = "Always “words” for “wires”?"
+        val s = keys.testSlot(1)
+        keys.down(0, s.centerX(), s.centerY()); keys.up(0, s.centerX(), s.centerY())
+        val first = keys.testSlot(0)
+        keys.down(0, first.left + 5f, first.centerY()); keys.up(0, first.left + 5f, first.centerY())
+        assertEquals(listOf("offer:true", "offer:false"), out)
+        keys.offer = null
+        keys.down(0, s.centerX(), s.centerY()); keys.up(0, s.centerX(), s.centerY())
+        assertEquals("suggest:a", out.last())
     }
 }

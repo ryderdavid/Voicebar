@@ -723,6 +723,222 @@ class VoicebarService : InputMethodService(), Bar.Listener {
         } else Prefs.get(this).edit().putString(Prefs.TYPED_WORDS, suggester.save()).apply()
     }
 
+    // ---------------------------------------------------------------- the words around a word
+
+    /** Corrections you've made to the keyboard's own words, learned the second time. */
+    private val learnedFixes by lazy { com.ryderdavid.voicebar.voice.LearnedFixes().also { it.load(Prefs.get(this).getString(Prefs.LEARNED_FIXES, null)) } }
+    private fun saveLearned() = Prefs.get(this).edit().putString(Prefs.LEARNED_FIXES, learnedFixes.save()).apply()
+
+    /** The last word finished, waiting for the next one so it can be weighed with both sides. */
+    private var pendingWord: com.ryderdavid.voicebar.voice.NextWordCheck.Pending? = null
+
+    /** A word just changed for the one after it: what it was and is, the text after it, and the text before it. */
+    private class ContextFix(val was: String, val now: String, val after: String, val left: String)
+    private var contextFix: ContextFix? = null
+
+    /** What the strip offers to learn, while it's up. */
+    private var offerUp: com.ryderdavid.voicebar.voice.LearnedFixes.Offer? = null
+
+    /** Next-word predictions: the text they're for, and the words. */
+    private var predictedFor: String? = null
+    private var predicted: List<String> = emptyList()
+
+    private fun showOffer(o: com.ryderdavid.voicebar.voice.LearnedFixes.Offer?) {
+        if (o == null) return
+        offerUp = o
+        bar?.keyOffer = getString(R.string.keys_offer_learn, o.to, o.from)
+        AppLog.log("keys", "offering to learn a correction made twice")
+    }
+
+    private fun clearOffer() {
+        if (offerUp == null) return
+        offerUp = null
+        bar?.keyOffer = null
+    }
+
+    override fun onOffer(yes: Boolean) {
+        val o = offerUp ?: return
+        clearOffer()
+        if (yes) learnedFixes.accept(o) else learnedFixes.decline(o)
+        saveLearned()
+        AppLog.log("keys", if (yes) "a correction learned" else "a correction not learned")
+        if (yes) bar?.showNote(getString(R.string.keys_offer_learned, o.to, o.from))
+    }
+
+    /**
+     * A word was finished ([word], in the field after [left]; a swipe's other words with [swipe]):
+     * the word before it is weighed again now it has a word after it ([check]), and this one waits
+     * for its own.
+     */
+    private fun wordFinished(word: String, left: String, swipe: List<Pair<String, Double>>? = null, check: Boolean = true) {
+        val prev = pendingWord
+        pendingWord = com.ryderdavid.voicebar.voice.NextWordCheck.Pending(word, left, swipe).takeIf { it.open }
+        if (check && prev != null) weighAgain(prev, word)
+    }
+
+    /**
+     * [p] weighed again with [next] after it, by the word model, off the main thread; changed in the
+     * field when another of its words clearly fits better (and it still reads the same).
+     */
+    private fun weighAgain(p: com.ryderdavid.voicebar.voice.NextWordCheck.Pending, next: String) {
+        if (wordLmReady == null || wordLmReady != wordModelWanted()) return
+        if (!KeyFixes.autocorrects(currentInputEditorInfo?.inputType ?: return)) return
+        val expected = p.expected(next)
+        swipeWork.execute {
+            val m = wordModel() ?: return@execute
+            val t0 = SystemClock.uptimeMillis()
+            val words = p.words
+            val weighed = runCatching {
+                val right = words.map { w -> m.score(p.left + w + " ", listOf(next))?.firstOrNull()?.toDouble() ?: return@execute }
+                if (p.bySwipe) {
+                    // the decoder's scores weigh the words before already; the word after is added at its weight
+                    val prior = p.swipe!!.toMap()
+                    val alpha = swiper?.first?.lmAlpha ?: 0.7
+                    words.mapIndexed { i, w -> com.ryderdavid.voicebar.voice.NextWordCheck.Weighed(w, prior[w] ?: return@execute, alpha * right[i]) }
+                } else {
+                    val before = m.score(p.left, words) ?: return@execute
+                    words.mapIndexed { i, w -> com.ryderdavid.voicebar.voice.NextWordCheck.Weighed(w, before[i].toDouble(), right[i]) }
+                }
+            }.onFailure { AppLog.log("keys", "next-word check failed", it) }.getOrNull() ?: return@execute
+            val margin = if (p.bySwipe) com.ryderdavid.voicebar.voice.NextWordCheck.SWIPE_MARGIN else com.ryderdavid.voicebar.voice.NextWordCheck.MIXUP_MARGIN
+            val winner = com.ryderdavid.voicebar.voice.NextWordCheck.decide(p.word, weighed, margin)
+                ?.let { w -> learnedFixes.instead(w) ?: w }?.takeIf { it != p.word && !learnedFixes.refused(p.word, it) }
+            AppLog.log("keys", "${m.name}: ${words.size} words weighed with the next in ${SystemClock.uptimeMillis() - t0} ms" + if (winner != null) ", changed" else "")
+            if (winner != null) (bar as? android.view.View)?.post { changeForNext(p, next, winner, expected) }
+        }
+    }
+
+    /** [p]'s word changed to [winner] in the field, if it still reads [expected] up to the cursor. */
+    private fun changeForNext(p: com.ryderdavid.voicebar.voice.NextWordCheck.Pending, next: String, winner: String, expected: String) {
+        val ic = currentInputConnection ?: return
+        if (selStart >= 0 && selStart != selEnd) return
+        val now = ic.getTextBeforeCursor(expected.length + 3, 0)?.toString() ?: return
+        val trailing = com.ryderdavid.voicebar.voice.NextWordCheck.trailing(now, expected) ?: return
+        val after = " $next$trailing"
+        val word = com.ryderdavid.voicebar.voice.WordSuggester.caseLike(p.word, winner)
+        ownEdit()
+        ic.beginBatchEdit(); ic.deleteSurroundingText(p.word.length + after.length, 0); ic.commitText(word + after, 1); ic.endBatchEdit()
+        contextFix = ContextFix(p.word, word, after, p.left)
+        learnedFixes.made(word, p.left, SystemClock.uptimeMillis())
+        AppLog.log("keys", "a word changed for the one after it (${p.word.length} letters to ${word.length})")
+    }
+
+    /** ⌫ right after a word was changed for the one after it: it's put back, and never changed that way again. */
+    private fun undoContextFix(): Boolean {
+        val f = contextFix ?: return false
+        contextFix = null
+        val ic = currentInputConnection ?: return false
+        val now = ic.getTextBeforeCursor(f.now.length + f.after.length, 0)?.toString() ?: return false
+        if (now != f.now + f.after) return false
+        ownEdit()
+        ic.beginBatchEdit(); ic.deleteSurroundingText(f.now.length + f.after.length, 0); ic.commitText(f.was + f.after, 1); ic.endBatchEdit()
+        learnedFixes.refuse(f.was, f.now)
+        learnedFixes.forget(f.left)
+        saveLearned()
+        AppLog.log("keys", "⌫ put back the word changed for the next")
+        return true
+    }
+
+    /**
+     * The words likeliest next, for the strip when no word is started: from the word model, once
+     * it's loaded, off the main thread (an empty strip until they come, then [updateKeys] again).
+     */
+    private fun predictions(): List<String> {
+        if (wordLmReady == null || wordLmReady != wordModelWanted()) return emptyList()
+        val ic = currentInputConnection ?: return emptyList()
+        if (!KeyFixes.autocorrects(currentInputEditorInfo?.inputType ?: return emptyList())) return emptyList()
+        if (selStart >= 0 && selStart != selEnd) return emptyList()
+        val ctx = ic.getTextBeforeCursor(LM_CONTEXT_CHARS, 0)?.toString() ?: return emptyList()
+        if (ctx.isNotEmpty() && !ctx.last().isWhitespace() && ctx.last() !in "([{\"“‘") return emptyList()
+        if (ctx == predictedFor) return predicted
+        predictedFor = ctx
+        predicted = emptyList()
+        val cap = shouldCapitalize()
+        swipeWork.execute {
+            val m = wordModel() ?: return@execute
+            val t0 = SystemClock.uptimeMillis()
+            val raw = runCatching { m.predict(ctx, PREDICT_ASK) }.onFailure { AppLog.log("keys", "next words failed", it) }.getOrNull() ?: return@execute
+            val ms = SystemClock.uptimeMillis() - t0
+            (bar as? android.view.View)?.post {
+                if (predictedFor != ctx) return@post
+                predicted = raw.asSequence().map { KeyFixes.fix(it.first) ?: it.first }.filter { suggester.known(it) }
+                    .map { w -> if (cap) w.replaceFirstChar { it.uppercaseChar() } else w }
+                    .distinctBy { it.lowercase() }.take(3).toList()
+                AppLog.log("keys", "${m.name}: next words in $ms ms")
+                updateKeys()
+            }
+        }
+        return emptyList()
+    }
+
+    // ---------------------------------------------------------------- ↵ held: the message's careful read
+
+    private val polishWork = java.util.concurrent.Executors.newSingleThreadExecutor { r -> Thread(r, "voicebar-polish").apply { isDaemon = true } }
+    /** The message as it was before a polish, and after: ⌫ right after puts it back. */
+    private class Polished(val was: String, val now: String)
+    private var polished: Polished? = null
+
+    override fun onPolish() {
+        val ic = currentInputConnection ?: return
+        val b = bar ?: return
+        if (!KeyFixes.autocorrects(currentInputEditorInfo?.inputType ?: return)) { b.showMessage(getString(R.string.keys_polish_off)); return }
+        val before = ic.getTextBeforeCursor(Polish.MAX_CHARS, 0)?.toString().orEmpty()
+        // the whole message when it fits; otherwise only what's before the cursor
+        val after = if (before.length >= Polish.MAX_CHARS) "" else ic.getTextAfterCursor(Polish.MAX_CHARS, 0)?.toString().orEmpty().takeIf { it.length < Polish.MAX_CHARS }.orEmpty()
+        val text = before + after
+        if (text.isBlank()) { b.showMessage(getString(R.string.keys_polish_nothing)); return }
+        val local = com.ryderdavid.voicebar.voice.LocalLm.ready(this)
+        val online = if (local) null else CleanupModels.resolve(this)
+        if (!local && online == null) { b.showMessage(getString(R.string.keys_polish_unavailable)); return }
+        val who = if (local) com.ryderdavid.voicebar.voice.LocalCleaner.SERVICE else if (online?.provider == CleanupModels.Provider.OPENAI) "ChatGPT" else "Claude"
+        b.showNote(getString(R.string.keys_polish_working, who))
+        AppLog.log("keys", "polish: ${text.length} characters, by $who")
+        polishWork.execute {
+            val t0 = SystemClock.uptimeMillis()
+            var problem: String? = null
+            val reply = if (local) com.ryderdavid.voicebar.voice.LocalLm.generate(this, Polish.SYSTEM, Polish.user(text), Polish.maxOutput(text), Polish.TIMEOUT_MS).also { problem = it.problem }.text
+            else SendFinder.call(online!!, { Polish.claudeBody(text, online.model) }, { Polish.openAIBody(text, online.model) }, http, usage::addClaude, "polish", "keys")
+            val out = reply?.let { Polish.parse(it) }
+            AppLog.log("keys", "polish: $who answered in ${SystemClock.uptimeMillis() - t0} ms" + (problem?.let { " ($it)" } ?: ""))
+            (bar as? android.view.View)?.post {
+                when {
+                    out == null -> bar?.showMessage(getString(R.string.keys_polish_failed, problem ?: "no answer"))
+                    out == text.trim() || out == text -> bar?.showNote(getString(R.string.keys_polish_same))
+                    !Polish.acceptable(text, out) -> { AppLog.log("keys", "polish: changed too much, not used"); bar?.showMessage(getString(R.string.keys_polish_failed, "it changed too much")) }
+                    else -> putPolished(before, after, out, who)
+                }
+            }
+        }
+    }
+
+    private fun putPolished(before: String, after: String, out: String, who: String) {
+        val ic = currentInputConnection ?: return
+        val nowBefore = ic.getTextBeforeCursor(before.length, 0)?.toString()
+        val nowAfter = ic.getTextAfterCursor(after.length, 0)?.toString()
+        // typed on meanwhile, or moved: leave it
+        if (nowBefore != before || (after.isNotEmpty() && nowAfter != after)) { bar?.showMessage(getString(R.string.keys_polish_failed, "the text changed meanwhile")); return }
+        ownEdit()
+        ic.beginBatchEdit(); ic.deleteSurroundingText(before.length, after.length); ic.commitText(out, 1); ic.endBatchEdit()
+        polished = Polished(before + after, out)
+        pendingWord = null
+        lastFix = null
+        swipeAdded = null
+        lastSwipe = null
+        bar?.showNote(getString(R.string.keys_polish_done, who))
+    }
+
+    /** ⌫ right after a polish: the message as it was. */
+    private fun undoPolish(): Boolean {
+        val p = polished ?: return false
+        polished = null
+        val ic = currentInputConnection ?: return false
+        if (ic.getTextBeforeCursor(p.now.length, 0)?.toString() != p.now) return false
+        ownEdit()
+        ic.beginBatchEdit(); ic.deleteSurroundingText(p.now.length, 0); ic.commitText(p.was, 1); ic.endBatchEdit()
+        AppLog.log("keys", "⌫ put back the message as it was before the polish")
+        return true
+    }
+
     // ---------------------------------------------------------------- swipe typing (FUTO Swipe)
 
     /** Swipes are decoded one at a time, off the main thread. */
@@ -767,26 +983,34 @@ class VoicebarService : InputMethodService(), Bar.Listener {
         // the words before, for the word model to weigh the swipe's words in (with the space it'll put first)
         val context = currentInputConnection?.getTextBeforeCursor(LM_CONTEXT_CHARS, 0)?.toString().orEmpty()
             .let { if (it.isEmpty() || it.last().isWhitespace() || it.last() in "([{\"“‘") it else "$it " }
-        val useLm = wordModelWanted() != Prefs.WORD_MODEL_OFF && com.ryderdavid.voicebar.voice.WordLm.lastWords(context, 1).isNotEmpty()
+        // at a sentence's start too: SmolLM2 reads what a sentence starts with (FUTO's says nothing there, and is left out)
+        val useLm = wordModelWanted() != Prefs.WORD_MODEL_OFF
         swipeWork.execute {
             val s = swiper
             val t0 = SystemClock.uptimeMillis()
             val lm = if (useLm) wordModel() else null
             val weigh = lm?.let { m -> { cands: List<String> -> runCatching { m.score(context, cands) }.onFailure { AppLog.log("swipe", "word model failed", it) }.getOrNull() } }
-            val words = s?.let { (models, lexicon) -> runCatching { models.decode(points, keys, lexicon, 4, weigh) }.onFailure { AppLog.log("swipe", "decode failed", it) }.getOrNull() }
-                .orEmpty().map { it.word }
+            val found = s?.let { (models, lexicon) -> runCatching { models.decode(points, keys, lexicon, SWIPE_WORDS, weigh) }.onFailure { AppLog.log("swipe", "decode failed", it) }.getOrNull() }
+                .orEmpty()
+            val words = found.map { it.word }
             val ms = SystemClock.uptimeMillis() - t0
             (bar as? android.view.View)?.post {
                 if (s == null) { bar?.showMessage(getString(R.string.swipe_unavailable)); return@post }
                 AppLog.log("swipe", "${points.size} points, ${ms} ms${lm?.let { " (${it.name})" } ?: ""}: " + words.joinToString(" · ").ifEmpty { "nothing" })
-                val best = words.firstOrNull() ?: return@post
+                val top = words.firstOrNull() ?: return@post
+                // a correction you taught it wins over its own word
+                val best = learnedFixes.instead(top) ?: top
                 fun cased(w: String) = when (caps) { 2 -> w.uppercase(); 1 -> w.replaceFirstChar { it.uppercaseChar() }; else -> w }
                 val ic = currentInputConnection ?: return@post
                 ownEdit()
                 keyDuringDictation()
+                clearOffer()
+                contextFix = null
+                polished = null
                 // a space before it, unless it starts the field, a line, or follows a space or an opening bracket or quote
                 val before = ic.getTextBeforeCursor(1, 0)
                 val sep = if (before.isNullOrEmpty() || before.last().isWhitespace() || before.last() in "([{\"“‘") "" else " "
+                val left = ic.getTextBeforeCursor(LM_CONTEXT_CHARS, 0)?.toString().orEmpty() + sep
                 val word = cased(best)
                 val atCursor = if (selStart >= 0 && selStart == selEnd) selStart else -1
                 ic.commitText(sep + word, 1)
@@ -795,7 +1019,14 @@ class VoicebarService : InputMethodService(), Bar.Listener {
                 suggester.learn(best)
                 lastFix = null
                 suggestionSpace = false
-                lastSwipe = word to words.drop(1).map { cased(it) }
+                val others = (listOf(top) + words.drop(1)).filter { it != best }.map { cased(it) }
+                lastSwipe = word to others
+                // a swipe again in the same place replaces the keyboard's word there: a correction too
+                val t = SystemClock.uptimeMillis()
+                showOffer(learnedFixes.finished(word, left, t))
+                learnedFixes.made(word, left, t)
+                val scored = found.map { cased(it.word) to it.score }.let { l -> if (l.none { it.first == word }) listOf(word to (found.firstOrNull()?.score ?: 0.0)) + l else l }
+                wordFinished(word, left, swipe = scored)
                 updateKeys()
             }
         }
@@ -811,7 +1042,7 @@ class VoicebarService : InputMethodService(), Bar.Listener {
         // right after a swipe: the other words it might have been
         val swiped = lastSwipe?.takeIf { it.first == word }
         if (swiped == null) lastSwipe = null
-        b.keySuggestions = swiped?.second ?: suggester.suggest(word)
+        b.keySuggestions = swiped?.second ?: if (word.isEmpty()) predictions() else suggester.suggest(word)
         // the next letter's odds, for taps near a key's edge; right after a swipe, a new word's
         b.keyOdds = suggester.nextLetters(if (swiped != null) "" else word)
     }
@@ -829,6 +1060,9 @@ class VoicebarService : InputMethodService(), Bar.Listener {
         tap?.let { keyGrid = it.second }
         val afterSuggestion = suggestionSpace
         suggestionSpace = false
+        clearOffer()
+        contextFix = null
+        polished = null
         // a letter straight after a swiped word is the next word: a space between them
         if (com.ryderdavid.voicebar.voice.WordSuggester.spaceAfterSwipe(before, lastSwipe?.first, text)) {
             lastSwipe = null
@@ -848,9 +1082,17 @@ class VoicebarService : InputMethodService(), Bar.Listener {
                 lastSpaceAt = now
                 val word = com.ryderdavid.voicebar.voice.WordSuggester.currentWord(before)
                 val keyFix = KeyFixes.fix(word)
-                val fixed = keyFix ?: autocorrect(word, before)
+                // a correction you taught it wins over autocorrect's own
+                val fixed = keyFix ?: autocorrect(word, before)?.let { f -> learnedFixes.instead(f) ?: f }
                 // what's learned is the word meant: the correction, not the slip
                 suggester.learn(if (keyFix == null && fixed != null) fixed else word)
+                if (word.isNotEmpty()) {
+                    val left = (ic.getTextBeforeCursor(LM_CONTEXT_CHARS, 0)?.toString() ?: before).dropLast(word.length)
+                    // autocorrect's word is the keyboard's own (yours replacing it later is a correction); yours is yours
+                    if (keyFix == null && fixed != null) learnedFixes.made(fixed, left, now)
+                    else showOffer(learnedFixes.finished(fixed ?: word, left, now))
+                    wordFinished(fixed ?: word, left)
+                }
                 if (fixed != null) {
                     ic.beginBatchEdit(); ic.deleteSurroundingText(word.length, 0); ic.commitText("$fixed ", 1); ic.endBatchEdit()
                     lastFix = word to fixed
@@ -863,7 +1105,17 @@ class VoicebarService : InputMethodService(), Bar.Listener {
                 ic.beginBatchEdit(); ic.deleteSurroundingText(1, 0); ic.commitText("$text ", 1); ic.endBatchEdit()
                 return
             }
-            text.length == 1 && text[0] in ".,?!;:" -> suggester.learn(com.ryderdavid.voicebar.voice.WordSuggester.currentWord(before))
+            text.length == 1 && text[0] in ".,?!;:" -> {
+                val word = com.ryderdavid.voicebar.voice.WordSuggester.currentWord(before)
+                suggester.learn(word)
+                // the word before this one is weighed with it; nothing after a sentence's end is weighed with it
+                if (word.isNotEmpty()) {
+                    val left = (ic.getTextBeforeCursor(LM_CONTEXT_CHARS, 0)?.toString() ?: before).dropLast(word.length)
+                    showOffer(learnedFixes.finished(word, left, now))
+                    wordFinished(word, left)
+                }
+                pendingWord = null
+            }
         }
         ic.commitText(text, 1)
     }
@@ -876,6 +1128,10 @@ class VoicebarService : InputMethodService(), Bar.Listener {
         lastSwipe = null
         lastFix = null
         suggestionSpace = false
+        pendingWord = null
+        contextFix = null
+        polished = null
+        clearOffer()
         val (back, typed) = Marks.insertion(ic.getTextBeforeCursor(8, 0), mark)
         ic.beginBatchEdit()
         if (back > 0) ic.deleteSurroundingText(back, 0)
@@ -888,7 +1144,12 @@ class VoicebarService : InputMethodService(), Bar.Listener {
         ownEdit()
         keyDuringDictation()
         val typed = com.ryderdavid.voicebar.voice.WordSuggester.currentWord(ic.getTextBeforeCursor(48, 0))
+        val left = (ic.getTextBeforeCursor(LM_CONTEXT_CHARS, 0)?.toString() ?: "").dropLast(typed.length)
+        val replacingSwipe = typed.isNotEmpty() && lastSwipe?.first == typed
         swipeAdded = null
+        clearOffer()
+        contextFix = null
+        polished = null
         ic.beginBatchEdit()
         if (typed.isNotEmpty()) ic.deleteSurroundingText(typed.length, 0)
         ic.commitText("$word ", 1)
@@ -896,6 +1157,11 @@ class VoicebarService : InputMethodService(), Bar.Listener {
         suggester.learn(word)
         suggestionSpace = true
         lastFix = null
+        // another of the swipe's words, or a word typed over the keyboard's own: a correction
+        if (typed.isNotEmpty()) showOffer(learnedFixes.finished(word, left, SystemClock.uptimeMillis()))
+        // the word before is weighed with this one (a swipe's word already was); a word picked isn't second-guessed
+        wordFinished(word, left, check = !replacingSwipe)
+        pendingWord = null
     }
 
     /** ⌫ right after a swipe: the whole word goes, and the space the swipe put before it. */
@@ -924,6 +1190,7 @@ class VoicebarService : InputMethodService(), Bar.Listener {
         if (lastFixCorrected) suggester.keep(typed)
         val ic = currentInputConnection ?: return false
         if (ic.getTextBeforeCursor(fixed.length + 1, 0)?.toString() != "$fixed ") return false
+        learnedFixes.forget(ic.getTextBeforeCursor(LM_CONTEXT_CHARS, 0)?.toString().orEmpty().dropLast(fixed.length + 1))
         ownEdit()
         ic.beginBatchEdit(); ic.deleteSurroundingText(fixed.length + 1, 0); ic.commitText(typed, 1); ic.endBatchEdit()
         return true
@@ -1545,6 +1812,12 @@ class VoicebarService : InputMethodService(), Bar.Listener {
     // ---------------------------------------------------------------- Bar.Listener
 
     override fun onKey(key: Bar.Key, repeat: Boolean) {
+        // ⌫ straight after the keyboard changed something by itself: put back what it was
+        if (key == Bar.Key.DELETE && !repeat && keysOpen && (undoPolish() || undoContextFix())) return
+        contextFix = null
+        polished = null
+        pendingWord = null
+        clearOffer()
         if (key == Bar.Key.DELETE && !repeat && deleteSwipe()) return
         swipeAdded = null
         if (key == Bar.Key.DELETE && !repeat && keysOpen && undoFix()) return
@@ -2245,6 +2518,10 @@ private const val PERSONAL_WORD_FREQ = 160
 private const val LM_CONTEXT_CHARS = 400
 /** How long a space waits for the word model before deciding without it. */
 private const val LM_WAIT_MS = 200L
+/** A swipe's words kept: the one typed and the others it might have been (the strip shows three). */
+private const val SWIPE_WORDS = 6
+/** Next words asked of the model, before the ones that aren't words are left out. */
+private const val PREDICT_ASK = 12
 
 /** Two taps on space this close together type a period. */
 private const val DOUBLE_SPACE_MS = 450L

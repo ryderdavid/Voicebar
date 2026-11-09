@@ -1358,11 +1358,16 @@ class DockView(context: Context, attrs: AttributeSet?) : View(context, attrs), K
             if (done && !preview) Prefs.get(context).edit().putInt(if (landscape) Prefs.KEYS_HEIGHT_LANDSCAPE else Prefs.KEYS_HEIGHT_PORTRAIT, dp.toInt()).apply()
         }
         override fun handChanged(hand: PopKeys.Hand?) { saveHand(hand); invalidate() }
+        override fun offer(yes: Boolean) { listener?.onOffer(yes) }
+        override fun polish() { listener?.onPolish() }
     })
 
     override var keySuggestions: List<String>
         get() = keys.suggestions
         set(v) { keys.suggestions = v }
+    override var keyOffer: String?
+        get() = keys.offer
+        set(v) { keys.offer = v }
     override var keyOdds: FloatArray?
         get() = keys.letterOdds
         set(v) { keys.letterOdds = v }

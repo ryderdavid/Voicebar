@@ -61,6 +61,10 @@ class PopKeys(private val host: Host) {
         fun resizeTo(dp: Float, done: Boolean) {}
         /** One-handed was changed from the keyboard's own keys: to [hand], or full width when null (keep it). */
         fun handChanged(hand: Hand?) {}
+        /** The strip's offer ([offer]) was answered: yes, or ✕. */
+        fun offer(yes: Boolean) {}
+        /** ↵ held: give the message one careful read before it's sent. */
+        fun polish() {}
     }
 
     enum class Page { LETTERS, NUMBERS, SYMBOLS }
@@ -87,6 +91,13 @@ class PopKeys(private val host: Host) {
         set(v) { field = v; host.invalidate() }
 
     /**
+     * An offer across the suggestions in their place ("Always “words” for “wires”?"): a tap takes
+     * it, ✕ at its start declines it. Null for the suggestions.
+     */
+    var offer: String? = null
+        set(v) { field = v; host.invalidate() }
+
+    /**
      * How likely each letter, a to z, is to come next in the word being typed (they add up to 1),
      * from the word list and your own words; null when no word starts that way. Taps near a letter's
      * edge lean toward the likelier key ([tapKey]).
@@ -105,6 +116,10 @@ class PopKeys(private val host: Host) {
             if (!card.isEmpty) layout(card)
             host.invalidate()
         }
+
+    /** ↵ shows its wand: held, it gives the message a careful read. */
+    var wand = true
+        set(v) { field = v; host.invalidate() }
 
     /** Sliding across the letters types a word (swipe typing). */
     var swipeEnabled = true
@@ -363,7 +378,7 @@ class PopKeys(private val host: Host) {
                 // held still, it turns into the grip
                 host.post(t.hold, HANDLE_HOLD_MS)
             }
-            strip.contains(stripX(x), y) -> t.slot = slots.indexOfFirst { it.contains(stripX(x), y) }
+            strip.contains(stripX(x), y) -> t.slot = if (offer != null) { if (stripX(x) < strip.left + host.dp(OFFER_NO_DP)) OFFER_NO else OFFER_YES } else slots.indexOfFirst { it.contains(stripX(x), y) }
             else -> {
                 val k = tapKey(x, y) ?: return
                 host.haptic(HapticFeedbackConstants.KEYBOARD_TAP)
@@ -380,7 +395,7 @@ class PopKeys(private val host: Host) {
                 when (k.kind) {
                     Kind.CHAR -> if (choicesFor(k).isNotEmpty()) host.post(t.hold, HOLD_MS)
                     Kind.BACK -> { host.key(Bar.Key.DELETE, false); t.done = true; host.post(t.repeat, REPEAT_START_MS) }
-                    Kind.MENU -> host.post(t.hold, HOLD_MS)
+                    Kind.MENU, Kind.ENTER -> host.post(t.hold, HOLD_MS)
                     else -> Unit
                 }
             }
@@ -460,6 +475,7 @@ class PopKeys(private val host: Host) {
                 val flicked = pull > host.dp(PULL_FLICK_MIN_DP) && t.speed > host.dp(PULL_FLICK_DP_PER_MS)
                 if (pull > host.dp(PULL_CLOSE_DP) || flicked) host.close() else host.post(settle, 16L)
             }
+            t.slot == OFFER_YES || t.slot == OFFER_NO -> if (strip.contains(stripX(x), y)) host.offer(t.slot == OFFER_YES)
             t.slot >= 0 -> suggestions.getOrNull(slotWord(t.slot))?.let { if (slots[t.slot].contains(stripX(x), y)) host.suggest(it) }
             t.choices != null -> t.choices?.getOrNull(t.hot)?.let { typeChar(it) }
             t.pageFrom != null -> pageSlid(t, x, y)
@@ -558,6 +574,8 @@ class PopKeys(private val host: Host) {
         if (t.done || touches[t.id] !== t) return
         // ⋮ held: Gboard
         if (k.kind == Kind.MENU) { t.done = true; host.haptic(HapticFeedbackConstants.LONG_PRESS); host.gboard(); return }
+        // ↵ held: the message's careful read (the wand on the key)
+        if (k.kind == Kind.ENTER) { t.done = true; host.haptic(HapticFeedbackConstants.LONG_PRESS); host.polish(); return }
         val choices = choicesFor(k)
         if (choices.isEmpty()) return
         t.choices = choices
@@ -680,6 +698,7 @@ class PopKeys(private val host: Host) {
     }
 
     private fun drawStrip(canvas: Canvas, pal: Palette, al: Float) {
+        offer?.let { drawOffer(canvas, pal, al, it); return }
         if (suggestions.isEmpty()) return
         label.textSize = host.dp(16f)
         for (i in 0..2) {
@@ -698,6 +717,53 @@ class PopKeys(private val host: Host) {
             }
         }
         label.typeface = Typeface.DEFAULT
+    }
+
+    /** The offer in the strip: ✕ at its start, then what it offers, with a check, in the strip's bold. */
+    private fun drawOffer(canvas: Canvas, pal: Palette, al: Float, text: String) {
+        val no = RectF(strip.left, strip.top, strip.left + host.dp(OFFER_NO_DP), strip.bottom)
+        stroke.color = alpha(pal.onCardinal, al * 0.7f)
+        stroke.strokeWidth = host.dp(1.8f)
+        val c = host.dp(5f)
+        canvas.drawLine(no.centerX() - c, no.centerY() - c, no.centerX() + c, no.centerY() + c, stroke)
+        canvas.drawLine(no.centerX() - c, no.centerY() + c, no.centerX() + c, no.centerY() - c, stroke)
+        fill.color = alpha(pal.outline, al)
+        canvas.drawRect(no.right, strip.top + host.dp(10f), no.right + max(1f, host.dp(1f)), strip.bottom - host.dp(10f), fill)
+        label.textSize = host.dp(15f)
+        label.typeface = Typeface.DEFAULT_BOLD
+        label.color = alpha(pal.onBloomKey, al)
+        val room = strip.right - no.right - host.dp(16f)
+        var shown = "✓  $text"
+        while (shown.length > 4 && label.measureText(shown) > room) shown = shown.dropLast(2) + "…"
+        canvas.drawText(shown, (no.right + strip.right) / 2, strip.centerY() - (label.ascent() + label.descent()) / 2, label)
+        label.typeface = Typeface.DEFAULT
+    }
+
+    /**
+     * The sparkle in ↵'s corner (hold it for the message's careful read): a four-pointed star with
+     * curved sides and a small one beside it, clear of the arrow.
+     */
+    private fun drawWand(canvas: Canvas, ax: Float, ay: Float, c: Int) {
+        val s = host.dp(1f)
+        // up and to the right of the icon centered at (ax, ay), which reaches about 7 dp either way
+        val cx = ax + 15.5f * s
+        val cy = ay - 9.5f * s
+        fill.color = c
+        star(canvas, cx, cy, 4.2f * s)
+        star(canvas, cx + 4.6f * s, cy + 4.4f * s, 2.0f * s)
+    }
+
+    /** A four-pointed star of radius [a] at ([x], [y]), its sides curving in toward the middle. */
+    private fun star(canvas: Canvas, x: Float, y: Float, a: Float) {
+        val k = a * 0.18f
+        path.reset()
+        path.moveTo(x, y - a)
+        path.quadTo(x + k, y - k, x + a, y)
+        path.quadTo(x + k, y + k, x, y + a)
+        path.quadTo(x - k, y + k, x - a, y)
+        path.quadTo(x - k, y - k, x, y - a)
+        path.close()
+        canvas.drawPath(path, fill)
     }
 
     private fun drawKey(canvas: Canvas, pal: Palette, al: Float, k: Key, down: Boolean) {
@@ -746,7 +812,13 @@ class PopKeys(private val host: Host) {
             Kind.SPACE -> Unit
             Kind.SHIFT -> drawShift(canvas, r.centerX(), r.centerY(), c)
             Kind.BACK -> { fill.color = c; Icons.draw(canvas, Icons.Glyph.BACKSPACE, r.centerX(), r.centerY(), host.dp(24f), fill) }
-            Kind.ENTER -> drawEnter(canvas, r.centerX(), r.centerY(), c)
+            Kind.ENTER -> {
+                // with the sparkle, the icon steps left a little so the two stand apart
+                // (further on a narrow key, so the sparkle keeps clear of the pill's rounded end)
+                val ax = if (wand) min(r.centerX() - host.dp(4f), r.right - r.height() * 0.32f - host.dp(22.5f)) else r.centerX()
+                drawEnter(canvas, ax, r.centerY(), c)
+                if (wand) drawWand(canvas, ax, r.centerY(), alpha(fg, al * 0.6f))
+            }
             Kind.MENU -> { fill.color = c; for (i in -1..1) canvas.drawCircle(r.centerX(), r.centerY() + i * host.dp(6f), host.dp(2f), fill) }
             Kind.HAND_FULL -> drawFullWidth(canvas, r.centerX(), r.centerY(), c)
             Kind.HAND_MOVE -> drawMove(canvas, r.centerX(), r.centerY(), c, if (hand == Hand.LEFT) 1f else -1f)
@@ -954,6 +1026,10 @@ class PopKeys(private val host: Host) {
         const val ROW_GAP_DP = 8f
         const val KEY_RADIUS_DP = 12f
         const val PREVIEW_DP = 56f
+        /** The offer's ✕, at the strip's start. */
+        const val OFFER_NO_DP = 44f
+        private const val OFFER_YES = -2
+        private const val OFFER_NO = -3
         /** The top row's number hints: their size, how strong, and how far in from the key's top right. */
         const val HINT_TEXT_DP = 9f
         const val HINT_ALPHA = 0.45f

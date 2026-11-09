@@ -220,6 +220,12 @@ class WordSuggester(
         return lo
     }
 
+    /** Whether [word] is a word: in the list, one you've typed, or your dictionary's. */
+    @Synchronized fun known(word: String): Boolean {
+        val w = word.lowercase().replace('’', '\'')
+        return exact(w) >= 0 || typed.keys.any { it.equals(word, ignoreCase = true) } || extra().any { it.equals(word, ignoreCase = true) }
+    }
+
     /** A word typed on the keyboard (a word just finished by a space or punctuation). */
     @Synchronized fun learn(word: String) {
         if (word.length < 2 || word.any { !it.isLetter() && it != '\'' }) return

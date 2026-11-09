@@ -15,6 +15,22 @@ class BpeTokenizer(private val vocab: Map<String, Int>, merges: List<Pair<String
         override fun removeEldestEntry(eldest: MutableMap.MutableEntry<String, IntArray>?) = size > 4096
     }
 
+    private val byId: Array<String?> by lazy {
+        arrayOfNulls<String>((vocab.values.maxOrNull() ?: -1) + 1).also { a -> for ((t, i) in vocab) a[i] = t }
+    }
+
+    /**
+     * Token [id] as a word: its letters (and apostrophes), and whether it starts with a space; null
+     * when it's anything else (a piece with digits, punctuation or other bytes).
+     */
+    fun word(id: Int): Pair<String, Boolean>? {
+        val t = byId.getOrNull(id) ?: return null
+        val space = t.startsWith(SPACE)
+        val w = if (space) t.substring(1) else t
+        if (w.isEmpty() || w.any { !(it in 'a'..'z' || it in 'A'..'Z' || it == '\'') } || !w[0].isLetter()) return null
+        return w to space
+    }
+
     fun encode(text: String): IntArray {
         val out = ArrayList<Int>()
         for (piece in pieces(text)) out.addAll(encodePiece(piece).asList())
@@ -57,6 +73,8 @@ class BpeTokenizer(private val vocab: Map<String, Int>, merges: List<Pair<String
     }
 
     companion object {
+        /** GPT-2's stand-in for a space byte, at the start of a token that begins a word. */
+        private const val SPACE = 'Ġ'
         private val PATTERN = Regex("""'s|'t|'re|'ve|'m|'ll|'d| ?\p{L}+| ?\p{N}+| ?[^\s\p{L}\p{N}]+|\s+(?!\S)|\s+""")
 
         /** GPT-2's printable stand-in for each byte. */

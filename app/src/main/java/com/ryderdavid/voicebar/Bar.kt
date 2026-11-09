@@ -43,6 +43,10 @@ object Bar {
         fun onMark(mark: String) = onText(mark)
         /** A suggestion over Voicebar's keyboard was tapped: [word] replaces the word being typed. */
         fun onSuggestion(word: String) {}
+        /** The offer over Voicebar's keyboard was answered: yes (a tap) or no (✕). */
+        fun onOffer(yes: Boolean) {}
+        /** ↵ held on Voicebar's keyboard: give the message a careful read before it's sent. */
+        fun onPolish() {}
         /** Voicebar's keyboard opened or closed (suggestions and capitals are kept up to date while it's open). */
         fun onKeysShown(open: Boolean) {}
         /**

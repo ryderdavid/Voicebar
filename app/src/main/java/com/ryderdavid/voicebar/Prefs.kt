@@ -129,6 +129,8 @@ object Prefs {
     const val SWIPE_LOADING = "swipe_loading"
     /** The words typed on Voicebar's keyboard and how often (JSON), for its suggestions. */
     const val TYPED_WORDS = "typed_words"
+    /** Corrections to the keyboard's own words, learned once made twice (LearnedFixes' JSON). */
+    const val LEARNED_FIXES = "learned_fixes"
     /** The seven-button bar's own key between ⋮ and Cursor: a [Bar.ExtraKey]'s pref ("space", "paste", "enter", "menu", …). */
     const val BAR_KEY = "bar_key"
     const val DEFAULT_BAR_KEY = "space"

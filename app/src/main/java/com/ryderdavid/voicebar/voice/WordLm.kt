@@ -11,10 +11,16 @@ interface WordLm {
 
     /**
      * How likely each of [candidates] is as the next word after [before] (the text before it, as
-     * typed), in natural-log units: only the differences between them mean anything. Null when
-     * the model couldn't say.
+     * typed): log-probabilities, so scores after different text can be compared too (how well a
+     * word fits before the next one, say). Null when the model couldn't say.
      */
     fun score(before: String, candidates: List<String>): FloatArray?
+
+    /**
+     * The words likeliest to come next after [before] (ending with a space, or empty at the start),
+     * best first, at most [n], with their log-probabilities; null when the model can't say.
+     */
+    fun predict(before: String, n: Int): List<Pair<String, Float>>? = null
 
     fun close()
 
