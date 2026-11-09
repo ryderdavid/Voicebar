@@ -251,7 +251,10 @@ class DockView(context: Context, attrs: AttributeSet?) : View(context, attrs), K
         closeMarks()
         titleCaseOn = false
         resumeAfterDrawer = false // leaving the field: no listening to come back to
+        // closed for leaving the field, not by choice: the mode it was in is still the one to open in
+        resetting = true
         setDrawer(Drawer.NONE)
+        resetting = false
         keys.reset()
         invalidate()
     }
@@ -339,6 +342,12 @@ class DockView(context: Context, attrs: AttributeSet?) : View(context, attrs), K
     // ---------------------------------------------------------------- talking
 
     override fun startVoice() = startTalk()
+
+    /** The keyboard up, as when ABC is tapped (not while talking). */
+    override fun openKeys() { if (!talking && !preview) setDrawer(Drawer.KEYS) }
+
+    /** True while [reset] closes the keyboard: that's leaving the field, not a choice of mode. */
+    private var resetting = false
 
     override fun finishVoice() { if (talking) endTalk(cancel = false, polish = false) }
 
@@ -791,6 +800,9 @@ class DockView(context: Context, attrs: AttributeSet?) : View(context, attrs), K
         val was = drawer
         drawer = d
         if (was == Drawer.KEYS) { keys.cancel(); listener?.onKeysShown(false) }
+        // the mode chosen (typing on the keyboard, or the voice bar) is the one the next field opens in
+        if (!resetting && !preview && (was == Drawer.KEYS || d == Drawer.KEYS))
+            Prefs.get(context).edit().putBoolean(Prefs.LAST_MODE_KEYS, d == Drawer.KEYS).apply()
         if (d == Drawer.NONE && resumeAfterDrawer) { resumeRunnable.tries = 0; removeCallbacks(resumeRunnable); post(resumeRunnable) }
         if (d == Drawer.KEYS) listener?.onKeysShown(true)
         if (d != Drawer.NONE) {

@@ -1702,9 +1702,12 @@ class VoicebarService : InputMethodService(), Bar.Listener {
         // …but not with a physical keyboard attached: you're about to type, so the bar just opens
         val config = resources.configuration
         val keyboard = HardKeyboard.attached(config)
-        val skip = com.ryderdavid.voicebar.voice.AutoListenGuard.skipReason(
+        // the mode last chosen opens again: the keyboard if you were typing (then no listening by itself)
+        val keysFirst = !restarting && !fromGboard && !keyboard && Prefs.get(this).getBoolean(Prefs.LAST_MODE_KEYS, false)
+        val skip = if (keysFirst) "typing on the keyboard last" else com.ryderdavid.voicebar.voice.AutoListenGuard.skipReason(
             Prefs.get(this).getBoolean(Prefs.AUTO_LISTEN, Prefs.DEFAULT_AUTO_LISTEN), restarting, fieldTakesLiveText(info), keyboard)
         val autoListen = skip == null
+        if (keysFirst) (bar as? android.view.View)?.post { if (inputShown && !dictation.dictating) bar?.openKeys() }
         inputShown = true
         AppLog.log("field", "opened ${info?.packageName} type=0x${Integer.toHexString(info?.inputType ?: 0)} restarting=$restarting auto=$autoListen fromGboard=$fromGboard" +
             (skip?.let { " (not listening by itself: $it" + (if (keyboard) ", keyboard=${config.keyboard} hidden=${config.hardKeyboardHidden}" else "") + ")" } ?: ""))
