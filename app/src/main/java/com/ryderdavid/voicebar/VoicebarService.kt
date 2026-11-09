@@ -649,11 +649,8 @@ class VoicebarService : InputMethodService(), Bar.Listener {
     /** Which model is loaded and ready, for the main thread (so a space never waits on a load). */
     @Volatile private var wordLmReady: String? = null
 
-    /** The model chosen in Settings, as it can be had: SmolLM2 only once downloaded, FUTO's otherwise. */
-    private fun wordModelWanted(): String {
-        val p = Prefs.get(this).getString(Prefs.WORD_MODEL, Prefs.DEFAULT_WORD_MODEL) ?: Prefs.DEFAULT_WORD_MODEL
-        return if (p == Prefs.WORD_MODEL_SMOL && !com.ryderdavid.voicebar.voice.SmolLm.ready(this)) Prefs.WORD_MODEL_FUTO else p
-    }
+    /** The model to use now (one switch in Settings): SmolLM2 once it's on the phone, FUTO's until then, or off. */
+    private fun wordModelWanted(): String = com.ryderdavid.voicebar.voice.WordModels.wanted(this)
 
     /** The chosen model, loaded (or swapped for another) if need be: on [swipeWork] only. Null when off or it couldn't load. */
     private fun wordModel(): com.ryderdavid.voicebar.voice.WordLm? {
@@ -668,9 +665,10 @@ class VoicebarService : InputMethodService(), Bar.Listener {
         // a native crash can't be caught: if the last load of this model never finished, it took the
         // keyboard down with it, so the next model down is used instead (SmolLM2, then FUTO's, then none)
         if (prefs.getString(Prefs.WORD_MODEL_LOADING, null) == want) {
-            val fallback = if (want == Prefs.WORD_MODEL_SMOL) Prefs.WORD_MODEL_FUTO else Prefs.WORD_MODEL_OFF
-            prefs.edit().remove(Prefs.WORD_MODEL_LOADING).putString(Prefs.WORD_MODEL, fallback).commit()
-            AppLog.log("keys", "the last $want load crashed the keyboard: word model set to $fallback")
+            val e = prefs.edit().remove(Prefs.WORD_MODEL_LOADING)
+            if (want == Prefs.WORD_MODEL_SMOL) e.putBoolean(Prefs.SMOL_BROKEN, true) else e.putString(Prefs.WORD_MODEL, Prefs.WORD_MODEL_OFF)
+            e.commit()
+            AppLog.log("keys", "the last $want load crashed the keyboard: the next model down from now on")
             wordLmKind = null
             return wordModel()
         }
@@ -717,6 +715,8 @@ class VoicebarService : InputMethodService(), Bar.Listener {
             updateKeys()
             // the swipe models take a moment to load: now, so the first swipe doesn't wait
             if (Prefs.get(this).getBoolean(Prefs.SWIPE_TYPING, Prefs.DEFAULT_SWIPE_TYPING)) swipeWork.execute { swiper }
+            // SmolLM2 fetched by itself on Wi-Fi when it isn't here yet
+            com.ryderdavid.voicebar.voice.WordModels.fetchIfDue(this)
             // and the word model too, so the first space doesn't wait for it
             if (Prefs.get(this).getBoolean(Prefs.AUTOCORRECT, Prefs.DEFAULT_AUTOCORRECT) || Prefs.get(this).getBoolean(Prefs.SWIPE_TYPING, Prefs.DEFAULT_SWIPE_TYPING))
                 swipeWork.execute { wordModel() }

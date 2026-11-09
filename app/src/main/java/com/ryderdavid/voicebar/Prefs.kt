@@ -125,6 +125,12 @@ object Prefs {
     const val DEFAULT_WORD_MODEL = WORD_MODEL_FUTO
     /** The word model being loaded (set before, cleared after): still set at the next start means that load crashed. */
     const val WORD_MODEL_LOADING = "word_model_loading"
+    /** SmolLM2 was removed by hand: it isn't downloaded again by itself. */
+    const val SMOL_DECLINED = "smol_declined"
+    /** SmolLM2's load once took the keyboard down: FUTO's model is used until it's downloaded again. */
+    const val SMOL_BROKEN = "smol_broken"
+    /** When SmolLM2's download was last started by itself. */
+    const val SMOL_TRIED_AT = "smol_tried_at"
     /** The swipe models are being loaded (set before, cleared after): still set at the next start means the load crashed. */
     const val SWIPE_LOADING = "swipe_loading"
     /** The words typed on Voicebar's keyboard and how often (JSON), for its suggestions. */

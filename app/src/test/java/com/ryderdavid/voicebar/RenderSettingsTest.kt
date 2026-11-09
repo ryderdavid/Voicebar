@@ -72,6 +72,10 @@ class RenderSettingsTest {
     @Config(qualifiers = "w454dp-h2000dp-port-night-440dpi")
     @Test fun lookTallDark() = renderLook("look-tall-dark")
 
+    /** The Look page down to the words-around rows (the switch and the model's status). */
+    @Config(qualifiers = "w454dp-h2800dp-port-440dpi")
+    @Test fun lookWordsAround() = renderLook("look-words-around")
+
     /** Millennial mode's checks: search boxes on, then everywhere on top (the other two checked and dimmed). */
     @Config(qualifiers = "w454dp-h900dp-port-440dpi")
     @Test fun millennialSearch() = renderPage("millennial-search", Page.LANGUAGE) { putBoolean(Prefs.MILLENNIAL_IN_SEARCH, true); putBoolean(Prefs.MILLENNIAL_IN_ALL, false) }
