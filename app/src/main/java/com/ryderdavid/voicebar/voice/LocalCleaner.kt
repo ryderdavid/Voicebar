@@ -40,7 +40,7 @@ class LocalCleaner(
         )
         val reply = r.text
         if (reply == null) { problem = r.problem; return null }
-        val parsed = ClaudeCleanupRequest.parseText(reply)?.ifBlank { null }
+        val parsed = ClaudeCleanupRequest.parseText(reply)?.let { ClaudeCleanupRequest.dropAnswer(it, cleaned, raw) }?.ifBlank { null }
         return when {
             parsed == null -> { problem = "$SERVICE's reply wasn't the cleaned text"; notUsed(reply); null }
             !ClaudeCleanupRequest.plausible(parsed, cleaned, raw) -> { problem = "$SERVICE's reply was far longer than what you said"; notUsed(reply); null }
