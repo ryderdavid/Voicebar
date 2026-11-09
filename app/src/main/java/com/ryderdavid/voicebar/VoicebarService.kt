@@ -473,6 +473,7 @@ class VoicebarService : InputMethodService(), Bar.Listener {
         if (dictation.state != DictationController.State.LISTENING) return
         val heard = commandAt(commandText) ?: return
         (bar as? View)?.performHapticFeedback(android.view.HapticFeedbackConstants.CONFIRM)
+        AppLog.log("command", "heard ${heard.command} in the last ${heard.words} words: " + AppLog.excerpt(commandText.takeLast(60)))
         if (!dictation.cutLast(heard.words)) return
         tipUsed("voicebar")
         when (heard.command) {
@@ -1931,6 +1932,7 @@ class VoicebarService : InputMethodService(), Bar.Listener {
     private var sendAfterTalk = false
 
     override fun onSendAfterTalk() {
+        AppLog.log("send", "asked for by the pill " + if (dictation.dictating) "(once it's typed)" else "(now)")
         dropPendingCommand()
         guard.touch()
         startSendFinder()

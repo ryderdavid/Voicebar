@@ -2855,6 +2855,8 @@ class DockView(context: Context, attrs: AttributeSet?) : View(context, attrs), K
     private fun onDown(x: Float, y: Float) {
         downX = x; downY = y
         downAt = SystemClock.uptimeMillis()
+        // a new touch starts with no swipe in it, whatever the last one left behind
+        swiping = false; swipeArmed = 0; swipeDx = 0f
         sliding = false
         consumed = false
         repeatHalted = false
@@ -2939,20 +2941,30 @@ class DockView(context: Context, attrs: AttributeSet?) : View(context, attrs), K
 
     /** Let go: past a mark, its action; short of it, the pill springs back. */
     private fun swipeEnd(commit: Boolean) {
-        val armed = if (commit) swipeArmed else 0
+        val held = SystemClock.uptimeMillis() - downAt
+        // let go this quickly, it was a tap that slid, not a swipe: it finishes, and never sends or throws away
+        val quick = commit && swipeArmed != 0 && talking && held < SWIPE_MIN_MS
+        val armed = if (commit && !quick) swipeArmed else 0
+        if (quick) AppLog.log("bar", "pill moved ${(abs(swipeDx) / resources.displayMetrics.density).toInt()} dp in $held ms: a tap, not a swipe")
         swiping = false
         swipeArmed = 0
-        if (armed == 0 || !talking) {
+        if (quick) {
+            springFrom = swipeDx; springAt = SystemClock.uptimeMillis()
+            endTalk(cancel = false, polish = true)
+        } else if (armed == 0 || !talking) {
             springFrom = swipeDx; springAt = SystemClock.uptimeMillis()
         } else {
             springFrom = 0f
             performHapticFeedback(if (Build.VERSION.SDK_INT >= 30) HapticFeedbackConstants.CONFIRM else HapticFeedbackConstants.LONG_PRESS)
+            val how = (if (vert) (if (armed > 0) "stretched up" else "stretched down") else (if (armed > 0) "swiped right" else "swiped left")) +
+                " ${(abs(swipeDx) / resources.displayMetrics.density).toInt()} dp in $held ms"
             if (armed > 0) {
                 // telling the cleanup what to fix: nothing to send, it just finishes
                 val send = !fixMode
+                AppLog.log("bar", "pill $how: " + if (send) "send once it's typed" else "finish (fixing)")
                 endTalk(cancel = false, polish = true)
                 if (send) listener?.onSendAfterTalk()
-            } else endTalk(cancel = true, polish = false)
+            } else { AppLog.log("bar", "pill $how: cancel"); endTalk(cancel = true, polish = false) }
         }
         swipeDx = 0f
         invalidate()
@@ -4271,6 +4283,8 @@ class DockView(context: Context, attrs: AttributeSet?) : View(context, attrs), K
         /** Holding the voice pill this long while dictating sends. */
         /** How far the voice pill must slide to send (right) or cancel (left), at most. */
         const val SWIPE_MARK_DP = 84f
+        /** A swipe on the dictating pill let go sooner than this after touching it is taken as a tap. */
+        const val SWIPE_MIN_MS = 160L
         const val SPRING_MS = 260L
         const val COMMAND_FADE_MS = 220L
         /** The see-through room above the bar for the floating "swipe up" hint. */

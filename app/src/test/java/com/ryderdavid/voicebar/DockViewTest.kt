@@ -320,7 +320,7 @@ class DockViewTest {
         // up to full stretch: sent
         touch(MotionEvent.ACTION_DOWN, mic)
         touch(MotionEvent.ACTION_MOVE, PointF(mic.x, mic.y - 30 * d))
-        touch(MotionEvent.ACTION_MOVE, PointF(mic.x, mic.y - 70 * d))
+        touch(MotionEvent.ACTION_MOVE, PointF(mic.x, mic.y - 70 * d)); idle(200)
         touch(MotionEvent.ACTION_UP, PointF(mic.x, mic.y - 70 * d)); idle(20)
         assertEquals(listOf("start", "polish", "send"), talk)
         // down to full stretch: thrown away
@@ -329,7 +329,7 @@ class DockViewTest {
         val m2 = at(DockView.Act.MIC)
         touch(MotionEvent.ACTION_DOWN, m2)
         touch(MotionEvent.ACTION_MOVE, PointF(m2.x, m2.y + 30 * d))
-        touch(MotionEvent.ACTION_MOVE, PointF(m2.x, m2.y + 70 * d))
+        touch(MotionEvent.ACTION_MOVE, PointF(m2.x, m2.y + 70 * d)); idle(200)
         touch(MotionEvent.ACTION_UP, PointF(m2.x, m2.y + 70 * d)); idle(20)
         assertEquals("cancel", talk.last())
         // a tap finishes and cleans up
@@ -1132,9 +1132,27 @@ class DockViewTest {
     private fun swipe(dx: Float) {
         val p = at(DockView.Act.MIC)
         touch(MotionEvent.ACTION_DOWN, p)
-        for (i in 1..8) { touch(MotionEvent.ACTION_MOVE, PointF(p.x + dx * i / 8, p.y)); idle(10) }
+        for (i in 1..8) { touch(MotionEvent.ACTION_MOVE, PointF(p.x + dx * i / 8, p.y)); idle(30) }
         touch(MotionEvent.ACTION_UP, PointF(p.x + dx, p.y))
         idle(20)
+    }
+
+    @Test fun aQuickSlidTapOnTheVoicePillFinishesWithoutSending() {
+        // a tap whose finger slid past the mark in a moment is a tap: it finishes, never sends or throws away
+        for (sign in listOf(1f, -1f)) {
+            talk.clear()
+            tap(DockView.Act.MIC)
+            relayout()
+            val dx = sign * (dock.testSwipeMark() + 10f)
+            val p = at(DockView.Act.MIC)
+            touch(MotionEvent.ACTION_DOWN, p)
+            for (i in 1..8) { touch(MotionEvent.ACTION_MOVE, PointF(p.x + dx * i / 8, p.y)); idle(5) }
+            touch(MotionEvent.ACTION_UP, PointF(p.x + dx, p.y))
+            idle(20)
+            assertEquals(listOf("start", "polish"), talk)
+            assertFalse(dock.testTalking)
+            dock.hideVoice(); idle(600); relayout()
+        }
     }
 
     @Test fun swipingTheVoicePillRightFinishesThenSends() {
