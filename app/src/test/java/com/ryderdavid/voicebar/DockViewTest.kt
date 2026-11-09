@@ -32,6 +32,8 @@ class DockViewTest {
     private val keys = mutableListOf<Any>()
     private val edits = mutableListOf<Bar.EditAction>()
     private val talk = mutableListOf<String>()
+    /** DockView's SWIPE_CONFIRM_MS: how long a swipe stays at its mark before letting go acts. */
+    private val SWIPE_HOLD_MS = 300L
     private val stick = mutableListOf<String>()
     private val dictationActions = mutableListOf<String>()
     private val typed = mutableListOf<String>()
@@ -320,7 +322,7 @@ class DockViewTest {
         // up to full stretch: sent
         touch(MotionEvent.ACTION_DOWN, mic)
         touch(MotionEvent.ACTION_MOVE, PointF(mic.x, mic.y - 30 * d))
-        touch(MotionEvent.ACTION_MOVE, PointF(mic.x, mic.y - 70 * d)); idle(200)
+        touch(MotionEvent.ACTION_MOVE, PointF(mic.x, mic.y - 70 * d)); idle(SWIPE_HOLD_MS + 50)
         touch(MotionEvent.ACTION_UP, PointF(mic.x, mic.y - 70 * d)); idle(20)
         assertEquals(listOf("start", "polish", "send"), talk)
         // down to full stretch: thrown away
@@ -329,7 +331,7 @@ class DockViewTest {
         val m2 = at(DockView.Act.MIC)
         touch(MotionEvent.ACTION_DOWN, m2)
         touch(MotionEvent.ACTION_MOVE, PointF(m2.x, m2.y + 30 * d))
-        touch(MotionEvent.ACTION_MOVE, PointF(m2.x, m2.y + 70 * d)); idle(200)
+        touch(MotionEvent.ACTION_MOVE, PointF(m2.x, m2.y + 70 * d)); idle(SWIPE_HOLD_MS + 50)
         touch(MotionEvent.ACTION_UP, PointF(m2.x, m2.y + 70 * d)); idle(20)
         assertEquals("cancel", talk.last())
         // a tap finishes and cleans up
@@ -1133,8 +1135,23 @@ class DockViewTest {
         val p = at(DockView.Act.MIC)
         touch(MotionEvent.ACTION_DOWN, p)
         for (i in 1..8) { touch(MotionEvent.ACTION_MOVE, PointF(p.x + dx * i / 8, p.y)); idle(30) }
+        idle(SWIPE_HOLD_MS + 50) // held at the mark: the buzz, then the thunk
         touch(MotionEvent.ACTION_UP, PointF(p.x + dx, p.y))
         idle(20)
+    }
+
+    @Test fun lettingGoAtTheMarkBeforeTheThunkDoesNothing() {
+        tap(DockView.Act.MIC)
+        relayout()
+        val p = at(DockView.Act.MIC)
+        val dx = dock.testSwipeMark() + 10f
+        touch(MotionEvent.ACTION_DOWN, p)
+        for (i in 1..8) { touch(MotionEvent.ACTION_MOVE, PointF(p.x + dx * i / 8, p.y)); idle(30) }
+        idle(SWIPE_HOLD_MS / 3)
+        touch(MotionEvent.ACTION_UP, PointF(p.x + dx, p.y))
+        idle(20)
+        assertEquals(listOf("start"), talk, "not held long enough: still listening, nothing sent")
+        assertTrue(dock.testTalking)
     }
 
     @Test fun aQuickSlidTapOnTheVoicePillFinishesWithoutSending() {

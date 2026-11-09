@@ -2856,7 +2856,9 @@ class DockView(context: Context, attrs: AttributeSet?) : View(context, attrs), K
         downX = x; downY = y
         downAt = SystemClock.uptimeMillis()
         // a new touch starts with no swipe in it, whatever the last one left behind
-        swiping = false; swipeArmed = 0; swipeDx = 0f
+        if (swipeArmed != 0) Haptics.stop(this)
+        removeCallbacks(swipeConfirmRunnable)
+        swiping = false; swipeArmed = 0; swipeConfirmed = false; swipeDx = 0f
         sliding = false
         consumed = false
         repeatHalted = false
@@ -2918,10 +2920,7 @@ class DockView(context: Context, attrs: AttributeSet?) : View(context, attrs), K
         swipeDx = (x - downX).coerceIn(-lim, lim)
         val mark = swipeMark(r)
         val armed = when { swipeDx >= mark -> 1; swipeDx <= -mark -> -1; else -> 0 }
-        if (armed != swipeArmed) {
-            swipeArmed = armed
-            performHapticFeedback(if (armed != 0) HapticFeedbackConstants.CLOCK_TICK else HapticFeedbackConstants.TEXT_HANDLE_MOVE)
-        }
+        if (armed != swipeArmed) setSwipeArmed(armed)
         invalidate()
     }
 
@@ -2932,22 +2931,49 @@ class DockView(context: Context, attrs: AttributeSet?) : View(context, attrs), K
     private fun swipeMoveUp(y: Float) {
         swipeDx = (y - downY).coerceIn(-stretchMax, stretchMax)
         val armed = when { swipeDx <= -stretchMax * 0.98f -> 1; swipeDx >= stretchMax * 0.98f -> -1; else -> 0 }
-        if (armed != swipeArmed) {
-            swipeArmed = armed
-            performHapticFeedback(if (armed != 0) HapticFeedbackConstants.CLOCK_TICK else HapticFeedbackConstants.TEXT_HANDLE_MOVE)
-        }
+        if (armed != swipeArmed) setSwipeArmed(armed)
         invalidate()
     }
 
-    /** Let go: past a mark, its action; short of it, the pill springs back. */
+    /** Past a mark and held there long enough ([SWIPE_CONFIRM_MS]): letting go now sends (or throws away). */
+    private var swipeConfirmed = false
+
+    /**
+     * The finger reached a mark ([armed] its side) or left it (0). Held past a mark, a soft buzz runs;
+     * once it has stayed [SWIPE_CONFIRM_MS], one firm thunk says letting go will act.
+     */
+    private fun setSwipeArmed(armed: Int) {
+        swipeArmed = armed
+        swipeConfirmed = false
+        removeCallbacks(swipeConfirmRunnable)
+        if (armed != 0 && talking) {
+            Haptics.buzz(this)
+            postDelayed(swipeConfirmRunnable, SWIPE_CONFIRM_MS)
+        } else {
+            Haptics.stop(this)
+            if (armed == 0) performHapticFeedback(HapticFeedbackConstants.TEXT_HANDLE_MOVE)
+        }
+    }
+
+    private val swipeConfirmRunnable = Runnable {
+        if (!swiping || swipeArmed == 0 || !talking) return@Runnable
+        swipeConfirmed = true
+        Haptics.thunk(this)
+    }
+
+    /** Let go: past a mark and confirmed, its action; short of it, or not held long enough, the pill springs back. */
     private fun swipeEnd(commit: Boolean) {
         val held = SystemClock.uptimeMillis() - downAt
         // let go this quickly, it was a tap that slid, not a swipe: it finishes, and never sends or throws away
         val quick = commit && swipeArmed != 0 && talking && held < SWIPE_MIN_MS
-        val armed = if (commit && !quick) swipeArmed else 0
+        val armed = if (commit && !quick && swipeConfirmed) swipeArmed else 0
         if (quick) AppLog.log("bar", "pill moved ${(abs(swipeDx) / resources.displayMetrics.density).toInt()} dp in $held ms: a tap, not a swipe")
+        else if (commit && swipeArmed != 0 && !swipeConfirmed) AppLog.log("bar", "pill let go at the mark before the thunk: nothing done")
+        removeCallbacks(swipeConfirmRunnable)
+        if (swipeArmed != 0) Haptics.stop(this)
         swiping = false
         swipeArmed = 0
+        swipeConfirmed = false
         if (quick) {
             springFrom = swipeDx; springAt = SystemClock.uptimeMillis()
             endTalk(cancel = false, polish = true)
@@ -2955,7 +2981,6 @@ class DockView(context: Context, attrs: AttributeSet?) : View(context, attrs), K
             springFrom = swipeDx; springAt = SystemClock.uptimeMillis()
         } else {
             springFrom = 0f
-            performHapticFeedback(if (Build.VERSION.SDK_INT >= 30) HapticFeedbackConstants.CONFIRM else HapticFeedbackConstants.LONG_PRESS)
             val how = (if (vert) (if (armed > 0) "stretched up" else "stretched down") else (if (armed > 0) "swiped right" else "swiped left")) +
                 " ${(abs(swipeDx) / resources.displayMetrics.density).toInt()} dp in $held ms"
             if (armed > 0) {
@@ -4285,6 +4310,8 @@ class DockView(context: Context, attrs: AttributeSet?) : View(context, attrs), K
         const val SWIPE_MARK_DP = 84f
         /** A swipe on the dictating pill let go sooner than this after touching it is taken as a tap. */
         const val SWIPE_MIN_MS = 160L
+        /** How long the finger stays past the mark before letting go acts (the buzz, then the thunk). */
+        const val SWIPE_CONFIRM_MS = 300L
         const val SPRING_MS = 260L
         const val COMMAND_FADE_MS = 220L
         /** The see-through room above the bar for the floating "swipe up" hint. */
