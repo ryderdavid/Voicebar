@@ -467,4 +467,37 @@ class PopKeysTest {
         assertEquals(240f, PopKeys.oneHandWidth(300f, 1f), 0.01f)
         assertEquals(190f, PopKeys.oneHandWidth(250f, 1f), 0.01f)
     }
+
+    @Test fun tappingNumbersKeepsTheNumbersPage() {
+        tap("?123")
+        assertEquals(PopKeys.Page.NUMBERS, keys.page)
+        tap("1")
+        assertEquals(listOf("1"), out)
+        assertEquals(PopKeys.Page.NUMBERS, keys.page)
+    }
+
+    @Test fun slidingFromNumbersToASymbolTypesItAndComesBack() {
+        val (x0, y0) = center(keys.testKey("?123")!!)
+        keys.down(0, x0, y0)
+        assertEquals(PopKeys.Page.NUMBERS, keys.page) // turned as it was touched
+        val (x1, y1) = center(keys.testKey("!")!!)
+        keys.move(0, (x0 + x1) / 2, (y0 + y1) / 2)
+        keys.move(0, x1, y1)
+        keys.up(0, x1, y1)
+        assertEquals(listOf("!"), out)
+        assertEquals(PopKeys.Page.LETTERS, keys.page)
+        tap("a")
+        assertEquals(listOf("!", "a"), out)
+    }
+
+    @Test fun slidingBackOntoThePageKeyKeepsTheNewPage() {
+        val (x0, y0) = center(keys.testKey("?123")!!)
+        keys.down(0, x0, y0)
+        val (x1, y1) = center(keys.testKey("5")!!)
+        keys.move(0, x1, y1)
+        keys.move(0, x0, y0)
+        keys.up(0, x0, y0)
+        assertTrue(out.isEmpty())
+        assertEquals(PopKeys.Page.NUMBERS, keys.page)
+    }
 }

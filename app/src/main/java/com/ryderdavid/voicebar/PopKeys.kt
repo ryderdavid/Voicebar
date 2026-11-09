@@ -271,6 +271,13 @@ class PopKeys(private val host: Host) {
         var swiping = false
         /** It slid onto another key, which it types: aimed at that key, not where it came down. */
         var rolled = false
+        /**
+         * Came down on a page key (?123, ABC, =\<): the page changed at once, and this is the page
+         * it came from. Slid onto a key there and let go, that key types and the page goes back.
+         */
+        var pageFrom: Page? = null
+        /** On a page key: it slid off the key it came down on. */
+        var slid = false
         val repeat = object : Runnable {
             override fun run() { host.key(Bar.Key.DELETE, true); host.post(this, REPEAT_MS) }
         }
@@ -341,7 +348,7 @@ class PopKeys(private val host: Host) {
         // the handle being pulled has the panel to itself
         if (touches.values.any { it.onHandle }) return
         // rolling thumbs: the first key goes in now, as the next comes down
-        for (t in touches.values) if (!t.done && !t.swiping && t.choices == null && t.key?.kind == Kind.CHAR) { host.cancel(t.hold); commit(t.key!!, t); t.done = true }
+        for (t in touches.values) if (!t.done && !t.swiping && t.choices == null && t.pageFrom == null && t.key?.kind == Kind.CHAR) { host.cancel(t.hold); commit(t.key!!, t); t.done = true }
         val t = Touch(id, null, x, y)
         t.yNow = screenY
         touches[id] = t
@@ -359,8 +366,17 @@ class PopKeys(private val host: Host) {
             strip.contains(stripX(x), y) -> t.slot = slots.indexOfFirst { it.contains(stripX(x), y) }
             else -> {
                 val k = tapKey(x, y) ?: return
-                t.key = k
                 host.haptic(HapticFeedbackConstants.KEYBOARD_TAP)
+                // a page key turns the page as it's touched, so the finger can slide to a key on it
+                if (k.kind == Kind.PAGE) {
+                    t.pageFrom = page
+                    page = k.to ?: Page.LETTERS
+                    build()
+                    t.key = keyAt(x, y)
+                    host.invalidate()
+                    return
+                }
+                t.key = k
                 when (k.kind) {
                     Kind.CHAR -> if (choicesFor(k).isNotEmpty()) host.post(t.hold, HOLD_MS)
                     Kind.BACK -> { host.key(Bar.Key.DELETE, false); t.done = true; host.post(t.repeat, REPEAT_START_MS) }
@@ -380,6 +396,16 @@ class PopKeys(private val host: Host) {
             t.yNow = screenY
             if (abs(y - t.y0) > host.dp(HANDLE_SLOP_DP)) host.cancel(t.hold)
             pullTo(t, y, time)
+            return
+        }
+        if (t.pageFrom != null) {
+            val now = keyAt(x, y)
+            if (now !== t.key) {
+                t.key = now
+                t.slid = true
+                if (now != null) host.haptic(HapticFeedbackConstants.CLOCK_TICK)
+                host.invalidate()
+            }
             return
         }
         val k = t.key ?: return
@@ -436,6 +462,7 @@ class PopKeys(private val host: Host) {
             }
             t.slot >= 0 -> suggestions.getOrNull(slotWord(t.slot))?.let { if (slots[t.slot].contains(stripX(x), y)) host.suggest(it) }
             t.choices != null -> t.choices?.getOrNull(t.hot)?.let { typeChar(it) }
+            t.pageFrom != null -> pageSlid(t, x, y)
             t.done || t.sliding -> Unit
             else -> t.key?.let { commit(it, t) }
         }
@@ -450,6 +477,21 @@ class PopKeys(private val host: Host) {
         host.cancel(settle)
         pull = 0f
         host.invalidate()
+    }
+
+    /**
+     * A page key let go: where it came down (a tap), the new page stays. Slid onto a character or
+     * space, that types and the page goes back to where it was, as Gboard's ?123 does: one symbol
+     * without leaving the letters.
+     */
+    private fun pageSlid(t: Touch, x: Float, y: Float) {
+        val from = t.pageFrom ?: return
+        if (!t.slid) return
+        val k = keyAt(x, y) ?: return
+        if (k.kind != Kind.CHAR && k.kind != Kind.SPACE) return
+        commit(k)
+        page = from
+        build()
     }
 
     /** True while the handle is the resize grip. */
@@ -688,10 +730,10 @@ class PopKeys(private val host: Host) {
                 label.textSize = host.dp(if (s.length > 1) 15f else 22f)
                 label.color = c
                 canvas.drawText(s, r.centerX(), r.centerY() - (label.ascent() + label.descent()) / 2, label)
-                if (k.sub.isNotEmpty()) {
-                    label.textSize = host.dp(10f)
-                    label.color = alpha(fg, al * 0.6f)
-                    canvas.drawText(k.sub, r.right - host.dp(7f), r.top + host.dp(12f), label)
+                if (k.sub.isNotEmpty() && hintsFit(r)) {
+                    label.textSize = host.dp(HINT_TEXT_DP)
+                    label.color = alpha(fg, al * HINT_ALPHA)
+                    canvas.drawText(k.sub, r.right - host.dp(HINT_IN_DP), r.top + host.dp(HINT_DOWN_DP), label)
                 }
             }
             Kind.PAGE -> {
@@ -710,6 +752,40 @@ class PopKeys(private val host: Host) {
             Kind.HAND_MOVE -> drawMove(canvas, r.centerX(), r.centerY(), c, if (hand == Hand.LEFT) 1f else -1f)
             Kind.SPACER -> Unit
         }
+    }
+
+    /** Whether the hints fit, cached for a key size and case. */
+    private var hintsFitFor: Triple<Float, Float, Boolean>? = null
+    private var hintsFitNow = true
+
+    /**
+     * Whether the top row's number hints have room in their corner beside the letters, on keys like
+     * [r]: on narrow keys (a floating or one-handed keyboard), and with capitals on (wider and taller
+     * letters), they'd run into them, so none are drawn. Decided for the whole row, so it doesn't
+     * show hints on some keys and not others.
+     */
+    private fun hintsFit(r: RectF): Boolean {
+        val at = Triple(r.width(), r.height(), upper)
+        if (hintsFitFor == at) return hintsFitNow
+        val size = label.textSize
+        val b = android.graphics.Rect()
+        label.textSize = host.dp(22f)
+        val baseline = r.centerY() - (label.ascent() + label.descent()) / 2
+        var glyphRight = 0f
+        var glyphTop = Float.MAX_VALUE
+        for (c in "qwertyuiop") {
+            val s = if (upper) c.uppercase() else c.toString()
+            label.getTextBounds(s, 0, 1, b)
+            glyphRight = max(glyphRight, r.centerX() + label.measureText(s) / 2)
+            glyphTop = min(glyphTop, baseline + b.top)
+        }
+        label.textSize = host.dp(HINT_TEXT_DP)
+        val hintLeft = r.right - host.dp(HINT_IN_DP) - label.measureText("0") / 2
+        val hintBottom = r.top + host.dp(HINT_DOWN_DP) + host.dp(1f)
+        label.textSize = size
+        hintsFitNow = glyphRight + host.dp(1f) <= hintLeft || glyphTop >= hintBottom
+        hintsFitFor = at
+        return hintsFitNow
     }
 
     /** Full width: two corners pulling apart. */
@@ -878,6 +954,11 @@ class PopKeys(private val host: Host) {
         const val ROW_GAP_DP = 8f
         const val KEY_RADIUS_DP = 12f
         const val PREVIEW_DP = 56f
+        /** The top row's number hints: their size, how strong, and how far in from the key's top right. */
+        const val HINT_TEXT_DP = 9f
+        const val HINT_ALPHA = 0.45f
+        const val HINT_IN_DP = 5f
+        const val HINT_DOWN_DP = 11f
         const val CHOICE_W_DP = 36f
         const val HOLD_MS = 380L
         const val REPEAT_START_MS = 400L
