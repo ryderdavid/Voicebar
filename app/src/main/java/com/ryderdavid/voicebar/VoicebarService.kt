@@ -1788,11 +1788,14 @@ class VoicebarService : InputMethodService(), Bar.Listener {
             return
         }
         val room = v.floatRoom()
-        if (room <= 0 || !v.isShown) return
-        outInsets.contentTopInsets += room
-        outInsets.visibleTopInsets += room
-        // the punctuation palette up: the whole window takes touches, so a tap away only closes it
+        if (!v.isShown) return
+        if (room > 0) {
+            outInsets.contentTopInsets += room
+            outInsets.visibleTopInsets += room
+        }
+        // the punctuation palette or the menu up: the whole window takes touches, so a tap away only closes it
         if (v.catchesEveryTouch()) { outInsets.touchableInsets = Insets.TOUCHABLE_INSETS_FRAME; return }
+        if (room <= 0) return
         val h = window.window?.decorView?.height ?: return
         outInsets.touchableInsets = Insets.TOUCHABLE_INSETS_REGION
         outInsets.touchableRegion.set(0, outInsets.contentTopInsets, v.width, h)

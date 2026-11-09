@@ -315,6 +315,7 @@ class DockView(context: Context, attrs: AttributeSet?) : View(context, attrs), K
         tiered = (previewColors ?: Prefs.get(context).getString(Prefs.BAR_COLORS, Prefs.DEFAULT_BAR_COLORS)) == Prefs.BAR_COLORS_TIERED
         abcTapGboard = Prefs.get(context).getString(Prefs.ABC_TAP, Prefs.DEFAULT_ABC_TAP) == Prefs.ABC_TAP_GBOARD
         keys.swipeEnabled = Prefs.get(context).getBoolean(Prefs.SWIPE_TYPING, Prefs.DEFAULT_SWIPE_TYPING)
+        holdToSend = Prefs.get(context).getBoolean(Prefs.SEND_HOLD, Prefs.DEFAULT_SEND_HOLD)
         barSide = Prefs.get(context).getString(Prefs.BAR_SIDE, Prefs.DEFAULT_BAR_SIDE) ?: Prefs.DEFAULT_BAR_SIDE
         val prefs = Prefs.get(context)
         floating = (previewStyle ?: prefs.getString(Prefs.BAR_STYLE, Prefs.DEFAULT_BAR_STYLE)) == Prefs.BAR_STYLE_FLOATING
@@ -973,8 +974,8 @@ class DockView(context: Context, attrs: AttributeSet?) : View(context, attrs), K
             for (id in listOf("padPanel", "padBack")) items.firstOrNull { it.id == id && it.alpha > 0f }?.let { touch += RectF(it.rect).apply { offset(0f, barTop) } }
         }
         if (menuList) touch += menuBox().apply { offset(0f, barTop) }
-        // the palette up: every touch, so the tap away that closes it never reaches the app
-        if (marks) touch += RectF(0f, 0f, width.toFloat(), height.toFloat())
+        // the palette or the menu up: every touch, so the tap away that closes it never reaches the app
+        if (marks || menuList) touch += RectF(0f, 0f, width.toFloat(), height.toFloat())
         if (picker) pickerBox()?.let { touch += it.apply { offset(0f, barTop) } }
         if (!collapsed) tipRect()?.let { touch += it }
         items.firstOrNull { it.id == "note" || it.id == "notice" }?.let { touch += RectF(it.rect).apply { offset(0f, barTop) } }
@@ -2299,7 +2300,7 @@ class DockView(context: Context, attrs: AttributeSet?) : View(context, attrs), K
     }
 
     /** The palette is up: the window takes every touch on screen, so a tap away only closes it. */
-    fun catchesEveryTouch() = marks
+    fun catchesEveryTouch() = marks || menuList
 
     @VisibleForTesting internal val testMarks get() = marks
     @VisibleForTesting internal val testMarksPage get() = marksPage
@@ -2858,7 +2859,7 @@ class DockView(context: Context, attrs: AttributeSet?) : View(context, attrs), K
         // a new touch starts with no swipe in it, whatever the last one left behind
         if (swipeArmed != 0) Haptics.stop(this)
         removeCallbacks(swipeConfirmRunnable)
-        swiping = false; swipeArmed = 0; swipeConfirmed = false; swipeDx = 0f
+        swiping = false; swipeArmed = 0; swipeConfirmed = false; swipeDx = 0f; swipeTrail.clear()
         sliding = false
         consumed = false
         repeatHalted = false
@@ -2905,6 +2906,9 @@ class DockView(context: Context, attrs: AttributeSet?) : View(context, attrs), K
 
     private fun swipeMark(r: RectF) = min(dp(SWIPE_MARK_DP), r.width() * 0.4f)
 
+    /** How far the swipe under way has to go to reach its mark (sideways or, upright, a stretch). */
+    private fun currentSwipeMark() = if (vert) stretchMax * 0.98f else rectOf("voice")?.let { swipeMark(it) } ?: dp(SWIPE_MARK_DP)
+
     /** How far the pill is drawn off center right now. */
     private fun swipeOffset(now: Long): Float {
         if (swiping) return swipeDx
@@ -2918,6 +2922,7 @@ class DockView(context: Context, attrs: AttributeSet?) : View(context, attrs), K
     private fun swipeMove(x: Float, r: RectF) {
         val lim = r.width() * 0.6f
         swipeDx = (x - downX).coerceIn(-lim, lim)
+        trackSwipe()
         val mark = swipeMark(r)
         val armed = when { swipeDx >= mark -> 1; swipeDx <= -mark -> -1; else -> 0 }
         if (armed != swipeArmed) setSwipeArmed(armed)
@@ -2930,6 +2935,7 @@ class DockView(context: Context, attrs: AttributeSet?) : View(context, attrs), K
     /** Upright: the mic's stretch follows the finger, up (negative) or down, at most [stretchMax]; armed at full stretch. */
     private fun swipeMoveUp(y: Float) {
         swipeDx = (y - downY).coerceIn(-stretchMax, stretchMax)
+        trackSwipe()
         val armed = when { swipeDx <= -stretchMax * 0.98f -> 1; swipeDx >= stretchMax * 0.98f -> -1; else -> 0 }
         if (armed != swipeArmed) setSwipeArmed(armed)
         invalidate()
@@ -2937,6 +2943,31 @@ class DockView(context: Context, attrs: AttributeSet?) : View(context, attrs), K
 
     /** Past a mark and held there long enough ([SWIPE_CONFIRM_MS]): letting go now sends (or throws away). */
     private var swipeConfirmed = false
+
+    /** Swipe to send needs a hold at the mark (Prefs.SEND_HOLD); off, reaching it, or a flick toward it, is enough. */
+    private var holdToSend = Prefs.DEFAULT_SEND_HOLD
+
+    /** The swipe's recent positions (time, offset), for a flick's speed when it's let go. */
+    private val swipeTrail = ArrayDeque<Pair<Long, Float>>()
+
+    private fun trackSwipe() {
+        val now = SystemClock.uptimeMillis()
+        swipeTrail.addLast(now to swipeDx)
+        while (swipeTrail.size > 2 && now - swipeTrail.first().first > FLICK_WINDOW_MS) swipeTrail.removeFirst()
+    }
+
+    /** Toward which mark a let-go flick carries the pill (1 send, -1 cancel), or 0: slide mode only. */
+    private fun flickArmed(mark: Float, toSend: Float): Int {
+        if (holdToSend || swipeTrail.size < 2) return 0
+        val (t0, d0) = swipeTrail.first()
+        val (t1, d1) = swipeTrail.last()
+        val dt = (t1 - t0).coerceAtLeast(1L)
+        val v = (d1 - d0) / dt // px per ms, in the swipe's own direction
+        if (abs(v) < dp(FLICK_SEND_DP_PER_MS) || abs(swipeDx) < mark * FLICK_SEND_FROM) return 0
+        val lands = swipeDx + v * FLICK_CARRY_MS
+        val side = if (lands * toSend > 0) 1 else -1
+        return if (abs(lands) >= mark && v * lands > 0) side else 0
+    }
 
     /**
      * The finger reached a mark ([armed] its side) or left it (0). Held past a mark, a soft buzz runs;
@@ -2946,7 +2977,12 @@ class DockView(context: Context, attrs: AttributeSet?) : View(context, attrs), K
         swipeArmed = armed
         swipeConfirmed = false
         removeCallbacks(swipeConfirmRunnable)
-        if (armed != 0 && talking) {
+        if (armed != 0 && talking && !holdToSend) {
+            // slide to send: reaching the mark is the send point: the thunk now, then the buzz while it's held there
+            swipeConfirmed = true
+            Haptics.thunk(this)
+            postDelayed(swipeConfirmRunnable, THUNK_GAP_MS)
+        } else if (armed != 0 && talking) {
             Haptics.buzz(this)
             postDelayed(swipeConfirmRunnable, SWIPE_CONFIRM_MS)
         } else {
@@ -2957,6 +2993,8 @@ class DockView(context: Context, attrs: AttributeSet?) : View(context, attrs), K
 
     private val swipeConfirmRunnable = Runnable {
         if (!swiping || swipeArmed == 0 || !talking) return@Runnable
+        // slide to send: already confirmed at the mark; the buzz follows the thunk while it's held
+        if (!holdToSend) { Haptics.buzz(this); return@Runnable }
         swipeConfirmed = true
         Haptics.thunk(this)
         invalidate()
@@ -2965,13 +3003,18 @@ class DockView(context: Context, attrs: AttributeSet?) : View(context, attrs), K
     /** Let go: past a mark and confirmed, its action; short of it, or not held long enough, the pill springs back. */
     private fun swipeEnd(commit: Boolean) {
         val held = SystemClock.uptimeMillis() - downAt
-        // let go this quickly, it was a tap that slid, not a swipe: it finishes, and never sends or throws away
-        val quick = commit && swipeArmed != 0 && talking && held < SWIPE_MIN_MS
+        // slide to send: a flick short of the mark that's carrying it past counts as reaching it
+        val flick = if (commit && talking && swipeArmed == 0) flickArmed(currentSwipeMark(), if (vert) -1f else 1f) else 0
+        if (flick != 0) { swipeArmed = flick; swipeConfirmed = true; Haptics.thunk(this) }
+        // holding to send, let go this quickly it was a tap that slid, not a swipe: it finishes, and never sends or throws away
+        val quick = holdToSend && commit && swipeArmed != 0 && talking && held < SWIPE_MIN_MS
         val armed = if (commit && !quick && swipeConfirmed) swipeArmed else 0
+        if (flick != 0) AppLog.log("bar", "pill flicked toward " + (if (flick > 0) "send" else "cancel"))
         if (quick) AppLog.log("bar", "pill moved ${(abs(swipeDx) / resources.displayMetrics.density).toInt()} dp in $held ms: a tap, not a swipe")
         else if (commit && swipeArmed != 0 && !swipeConfirmed) AppLog.log("bar", "pill let go at the mark before the thunk: nothing done")
         removeCallbacks(swipeConfirmRunnable)
-        if (swipeArmed != 0) Haptics.stop(this)
+        if (swipeArmed != 0 && flick == 0) Haptics.stop(this)
+        swipeTrail.clear()
         swiping = false
         swipeArmed = 0
         swipeConfirmed = false
@@ -4318,6 +4361,15 @@ class DockView(context: Context, attrs: AttributeSet?) : View(context, attrs), K
         const val SWIPE_MIN_MS = 160L
         /** How long the finger stays past the mark before letting go acts (the buzz, then the thunk). */
         const val SWIPE_CONFIRM_MS = 300L
+        /** Slide to send: the buzz starts this long after the mark's thunk, so the two don't blur. */
+        const val THUNK_GAP_MS = 60L
+        /** Slide to send: a let-go flick counts from this fast (dp per ms)... */
+        const val FLICK_SEND_DP_PER_MS = 0.6f
+        /** ...from at least this share of the way to the mark, if its speed would carry it there in [FLICK_CARRY_MS]. */
+        const val FLICK_SEND_FROM = 0.35f
+        const val FLICK_CARRY_MS = 120L
+        /** A flick's speed is measured over the last this long of the swipe. */
+        const val FLICK_WINDOW_MS = 60L
         const val SPRING_MS = 260L
         const val COMMAND_FADE_MS = 220L
         /** The see-through room above the bar for the floating "swipe up" hint. */

@@ -1140,6 +1140,63 @@ class DockViewTest {
         idle(20)
     }
 
+    private fun slideToSend() {
+        Prefs.get(activity).edit().putBoolean(Prefs.SEND_HOLD, false).commit()
+        dock.reloadSettings()
+    }
+
+    @Test fun slideToSendReachingTheMarkAndLettingGoSends() {
+        slideToSend()
+        tap(DockView.Act.MIC)
+        relayout()
+        val p = at(DockView.Act.MIC)
+        val dx = dock.testSwipeMark() + 10f
+        touch(MotionEvent.ACTION_DOWN, p)
+        for (i in 1..8) { touch(MotionEvent.ACTION_MOVE, PointF(p.x + dx * i / 8, p.y)); idle(30) }
+        touch(MotionEvent.ACTION_UP, PointF(p.x + dx, p.y))
+        idle(20)
+        assertEquals(listOf("start", "polish", "send"), talk, "no hold needed")
+    }
+
+    @Test fun slideToSendAFlickShortOfTheMarkSends() {
+        slideToSend()
+        tap(DockView.Act.MIC)
+        relayout()
+        val p = at(DockView.Act.MIC)
+        val mark = dock.testSwipeMark()
+        touch(MotionEvent.ACTION_DOWN, p)
+        // fast: 60% of the way in a few frames, let go still moving
+        for (i in 1..4) { touch(MotionEvent.ACTION_MOVE, PointF(p.x + mark * 0.6f * i / 4, p.y)); idle(8) }
+        touch(MotionEvent.ACTION_UP, PointF(p.x + mark * 0.6f, p.y))
+        idle(20)
+        assertEquals(listOf("start", "polish", "send"), talk, "the flick carries it past the mark")
+    }
+
+    @Test fun slideToSendASlowStopShortOfTheMarkSpringsBack() {
+        slideToSend()
+        tap(DockView.Act.MIC)
+        relayout()
+        val p = at(DockView.Act.MIC)
+        val mark = dock.testSwipeMark()
+        touch(MotionEvent.ACTION_DOWN, p)
+        for (i in 1..8) { touch(MotionEvent.ACTION_MOVE, PointF(p.x + mark * 0.6f * i / 8, p.y)); idle(30) }
+        idle(200) // came to rest
+        touch(MotionEvent.ACTION_UP, PointF(p.x + mark * 0.6f, p.y))
+        idle(20)
+        assertEquals(listOf("start"), talk)
+        assertTrue(dock.testTalking)
+    }
+
+    @Test fun theOpenMenuTakesEveryTouchSoATapAwayClosesIt() {
+        assertFalse(dock.catchesEveryTouch())
+        tap(DockView.Act.MORE); relayout()
+        assertTrue(dock.testMenu)
+        assertTrue(dock.catchesEveryTouch(), "a tap above the bar comes to the bar, not the app")
+        touch(MotionEvent.ACTION_DOWN, PointF(10f, 2f)); touch(MotionEvent.ACTION_UP, PointF(10f, 2f)); idle(20)
+        assertFalse(dock.testMenu, "a tap away closes it")
+        assertFalse(dock.catchesEveryTouch())
+    }
+
     @Test fun lettingGoAtTheMarkBeforeTheThunkDoesNothing() {
         tap(DockView.Act.MIC)
         relayout()

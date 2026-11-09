@@ -20,6 +20,9 @@ object Prefs {
     const val SEND_FINDER = "send_finder"
     /** Before a dictation is sent, the cleanup's model gives the whole message one last look ([SendCheck]). */
     const val SEND_CHECK = "send_check"
+    /** Swipe to send (or cancel) needs a hold at the mark until it thunks; off, reaching the mark (or a flick toward it) is enough. */
+    const val SEND_HOLD = "send_hold"
+    const val DEFAULT_SEND_HOLD = true
     const val DEFAULT_SEND_CHECK = true
     const val DEFAULT_SEND_FINDER = false
     /** The Send button the finder found for an app, by package ([SendFinder.spot]); dropped when it stops sending. */

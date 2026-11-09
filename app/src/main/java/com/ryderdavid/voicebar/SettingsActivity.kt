@@ -758,6 +758,7 @@ private fun CleanupPage(onBack: () -> Unit, openLogs: () -> Unit = {}) {
     val (cleanup, setCleanup) = boolPref(Prefs.CLEANUP, Prefs.DEFAULT_CLEANUP)
     val (sendFinder, setSendFinder) = boolPref(Prefs.SEND_FINDER, Prefs.DEFAULT_SEND_FINDER)
     val (sendCheck, setSendCheck) = boolPref(Prefs.SEND_CHECK, Prefs.DEFAULT_SEND_CHECK)
+    val (sendHold, setSendHold) = boolPref(Prefs.SEND_HOLD, Prefs.DEFAULT_SEND_HOLD)
     var keysVersion by remember { mutableIntStateOf(0) }
     var editing by remember { mutableStateOf<String?>(null) }
     var model by remember { mutableStateOf(CleanupModels.chosen(context)) }
@@ -799,6 +800,7 @@ private fun CleanupPage(onBack: () -> Unit, openLogs: () -> Unit = {}) {
         ))
         group(R.string.local_cleanup_group, localRows)
         group(R.string.send_finder_group, listOf<@Composable () -> Unit>(
+            { SwitchRow(stringResource(R.string.send_hold), stringResource(if (sendHold) R.string.send_hold_on else R.string.send_hold_off), sendHold, onChange = setSendHold) },
             {
                 val running = CleanupModels.resolve(context)?.model
                 CheckRow(
