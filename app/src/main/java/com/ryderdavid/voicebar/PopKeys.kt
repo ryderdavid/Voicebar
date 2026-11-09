@@ -196,6 +196,9 @@ class PopKeys(private val host: Host) {
         if (!card.isEmpty) layout(card)
     }
 
+    /** The keys' corner radius for the keyboard as laid out ([keyRadiusDp]). */
+    private var keyRadius = 0f
+
     /** Lays the keys out in [panel], the open panel's rectangle (in the bar's coordinates). */
     fun layout(panel: RectF) {
         card.set(panel)
@@ -206,6 +209,7 @@ class PopKeys(private val host: Host) {
         val kw = if (hand == null) inner else oneHandWidth(inner, host.dp(1f))
         keysLeft = if (hand == Hand.RIGHT) card.right - side - kw else card.left + side
         keysRight = keysLeft + kw
+        keyRadius = host.dp(keyRadiusDp(kw / host.dp(1f)))
         // the handle takes touches all the way across; the suggestions stay over the keys
         handle.set(card.left, card.top, card.right, card.top + host.dp(HANDLE_DP))
         strip.set(keysLeft, handle.bottom, keysRight, handle.bottom + host.dp(STRIP_DP))
@@ -783,7 +787,7 @@ class PopKeys(private val host: Host) {
         // the bottom corners (?123 or ABC, and ↵) are the bar's own pills, rounding with the card's
         // corners; the rest are traditional keys
         val corner = k.kind == Kind.ENTER || k === rows.lastOrNull()?.firstOrNull()
-        val rad = if (corner) r.height() / 2 else host.dp(KEY_RADIUS_DP)
+        val rad = if (corner) r.height() / 2 else keyRadius
         // a hairline of shade under each key
         fill.color = alpha(Color.BLACK, al * (if (pal.dark) 0.30f else 0.08f))
         canvas.drawRoundRect(r.left, r.top + host.dp(1f), r.right, r.bottom + host.dp(1f), rad, rad, fill)
@@ -1024,7 +1028,17 @@ class PopKeys(private val host: Host) {
         const val STRIP_DP = 40f
         const val KEY_GAP_DP = 5f
         const val ROW_GAP_DP = 8f
-        const val KEY_RADIUS_DP = 12f
+        /**
+         * A key's corner radius for a keyboard [widthDp] wide, as Gboard picks it (its default theme's
+         * style sheets): 6 dp on a narrow phone keyboard, 8 on most phones, 10 on a foldable's or small
+         * tablet's, 12 on the widest. Rounder corners on small keys make them look like pebbles.
+         */
+        fun keyRadiusDp(widthDp: Float) = when {
+            widthDp < 400f -> 6f
+            widthDp < 600f -> 8f
+            widthDp < 768f -> 10f
+            else -> 12f
+        }
         const val PREVIEW_DP = 56f
         /** The offer's ✕, at the strip's start. */
         const val OFFER_NO_DP = 44f

@@ -61,6 +61,13 @@ class PopKeysTest {
         keys.down(0, x, y); keys.up(0, x, y)
     }
 
+    @Test fun keyCornersFollowTheKeyboardsWidthAsGboardsDo() {
+        assertEquals(6f, PopKeys.keyRadiusDp(360f))
+        assertEquals(8f, PopKeys.keyRadiusDp(411f))
+        assertEquals(10f, PopKeys.keyRadiusDp(704f))
+        assertEquals(12f, PopKeys.keyRadiusDp(900f))
+    }
+
     @Test fun lettersTypeAndShiftCapitalizesOnce() {
         tap("h"); tap("i")
         tapKind(PopKeys.Kind.SHIFT)
