@@ -773,7 +773,33 @@ class VoicebarService : InputMethodService(), Bar.Listener {
     private fun wordFinished(word: String, left: String, swipe: List<Pair<String, Double>>? = null, check: Boolean = true) {
         val prev = pendingWord
         pendingWord = com.ryderdavid.voicebar.voice.NextWordCheck.Pending(word, left, swipe).takeIf { it.open }
-        if (check && prev != null) weighAgain(prev, word)
+        // (unless a pause already weighed it with this same word)
+        if (check && prev != null && pausedOn != prev to word) weighAgain(prev, word)
+        pausedOn = null
+    }
+
+    /**
+     * Typing paused with a whole word at the cursor: the word before is weighed with it now, without
+     * waiting for a space. The last word of a message often never gets one (Send comes next), and
+     * "what were doing" should still become "what we're doing".
+     */
+    private val pauseCheck = Runnable { weighAtPause() }
+    /** What a pause last weighed: the waiting word and the word after it. */
+    private var pausedOn: Pair<com.ryderdavid.voicebar.voice.NextWordCheck.Pending, String>? = null
+    private val pauseHandler by lazy { android.os.Handler(android.os.Looper.getMainLooper()) }
+
+    private fun weighAtPause() {
+        val p = pendingWord ?: return
+        val ic = currentInputConnection ?: return
+        if (selStart >= 0 && selStart != selEnd) return
+        // the cursor at a word's end, not in the middle of one
+        if (ic.getTextAfterCursor(1, 0)?.firstOrNull()?.isLetter() == true) return
+        val before = ic.getTextBeforeCursor(LM_CONTEXT_CHARS, 0)?.toString() ?: return
+        val word = com.ryderdavid.voicebar.voice.WordSuggester.currentWord(before)
+        if (word.isEmpty() || !(suggester.known(word) || word in setOf("a", "A", "I"))) return
+        if (pausedOn == p to word) return
+        pausedOn = p to word
+        weighAgain(p, word)
     }
 
     /**
@@ -820,6 +846,9 @@ class VoicebarService : InputMethodService(), Bar.Listener {
         ic.beginBatchEdit(); ic.deleteSurroundingText(p.word.length + after.length, 0); ic.commitText(word + after, 1); ic.endBatchEdit()
         contextFix = ContextFix(p.word, word, after, p.left)
         learnedFixes.made(word, p.left, SystemClock.uptimeMillis())
+        // changed at a pause, the word after may not be finished ("do" on the way to "doing"): it's
+        // weighed again, as it now reads, when that word is
+        if (pendingWord === p) pendingWord = com.ryderdavid.voicebar.voice.NextWordCheck.Pending(word, p.left, p.swipe).takeIf { it.open }
         AppLog.log("keys", "a word changed for the one after it (${p.word.length} letters to ${word.length})")
     }
 
@@ -1068,6 +1097,7 @@ class VoicebarService : InputMethodService(), Bar.Listener {
             lastSwipe = null
             tapTrail.typed("", text[0], tap?.first)
             ic.commitText(" $text", 1)
+            atPauseLater()
             return
         }
         if (text.length == 1 && text[0].isLetter()) tapTrail.typed(com.ryderdavid.voicebar.voice.WordSuggester.currentWord(before), text[0], tap?.first)
@@ -1106,6 +1136,7 @@ class VoicebarService : InputMethodService(), Bar.Listener {
                 return
             }
             text.length == 1 && text[0] in ".,?!;:" -> {
+                pauseHandler.removeCallbacks(pauseCheck)
                 val word = com.ryderdavid.voicebar.voice.WordSuggester.currentWord(before)
                 suggester.learn(word)
                 // the word before this one is weighed with it; nothing after a sentence's end is weighed with it
@@ -1118,6 +1149,13 @@ class VoicebarService : InputMethodService(), Bar.Listener {
             }
         }
         ic.commitText(text, 1)
+        if (text.length == 1 && (text[0].isLetter() || text[0] == '\'')) atPauseLater()
+    }
+
+    /** Weighs the word before at a pause in typing ([weighAtPause]), unless another key comes first. */
+    private fun atPauseLater() {
+        pauseHandler.removeCallbacks(pauseCheck)
+        pauseHandler.postDelayed(pauseCheck, PAUSE_CHECK_MS)
     }
 
     override fun onMark(mark: String) {
@@ -2520,6 +2558,8 @@ private const val LM_CONTEXT_CHARS = 400
 private const val LM_WAIT_MS = 200L
 /** A swipe's words kept: the one typed and the others it might have been (the strip shows three). */
 private const val SWIPE_WORDS = 6
+/** Typing paused this long with a whole word at the cursor: the word before is weighed with it. */
+private const val PAUSE_CHECK_MS = 450L
 /** Next words asked of the model, before the ones that aren't words are left out. */
 private const val PREDICT_ASK = 12
 
