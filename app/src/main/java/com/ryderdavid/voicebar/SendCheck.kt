@@ -29,7 +29,8 @@ object SendCheck {
 
     fun claudeBody(message: String, model: String): String = JSONObject()
         .put("model", model)
-        .put("max_tokens", (message.length / 2 + 64).coerceAtMost(4096))
+        // room to spare, as the cleanup has: a reply cut short loses its closing tag and with it the check
+        .put("max_tokens", (message.length + 256).coerceAtMost(4096))
         .put("system", SYSTEM)
         .put("messages", JSONArray().put(JSONObject().put("role", "user").put("content", user(message))))
         .put("output_config", JSONObject().put("effort", "low"))
@@ -40,13 +41,22 @@ object SendCheck {
         .put("instructions", SYSTEM)
         .put("input", user(message))
         .put("reasoning", JSONObject().put("effort", "none"))
-        .put("max_output_tokens", (message.length / 2 + 64).coerceAtMost(4096))
+        .put("max_output_tokens", (message.length + 256).coerceAtMost(4096))
         .put("store", false)
         .toString()
 
-    /** The message inside the reply's <text>, or null. */
+    /**
+     * The message inside the reply's <text>, or null. Read as the cleanup's replies are: a reply cut
+     * short (no closing tag) or untagged still counts, unless it's the model talking about the task;
+     * [acceptable] then makes sure it's still the message.
+     */
     fun parse(reply: String): String? =
         Regex("""<text>(.*?)</text>""", RegexOption.DOT_MATCHES_ALL).find(reply)?.groupValues?.get(1)?.trim('\n')?.ifBlank { null }
+            ?: com.ryderdavid.voicebar.voice.ClaudeCleanupRequest.parseText(reply)
+
+    /** Whether the box's [text] is [dictation] and nothing else (spacing aside). */
+    fun same(text: String, dictation: String?): Boolean =
+        dictation != null && text.trim().replace(Regex("\\s+"), " ") == dictation.trim().replace(Regex("\\s+"), " ")
 
     private fun words(s: String) = Regex("""[\p{L}\p{N}]+(?:['’][\p{L}\p{N}]+)*""").findAll(s).map { it.value.lowercase().replace('’', '\'') }.toList()
 
@@ -74,7 +84,7 @@ object SendCheck {
      */
     fun check(message: String, choice: CleanupModels.Choice, client: OkHttpClient, onUsage: (String, Long, Long) -> Unit): String? {
         val reply = SendFinder.call(choice, { claudeBody(message, choice.model) }, { openAIBody(message, choice.model) }, client, onUsage, "check") ?: return null
-        val checked = parse(reply) ?: return null.also { AppLog.log("send", "check: reply wasn't the message") }
+        val checked = parse(reply) ?: return null.also { AppLog.log("send", "check: reply wasn't the message: " + AppLog.excerpt(reply, 160)) }
         if (checked == message) return null
         if (!acceptable(message, checked)) { AppLog.log("send", "check: went further than allowed, not used: " + AppLog.excerpt(checked)); return null }
         return checked

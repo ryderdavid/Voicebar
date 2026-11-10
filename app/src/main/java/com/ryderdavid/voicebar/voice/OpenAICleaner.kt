@@ -13,9 +13,9 @@ import org.json.JSONObject
 object OpenAICleanupRequest {
     const val LUNA = "gpt-6-luna"
 
-    fun body(cleaned: String, raw: String, model: String, dictionary: String = "", screen: String = "", children: Boolean = false, around: Around? = null, paused: Boolean = false): String = JSONObject()
+    fun body(cleaned: String, raw: String, model: String, dictionary: String = "", screen: String = "", children: Boolean = false, around: Around? = null, paused: Boolean = false, sending: Boolean = false): String = JSONObject()
         .put("model", model)
-        .put("instructions", ClaudeCleanupRequest.system(dictionary, screen, children, around))
+        .put("instructions", ClaudeCleanupRequest.system(dictionary, screen, children, around, sending && !paused))
         .put("input", ClaudeCleanupRequest.user(cleaned, raw, screen, around, paused))
         // a light edit: no reasoning at all ("low" was still slow enough to time out); Luna supports "none"
         .put("reasoning", JSONObject().put("effort", "none"))
@@ -61,6 +61,7 @@ class OpenAICleaner(
     private val screen: () -> String = { "" },
     private val children: () -> Boolean = { false },
     private val around: () -> Around? = { null },
+    private val sending: () -> Boolean = { false },
     private val onUsage: ((model: String, input: Long, output: Long) -> Unit)? = null,
 ) : Cleaner {
     @Volatile override var problem: String? = null
@@ -83,7 +84,7 @@ class OpenAICleaner(
         val request = Request.Builder()
             .url("$baseUrl/v1/responses")
             .header("Authorization", "Bearer $apiKey")
-            .post(OpenAICleanupRequest.body(cleaned, raw, model, dictionary(), screen(), children(), aroundNow, paused = paused)
+            .post(OpenAICleanupRequest.body(cleaned, raw, model, dictionary(), screen(), children(), aroundNow, paused = paused, sending = !paused && sending())
                 .toRequestBody("application/json".toMediaType()))
             .build()
         return client.newCall(request).execute().use { response ->

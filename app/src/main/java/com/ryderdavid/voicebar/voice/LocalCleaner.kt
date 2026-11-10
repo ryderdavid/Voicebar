@@ -18,6 +18,7 @@ class LocalCleaner(
     private val dictionary: () -> String = { "" },
     private val screen: () -> String = { "" },
     private val children: () -> Boolean = { false },
+    private val sending: () -> Boolean = { false },
 ) : Cleaner {
     override val service: String get() = SERVICE
 
@@ -33,7 +34,7 @@ class LocalCleaner(
         problem = null
         val r = LocalLm.generate(
             context,
-            ClaudeCleanupRequest.system(dictionary(), screenNow, children()),
+            ClaudeCleanupRequest.system(dictionary(), screenNow, children(), sending = !paused && sending()),
             ClaudeCleanupRequest.user(cleaned, raw, screenNow, paused = paused),
             maxOutput(cleaned, raw),
             TIMEOUT_MS,

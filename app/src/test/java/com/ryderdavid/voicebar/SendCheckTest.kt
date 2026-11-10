@@ -33,7 +33,25 @@ class SendCheckTest {
     @Test fun theReplysMessageIsRead() {
         assertEquals("Hi there.", SendCheck.parse("<text>Hi there.</text>"))
         assertEquals("Line one\nline two", SendCheck.parse("Sure!\n<text>\nLine one\nline two\n</text>"))
-        assertNull(SendCheck.parse("Hi there."))
+        // read as the cleanup's replies are: untagged or cut short still counts, talk about the task doesn't
+        assertEquals("Hi there.", SendCheck.parse("Hi there."))
+        assertEquals("Hi there, see you", SendCheck.parse("<text>Hi there, see you"))
+        assertNull(SendCheck.parse("Here is the message with the capitals fixed."))
+    }
+
+    @Test fun theBoxHoldingJustTheDictationIsTheSame() {
+        assertTrue(SendCheck.same("Hi there,  see you ", "Hi there, see you"))
+        assertFalse(SendCheck.same("Earlier text. Hi there, see you", "Hi there, see you"))
+        assertFalse(SendCheck.same("Hi there", null))
+    }
+
+    @Test fun theLastCleanupGivesAMessageBeingSentItsLastRead() {
+        val sending = JSONObject(ClaudeCleanupRequest.body("", "see you then okay", "claude-haiku-5-5", sending = true)).getString("system")
+        assertTrue(ClaudeCleanupRequest.SENDING in sending)
+        val paused = JSONObject(ClaudeCleanupRequest.body("", "see you then", "claude-haiku-5-5", paused = true, sending = true)).getString("system")
+        assertFalse(ClaudeCleanupRequest.SENDING in paused, "not at a pause: the speaker isn't done")
+        assertFalse(ClaudeCleanupRequest.SENDING in JSONObject(ClaudeCleanupRequest.body("", "see you then", "claude-haiku-5-5")).getString("system"))
+        assertTrue("said twice where two stretches meet" in ClaudeCleanupRequest.SYSTEM.replace(Regex("\\s+"), " "))
     }
 
     @Test fun bothModelsGetTheMessage() {

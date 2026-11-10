@@ -225,8 +225,8 @@ class VoicebarService : InputMethodService(), Bar.Listener {
                     }
                     if (sendAfterTalk) {
                         sendAfterTalk = false
-                        // after the text is in and the app has seen it (its Send may enable only then)
-                        (bar as? View)?.postDelayed({ send() }, SEND_DELAY_MS)
+                        // once the text is in (after the rest of this): Send goes a moment later, when the app has seen it
+                        (bar as? View)?.post { send(settleMs = SEND_DELAY_MS) }
                     }
                     if (hideAfterTalk) {
                         hideAfterTalk = false
@@ -1931,33 +1931,40 @@ class VoicebarService : InputMethodService(), Bar.Listener {
     /** "Voice bar, close" mid-dictation: put the keyboard away once the text is in. */
     private var hideAfterTalk = false
 
-    /** A long press on the voice pill: send once the dictation has been typed. */
-    private var sendAfterTalk = false
+    /** A swipe on the voice pill (or "voice bar, send"): send once the dictation has been typed. Read by the cleanup's thread. */
+    @Volatile private var sendAfterTalk = false
+    /** The last cleanup was told the message would be sent, so it gave it the last read itself ([send] needn't). */
+    @Volatile private var cleanupKnewSend = false
 
     override fun onSendAfterTalk() {
         AppLog.log("send", "asked for by the pill " + if (dictation.dictating) "(once it's typed)" else "(now)")
         dropPendingCommand()
         guard.touch()
         startSendFinder()
-        if (dictation.dictating) sendAfterTalk = true else (bar as? View)?.postDelayed({ send() }, SEND_DELAY_MS)
+        if (dictation.dictating) sendAfterTalk = true else send(settleMs = SEND_DELAY_MS)
     }
 
     /**
      * Sends the message: the field's own Send (or Go/Search) action when it offers one to
      * keyboards; otherwise the app's Send button, pressed through the accessibility service.
      */
-    private fun send() {
+    private fun send(settleMs: Long = 0L) {
         val ic = currentInputConnection
         val choice = CleanupModels.resolve(this)
         val text = runCatching { ic?.getExtractedText(android.view.inputmethod.ExtractedTextRequest().apply { hintMaxChars = SEND_CHECK_MAX }, 0) }
             .getOrNull()?.takeIf { it.startOffset == 0 }?.text?.toString()
+        // the box holds just the dictation its cleanup knew was being sent: that cleanup was the last read
+        val readAlready = cleanupKnewSend && text != null && SendCheck.same(text, lastDelivered)
+        cleanupKnewSend = false
+        val later = { sendHandler.postDelayed({ sendNow() }, settleMs); Unit }
+        if (readAlready) { AppLog.log("send", "no check: the cleanup knew it was being sent"); later(); return }
         if (ic == null || choice == null || text == null || text.length >= SEND_CHECK_MAX || text.trim().split(Regex("\\s+")).size < 2 ||
-            !Prefs.get(this).getBoolean(Prefs.SEND_CHECK, Prefs.DEFAULT_SEND_CHECK)) { sendNow(); return }
-        // one last look at the whole message first; whatever happens, it's sent after
+            !Prefs.get(this).getBoolean(Prefs.SEND_CHECK, Prefs.DEFAULT_SEND_CHECK)) { later(); return }
+        // one last look at the whole message first (begun now, while the app takes in the text); it's sent after, whatever happens
+        val t0 = SystemClock.uptimeMillis()
         checkWork.execute {
-            val t0 = SystemClock.uptimeMillis()
             val checked = runCatching { SendCheck.check(text, choice, checkHttp, usage::addClaude) }.getOrNull()
-            sendHandler.post {
+            sendHandler.postDelayed({
                 AppLog.log("send", "check: " + (if (checked == null) "as it was" else "fixed: " + AppLog.excerpt(checked)) + " in ${SystemClock.uptimeMillis() - t0} ms")
                 // only if the field still holds what was looked at (nothing typed meanwhile)
                 if (checked != null && readField() == text) currentInputConnection?.let { now ->
@@ -1965,7 +1972,7 @@ class VoicebarService : InputMethodService(), Bar.Listener {
                     now.beginBatchEdit(); now.setSelection(0, text.length); now.commitText(checked, 1); now.endBatchEdit()
                 }
                 sendNow()
-            }
+            }, (settleMs - (SystemClock.uptimeMillis() - t0)).coerceAtLeast(0L))
         }
     }
 
@@ -2393,6 +2400,8 @@ class VoicebarService : InputMethodService(), Bar.Listener {
         val around = { if (forField) aroundCursor else null }
         val dictionary = { Dictionary.of(this).promptSection() }
         val children = { com.ryderdavid.voicebar.voice.ChildVoices.enabled(this) }
+        // read when the last cleanup is asked for: by then a swipe to send has been seen
+        val sending = { forField && sendAfterTalk.also { if (it) cleanupKnewSend = true } }
         val online = choice?.let { c ->
             if (c.provider == CleanupModels.Provider.OPENAI) com.ryderdavid.voicebar.voice.OpenAICleaner(
                 // a little more room than Claude gets: a slow first reply shouldn't lose the cleanup
@@ -2401,6 +2410,7 @@ class VoicebarService : InputMethodService(), Bar.Listener {
                 screen = screen,
                 children = children,
                 around = around,
+                sending = sending,
                 onUsage = usage::addClaude,
             )
             else ClaudeCleaner(
@@ -2409,10 +2419,11 @@ class VoicebarService : InputMethodService(), Bar.Listener {
                 screen = screen,
                 children = children,
                 around = around,
+                sending = sending,
                 onUsage = usage::addClaude,
             )
         }
-        val local = { com.ryderdavid.voicebar.voice.LocalCleaner(this, dictionary, screen, children) }
+        val local = { com.ryderdavid.voicebar.voice.LocalCleaner(this, dictionary, screen, children, sending) }
         val cleaner = when (plan) {
             com.ryderdavid.voicebar.voice.OfflineCleanup.Plan.LOCAL -> local()
             com.ryderdavid.voicebar.voice.OfflineCleanup.Plan.ONLINE_THEN_LOCAL -> com.ryderdavid.voicebar.voice.FallbackCleaner(online ?: return null, local())
@@ -2600,7 +2611,8 @@ private const val REGAIN_MS = 1_000L
 private const val REGAIN_FINISH_MS = 1_500L
 /** The most text a fix by voice sends: a long email, not a document. */
 private const val FIX_MAX = 8_000
-private const val SEND_CHECK_TIMEOUT_MS = 4_000L
+/** The last look before sending, when it's still asked for: past this, the message goes as it was. */
+private const val SEND_CHECK_TIMEOUT_MS = 2_000L
 private const val SEND_FINDER_POLL_MS = 120L
 /** After pressing a guessed Send, how long the app gets to empty the message box. */
 private const val SEND_CONFIRM_MS = 900L
