@@ -1372,7 +1372,6 @@ class DockView(context: Context, attrs: AttributeSet?) : View(context, attrs), K
         }
         override fun handChanged(hand: PopKeys.Hand?) { saveHand(hand); invalidate() }
         override fun offer(yes: Boolean) { listener?.onOffer(yes) }
-        override fun polish() { listener?.onPolish() }
     })
 
     override var keySuggestions: List<String>

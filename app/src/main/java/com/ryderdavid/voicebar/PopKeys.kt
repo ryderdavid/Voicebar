@@ -63,8 +63,6 @@ class PopKeys(private val host: Host) {
         fun handChanged(hand: Hand?) {}
         /** The strip's offer ([offer]) was answered: yes, or ✕. */
         fun offer(yes: Boolean) {}
-        /** ↵ held: give the message one careful read before it's sent. */
-        fun polish() {}
     }
 
     enum class Page { LETTERS, NUMBERS, SYMBOLS }
@@ -116,10 +114,6 @@ class PopKeys(private val host: Host) {
             if (!card.isEmpty) layout(card)
             host.invalidate()
         }
-
-    /** ↵ shows its wand: held, it gives the message a careful read. */
-    var wand = true
-        set(v) { field = v; host.invalidate() }
 
     /** Sliding across the letters types a word (swipe typing). */
     var swipeEnabled = true
@@ -399,7 +393,7 @@ class PopKeys(private val host: Host) {
                 when (k.kind) {
                     Kind.CHAR -> if (choicesFor(k).isNotEmpty()) host.post(t.hold, HOLD_MS)
                     Kind.BACK -> { host.key(Bar.Key.DELETE, false); t.done = true; host.post(t.repeat, REPEAT_START_MS) }
-                    Kind.MENU, Kind.ENTER -> host.post(t.hold, HOLD_MS)
+                    Kind.MENU -> host.post(t.hold, HOLD_MS)
                     else -> Unit
                 }
             }
@@ -578,8 +572,6 @@ class PopKeys(private val host: Host) {
         if (t.done || touches[t.id] !== t) return
         // ⋮ held: Gboard
         if (k.kind == Kind.MENU) { t.done = true; host.haptic(HapticFeedbackConstants.LONG_PRESS); host.gboard(); return }
-        // ↵ held: the message's careful read (the wand on the key)
-        if (k.kind == Kind.ENTER) { t.done = true; host.haptic(HapticFeedbackConstants.LONG_PRESS); host.polish(); return }
         val choices = choicesFor(k)
         if (choices.isEmpty()) return
         t.choices = choices
@@ -743,33 +735,6 @@ class PopKeys(private val host: Host) {
         label.typeface = Typeface.DEFAULT
     }
 
-    /**
-     * The sparkle in ↵'s corner (hold it for the message's careful read): a four-pointed star with
-     * curved sides and a small one beside it, clear of the arrow.
-     */
-    private fun drawWand(canvas: Canvas, ax: Float, ay: Float, c: Int) {
-        val s = host.dp(1f)
-        // up and to the right of the icon centered at (ax, ay), which reaches about 7 dp either way
-        val cx = ax + 15.5f * s
-        val cy = ay - 9.5f * s
-        fill.color = c
-        star(canvas, cx, cy, 4.2f * s)
-        star(canvas, cx + 4.6f * s, cy + 4.4f * s, 2.0f * s)
-    }
-
-    /** A four-pointed star of radius [a] at ([x], [y]), its sides curving in toward the middle. */
-    private fun star(canvas: Canvas, x: Float, y: Float, a: Float) {
-        val k = a * 0.18f
-        path.reset()
-        path.moveTo(x, y - a)
-        path.quadTo(x + k, y - k, x + a, y)
-        path.quadTo(x + k, y + k, x, y + a)
-        path.quadTo(x - k, y + k, x - a, y)
-        path.quadTo(x - k, y - k, x, y - a)
-        path.close()
-        canvas.drawPath(path, fill)
-    }
-
     private fun drawKey(canvas: Canvas, pal: Palette, al: Float, k: Key, down: Boolean) {
         val r = k.rect
         val fn = k.kind != Kind.CHAR && k.kind != Kind.SPACE
@@ -816,13 +781,7 @@ class PopKeys(private val host: Host) {
             Kind.SPACE -> Unit
             Kind.SHIFT -> drawShift(canvas, r.centerX(), r.centerY(), c)
             Kind.BACK -> { fill.color = c; Icons.draw(canvas, Icons.Glyph.BACKSPACE, r.centerX(), r.centerY(), host.dp(24f), fill) }
-            Kind.ENTER -> {
-                // with the sparkle, the icon steps left a little so the two stand apart
-                // (further on a narrow key, so the sparkle keeps clear of the pill's rounded end)
-                val ax = if (wand) min(r.centerX() - host.dp(4f), r.right - r.height() * 0.32f - host.dp(22.5f)) else r.centerX()
-                drawEnter(canvas, ax, r.centerY(), c)
-                if (wand) drawWand(canvas, ax, r.centerY(), alpha(fg, al * 0.6f))
-            }
+            Kind.ENTER -> drawEnter(canvas, r.centerX(), r.centerY(), c)
             Kind.MENU -> { fill.color = c; for (i in -1..1) canvas.drawCircle(r.centerX(), r.centerY() + i * host.dp(6f), host.dp(2f), fill) }
             Kind.HAND_FULL -> drawFullWidth(canvas, r.centerX(), r.centerY(), c)
             Kind.HAND_MOVE -> drawMove(canvas, r.centerX(), r.centerY(), c, if (hand == Hand.LEFT) 1f else -1f)

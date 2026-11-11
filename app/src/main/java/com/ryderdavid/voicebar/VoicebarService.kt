@@ -901,74 +901,6 @@ class VoicebarService : InputMethodService(), Bar.Listener {
         return emptyList()
     }
 
-    // ---------------------------------------------------------------- ↵ held: the message's careful read
-
-    private val polishWork = java.util.concurrent.Executors.newSingleThreadExecutor { r -> Thread(r, "voicebar-polish").apply { isDaemon = true } }
-    /** The message as it was before a polish, and after: ⌫ right after puts it back. */
-    private class Polished(val was: String, val now: String)
-    private var polished: Polished? = null
-
-    override fun onPolish() {
-        val ic = currentInputConnection ?: return
-        val b = bar ?: return
-        if (!KeyFixes.autocorrects(currentInputEditorInfo?.inputType ?: return)) { b.showMessage(getString(R.string.keys_polish_off)); return }
-        val before = ic.getTextBeforeCursor(Polish.MAX_CHARS, 0)?.toString().orEmpty()
-        // the whole message when it fits; otherwise only what's before the cursor
-        val after = if (before.length >= Polish.MAX_CHARS) "" else ic.getTextAfterCursor(Polish.MAX_CHARS, 0)?.toString().orEmpty().takeIf { it.length < Polish.MAX_CHARS }.orEmpty()
-        val text = before + after
-        if (text.isBlank()) { b.showMessage(getString(R.string.keys_polish_nothing)); return }
-        val local = com.ryderdavid.voicebar.voice.LocalLm.ready(this)
-        val online = if (local) null else CleanupModels.resolve(this)
-        if (!local && online == null) { b.showMessage(getString(R.string.keys_polish_unavailable)); return }
-        val who = if (local) com.ryderdavid.voicebar.voice.LocalCleaner.SERVICE else if (online?.provider == CleanupModels.Provider.OPENAI) "ChatGPT" else "Claude"
-        b.showNote(getString(R.string.keys_polish_working, who))
-        AppLog.log("keys", "polish: ${text.length} characters, by $who")
-        polishWork.execute {
-            val t0 = SystemClock.uptimeMillis()
-            var problem: String? = null
-            val reply = if (local) com.ryderdavid.voicebar.voice.LocalLm.generate(this, Polish.SYSTEM, Polish.user(text), Polish.maxOutput(text), Polish.TIMEOUT_MS).also { problem = it.problem }.text
-            else SendFinder.call(online!!, { Polish.claudeBody(text, online.model) }, { Polish.openAIBody(text, online.model) }, http, usage::addClaude, "polish", "keys")
-            val out = reply?.let { Polish.parse(it) }
-            AppLog.log("keys", "polish: $who answered in ${SystemClock.uptimeMillis() - t0} ms" + (problem?.let { " ($it)" } ?: ""))
-            (bar as? android.view.View)?.post {
-                when {
-                    out == null -> bar?.showMessage(getString(R.string.keys_polish_failed, problem ?: "no answer"))
-                    out == text.trim() || out == text -> bar?.showNote(getString(R.string.keys_polish_same))
-                    !Polish.acceptable(text, out) -> { AppLog.log("keys", "polish: changed too much, not used"); bar?.showMessage(getString(R.string.keys_polish_failed, "it changed too much")) }
-                    else -> putPolished(before, after, out, who)
-                }
-            }
-        }
-    }
-
-    private fun putPolished(before: String, after: String, out: String, who: String) {
-        val ic = currentInputConnection ?: return
-        val nowBefore = ic.getTextBeforeCursor(before.length, 0)?.toString()
-        val nowAfter = ic.getTextAfterCursor(after.length, 0)?.toString()
-        // typed on meanwhile, or moved: leave it
-        if (nowBefore != before || (after.isNotEmpty() && nowAfter != after)) { bar?.showMessage(getString(R.string.keys_polish_failed, "the text changed meanwhile")); return }
-        ownEdit()
-        ic.beginBatchEdit(); ic.deleteSurroundingText(before.length, after.length); ic.commitText(out, 1); ic.endBatchEdit()
-        polished = Polished(before + after, out)
-        pendingWord = null
-        lastFix = null
-        swipeAdded = null
-        lastSwipe = null
-        bar?.showNote(getString(R.string.keys_polish_done, who))
-    }
-
-    /** ⌫ right after a polish: the message as it was. */
-    private fun undoPolish(): Boolean {
-        val p = polished ?: return false
-        polished = null
-        val ic = currentInputConnection ?: return false
-        if (ic.getTextBeforeCursor(p.now.length, 0)?.toString() != p.now) return false
-        ownEdit()
-        ic.beginBatchEdit(); ic.deleteSurroundingText(p.now.length, 0); ic.commitText(p.was, 1); ic.endBatchEdit()
-        AppLog.log("keys", "⌫ put back the message as it was before the polish")
-        return true
-    }
-
     // ---------------------------------------------------------------- swipe typing (FUTO Swipe)
 
     /** Swipes are decoded one at a time, off the main thread. */
@@ -1036,7 +968,6 @@ class VoicebarService : InputMethodService(), Bar.Listener {
                 keyDuringDictation()
                 clearOffer()
                 contextFix = null
-                polished = null
                 // a space before it, unless it starts the field, a line, or follows a space or an opening bracket or quote
                 val before = ic.getTextBeforeCursor(1, 0)
                 val sep = if (before.isNullOrEmpty() || before.last().isWhitespace() || before.last() in "([{\"“‘") "" else " "
@@ -1092,7 +1023,6 @@ class VoicebarService : InputMethodService(), Bar.Listener {
         suggestionSpace = false
         clearOffer()
         contextFix = null
-        polished = null
         // a letter straight after a swiped word is the next word: a space between them
         if (com.ryderdavid.voicebar.voice.WordSuggester.spaceAfterSwipe(before, lastSwipe?.first, text)) {
             lastSwipe = null
@@ -1169,7 +1099,6 @@ class VoicebarService : InputMethodService(), Bar.Listener {
         suggestionSpace = false
         pendingWord = null
         contextFix = null
-        polished = null
         clearOffer()
         val (back, typed) = Marks.insertion(ic.getTextBeforeCursor(8, 0), mark)
         ic.beginBatchEdit()
@@ -1188,7 +1117,6 @@ class VoicebarService : InputMethodService(), Bar.Listener {
         swipeAdded = null
         clearOffer()
         contextFix = null
-        polished = null
         ic.beginBatchEdit()
         if (typed.isNotEmpty()) ic.deleteSurroundingText(typed.length, 0)
         ic.commitText("$word ", 1)
@@ -1858,9 +1786,8 @@ class VoicebarService : InputMethodService(), Bar.Listener {
 
     override fun onKey(key: Bar.Key, repeat: Boolean) {
         // ⌫ straight after the keyboard changed something by itself: put back what it was
-        if (key == Bar.Key.DELETE && !repeat && keysOpen && (undoPolish() || undoContextFix())) return
+        if (key == Bar.Key.DELETE && !repeat && keysOpen && undoContextFix()) return
         contextFix = null
-        polished = null
         pendingWord = null
         clearOffer()
         if (key == Bar.Key.DELETE && !repeat && deleteSwipe()) return

@@ -43,7 +43,6 @@ class PopKeysTest {
             override fun resizeTo(dp: Float, done: Boolean) { height = dp; resizes += dp to done }
             override fun handChanged(hand: PopKeys.Hand?) { out += "hand:$hand" }
             override fun offer(yes: Boolean) { out += "offer:$yes" }
-            override fun polish() { out += "polish" }
         })
         keys.layout(RectF(0f, -230f, 440f, 50f))
     }
@@ -510,12 +509,11 @@ class PopKeysTest {
         assertEquals(PopKeys.Page.NUMBERS, keys.page)
     }
 
-    @Test fun holdingEnterPolishesInsteadOfSending() {
+    @Test fun holdingEnterJustPressesIt() {
+        // nothing rewrites the message: a long press on ↵ is ↵
         val (x, y) = center(keys.testKind(PopKeys.Kind.ENTER)!!)
         keys.down(0, x, y); elapse(); keys.up(0, x, y)
-        assertEquals(listOf("polish"), out)
-        tapKind(PopKeys.Kind.ENTER)
-        assertEquals(listOf("polish", "ENTER"), out)
+        assertEquals(listOf("ENTER"), out)
     }
 
     @Test fun theOfferTakesTheStripAndAnswersEitherWay() {
