@@ -74,6 +74,40 @@ class DockView(context: Context, attrs: AttributeSet?) : View(context, attrs), K
     }
 
     private var palette = Palette(context)
+    /** The theme's own colors (the wallpaper's, on Android 12+). */
+    private var themePalette = palette
+    /** The app's color behind the bar, when the keyboard is matching it; null for the theme's own. */
+    private var appSeed: Int? = null
+    private var paletteFade: android.animation.ValueAnimator? = null
+    private fun wantedPalette() = appSeed?.let { Palette.seeded(it, themePalette) } ?: themePalette
+
+    override fun setAppColor(color: Int?) {
+        if (preview || color == appSeed) return
+        appSeed = color
+        val from = palette
+        val to = wantedPalette()
+        paletteFade?.cancel()
+        // a short fade, so a new app's color arrives rather than flashes
+        paletteFade = android.animation.ValueAnimator.ofFloat(0f, 1f).apply {
+            duration = PALETTE_FADE_MS
+            addUpdateListener { palette = from.mix(to, it.animatedValue as Float); invalidate() }
+            start()
+        }
+    }
+
+    override fun appColorLine(): Triple<Int, Int, Int>? {
+        if (preview || !isShown || width <= 0) return null
+        val loc = IntArray(2).also { getLocationOnScreen(it) }
+        val gap = dp(4f).toInt()
+        // floating: just above the pill; docked: just above the surface (below any see-through room)
+        val (top, left, right) = if (collapsed || freeFloat) {
+            val r = if (collapsed) collapsedPill() ?: return null else pillRect().apply { offset(0f, barTop) }
+            Triple(r.top, r.left, r.right)
+        } else Triple(floatRoom().toFloat(), 0f, width.toFloat())
+        val y = loc[1] + top.toInt() - gap
+        if (y < 0) return null
+        return Triple(y, loc[0] + left.toInt(), loc[0] + right.toInt())
+    }
     private val density = resources.displayMetrics.density
     private fun dp(v: Float) = v * density
 
@@ -311,7 +345,9 @@ class DockView(context: Context, attrs: AttributeSet?) : View(context, attrs), K
     }
 
     override fun reloadSettings() {
-        palette = Palette(context)
+        themePalette = Palette(context)
+        paletteFade?.cancel()
+        palette = wantedPalette()
         tiered = (previewColors ?: Prefs.get(context).getString(Prefs.BAR_COLORS, Prefs.DEFAULT_BAR_COLORS)) == Prefs.BAR_COLORS_TIERED
         abcTapGboard = Prefs.get(context).getString(Prefs.ABC_TAP, Prefs.DEFAULT_ABC_TAP) == Prefs.ABC_TAP_GBOARD
         keys.swipeEnabled = Prefs.get(context).getBoolean(Prefs.SWIPE_TYPING, Prefs.DEFAULT_SWIPE_TYPING)
@@ -989,7 +1025,7 @@ class DockView(context: Context, attrs: AttributeSet?) : View(context, attrs), K
         val (x0, w) = buttonSpan(width.toFloat())
         val pad = dp(6f)
         val gap = dp(5f)
-        val ew = (w - 2 * pad - 6 * gap) / 7
+        val ew = (w - 2 * pad - 6 * gap) / (6 + HERO_WEIGHT)
         val pw = dp(GRIP_DP) + gap + 5 * ew + 4 * gap + 2 * pad
         if (!freeFloat) return x0 + (w - pw) / 2 to pw
         // where it was dragged, kept on screen
@@ -1163,14 +1199,19 @@ class DockView(context: Context, attrs: AttributeSet?) : View(context, attrs), K
         val gap = dp(5f)
         val b = dp(40f)
         val y = (barH - b) / 2
-        // docked: seven equal keys, ☰ · own key · Cursor ABC Voice · own key · own key; floating: five,
-        // ☰ · Cursor ABC Voice · own key (the own key in ↵'s slot, so it stays put while dictating)
+        // docked: seven keys, ☰ · own key · Cursor ABC Voice · own key · own key, Voice the wider main
+        // one (Material 3 Expressive's connected group); floating: five equal ones, ☰ · Cursor ABC Voice ·
+        // own key (the own key in ↵'s slot, so it stays put while dictating)
         val n = if (inPill) 5 else 7
         // floating, the grip (⠿) comes first: drag it to move the pill
         val g = if (inPill) dp(GRIP_DP) + gap else 0f
         if (inPill && !(drawer == Drawer.KEYS && !talking)) items.add(Item("grip", Act.GRIP, rect(pad, y, dp(GRIP_DP), b)))
-        val ew = (w - 2 * pad - g - (n - 1) * gap) / n
-        fun slot(i: Int) = rect(pad + g + i * (ew + gap), y, ew, b)
+        val ew = (w - 2 * pad - g - (n - 1) * gap) / if (inPill) n.toFloat() else n - 1 + HERO_WEIGHT
+        fun slot(i: Int): RectF {
+            if (inPill) return rect(pad + g + i * (ew + gap), y, ew, b)
+            val c = 4 // Voice, docked
+            return rect(pad + i * (ew + gap) + (if (i > c) (HERO_WEIGHT - 1) * ew else 0f), y, if (i == c) ew * HERO_WEIGHT else ew, b)
+        }
         val c0 = if (inPill) 1 else 2 // where Cursor sits
         val more = slot(0)
         val cursorPill = slot(c0)
@@ -1200,7 +1241,7 @@ class DockView(context: Context, attrs: AttributeSet?) : View(context, attrs), K
                 // the keys right of Voice stay where they were. Tapping Cursor or ABC pauses the
                 // dictation for the pad or the keyboard. Polishing keeps the places, the keys ghosted.
                 val k = if (talking) 1f else GHOST
-                val out = c0 * (ew + gap)
+                val out = slot(c0).left - slot(0).left
                 items.add(Item("more", Act.MORE, RectF(more).apply { offset(-out, 0f) }, 0f))
                 if (!inPill) items.add(Item("space", Act.SPACE_ALT, slot(1).apply { offset(-out, 0f) }, 0f))
                 val talkAbc = slot(1)
@@ -3354,8 +3395,11 @@ class DockView(context: Context, attrs: AttributeSet?) : View(context, attrs), K
         canvas.save()
         // ghosted controls keep their full size; only coming and going scales them
         val s = 0.35f + 0.65f * (al / a.full).coerceAtMost(1f)
-        canvas.scale(s, s, r.centerX(), r.centerY())
         val down = pressed?.id == a.id
+        // pressed: it widens and rounds, sprung (Material 3 Expressive); the voice pill swiping doesn't
+        val p = pressSpring(a.id, down && !(a.act == Act.MIC && swiping), now)
+        canvas.scale(s * (1f + PRESS_WIDEN * p), s * (1f + PRESS_LIFT * p), r.centerX(), r.centerY())
+        shape = groupShape(a.id, r, p)
         when (a.act) {
             Act.MIC -> if (a.id == "notice") drawNotice(canvas, r, al, down)
                 else if (vert && a.id == "voice") drawUprightMic(canvas, r, al, now, down)
@@ -3365,7 +3409,65 @@ class DockView(context: Context, attrs: AttributeSet?) : View(context, attrs), K
             Act.TALK_PASTE -> drawClipPill(canvas, r, a.v[4], al, down)
             else -> drawRound(canvas, a.act, r, a.v[4], al, down)
         }
+        shape = null
         canvas.restore()
+    }
+
+    // ---------------------------------------------------------------- the connected group (Material 3 Expressive)
+
+    /** A control's press, sprung toward 1 while it's held and back to 0, a little past either way. */
+    private class PressSpring { var v = 0f; var vel = 0f; var at = 0L }
+    private val pressSprings = HashMap<String, PressSpring>()
+
+    private fun pressSpring(id: String, held: Boolean, now: Long): Float {
+        val sp = pressSprings[id] ?: if (held) PressSpring().also { it.at = now; pressSprings[id] = it } else return 0f
+        val target = if (held) 1f else 0f
+        var left = (now - sp.at).coerceIn(0L, 32L) / 1000f
+        sp.at = now
+        while (left > 0f) {
+            val h = min(left, 0.004f)
+            sp.vel += (PopKeys.SPRING_STIFFNESS * (target - sp.v) - PopKeys.SPRING_DAMPING * sp.vel) * h
+            sp.v += sp.vel * h
+            left -= h
+        }
+        if (abs(target - sp.v) < 0.003f && abs(sp.vel) < 0.02f) {
+            sp.v = target
+            if (!held) pressSprings.remove(id)
+        } else postInvalidateOnAnimation()
+        return sp.v
+    }
+
+    /**
+     * The docked bar at rest is one connected group: its buttons' inner corners small, the group's
+     * two ends round, and Voice, its main button, round all over. Null for any other control or
+     * layout (those are plain pills). [p] is the press: a pressed button rounds out into a pill.
+     */
+    private var shape: FloatArray? = null
+    private val shapePath = android.graphics.Path()
+
+    private fun groupShape(id: String, r: RectF, p: Float): FloatArray? {
+        if (inPill || drawer != Drawer.NONE || talking || voice == Bar.Voice.CLEANING || tiered) return null
+        val full = r.height() / 2
+        val inner = min(full, dp(GROUP_INNER_DP))
+        val (left, right) = when (id) {
+            "more" -> full to inner
+            "space", "cursor", "abc", "bksp" -> inner to inner
+            "enter" -> inner to full
+            else -> return null
+        }
+        val pc = p.coerceIn(0f, 1f)
+        val l = left + (full - left) * pc
+        val rr = right + (full - right) * pc
+        return floatArrayOf(l, l, rr, rr, rr, rr, l, l)
+    }
+
+    /** A control's background: its group shape when it has one, else the pill or rounded rect it always was. */
+    private fun drawBg(canvas: Canvas, r: RectF, corner: Float, paint: Paint) {
+        val radii = shape
+        if (radii == null) { canvas.drawRoundRect(r, corner, corner, paint); return }
+        shapePath.reset()
+        shapePath.addRoundRect(r, radii, android.graphics.Path.Direction.CW)
+        canvas.drawPath(shapePath, paint)
     }
 
     /**
@@ -3430,7 +3532,7 @@ class DockView(context: Context, attrs: AttributeSet?) : View(context, attrs), K
         }
         if (Color.alpha(bg) > 0) {
             fill.color = alpha(bg, al)
-            canvas.drawRoundRect(r, corner, corner, fill)
+            drawBg(canvas, r, corner, fill)
         }
         drawGlyph(canvas, act, r.centerX(), r.centerY(), dp(22f), alpha(fg, al))
     }
@@ -3448,7 +3550,7 @@ class DockView(context: Context, attrs: AttributeSet?) : View(context, attrs), K
     private fun drawClipPill(canvas: Canvas, r: RectF, corner: Float, al: Float, down: Boolean) {
         val pal = palette
         fill.color = alpha(if (down) ColorUtils.blendARGB(pal.diagonal, pal.onDiagonal, 0.14f) else pal.diagonal, al)
-        canvas.drawRoundRect(r, corner, corner, fill)
+        drawBg(canvas, r, corner, fill)
         val c = alpha(pal.onDiagonal, al)
         // one line: the paste glyph, then the start of the clipboard, ellipsized to fit
         val iw = dp(18f)
@@ -3466,24 +3568,21 @@ class DockView(context: Context, attrs: AttributeSet?) : View(context, attrs), K
     private fun drawPill(canvas: Canvas, r: RectF, corner: Float, al: Float, down: Boolean, act: Act) {
         val pal = palette
         val done = act == Act.CURSOR && drawer == Drawer.PAD
-        // with equal pills, Cursor and ABC take Voice's dark fill: the three modes stand apart from the keys
-        // while dictating they step back to the secondary tone, so the recording pill keeps the weight
-        val modeDark = drawer == Drawer.NONE && !tiered && !talking && voice != Bar.Voice.CLEANING
+        // the secondary tone like the bar's other keys: Voice, wider and in the strong color, leads the group
         val bg = when {
             tiered && done -> pal.letters
             tiered && down -> ColorUtils.blendARGB(pal.diagonal, pal.onDiagonal, 0.14f)
-            down && modeDark -> ColorUtils.blendARGB(pal.pressed, Color.BLACK, 0.18f)
-            down || done || modeDark -> pal.pressed
+            down || done -> pal.pressed
             else -> pal.diagonal
         }
         val fg = when {
             tiered && done -> pal.onLetters
             tiered -> pal.onDiagonal
-            down || done || modeDark -> pal.onPressed
+            down || done -> pal.onPressed
             else -> pal.onDiagonal
         }
         fill.color = alpha(bg, al)
-        canvas.drawRoundRect(r, corner, corner, fill)
+        drawBg(canvas, r, corner, fill)
         val label = context.getString(when {
             done -> R.string.dock_done
             act == Act.CURSOR -> R.string.dock_cursor
@@ -4362,6 +4461,15 @@ class DockView(context: Context, attrs: AttributeSet?) : View(context, attrs), K
         const val SWIPE_CONFIRM_MS = 300L
         /** Slide to send: the buzz starts this long after the mark's thunk, so the two don't blur. */
         const val THUNK_GAP_MS = 60L
+        /** The docked bar at rest: Voice's width against the other buttons'. */
+        const val HERO_WEIGHT = 1.6f
+        /** The connected group's inner corners. */
+        const val GROUP_INNER_DP = 9f
+        /** A pressed bar button widens this much, and grows this much taller. */
+        const val PRESS_WIDEN = 0.12f
+        const val PRESS_LIFT = 0.04f
+        /** The fade from one app's colors to the next. */
+        const val PALETTE_FADE_MS = 220L
         /** Slide to send: a let-go flick counts from this fast (dp per ms)... */
         const val FLICK_SEND_DP_PER_MS = 0.6f
         /** ...from at least this share of the way to the mark, if its speed would carry it there in [FLICK_CARRY_MS]. */

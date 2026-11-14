@@ -659,8 +659,11 @@ class PopKeys(private val host: Host) {
         }
         drawStrip(canvas, pal, al)
         val pressedKeys = touches.values.filter { !it.done && it.choices == null && !it.swiping }.mapNotNull { it.key }.toSet()
-        for (row in rows) for (k in row) if (k.kind != Kind.SPACER) drawKey(canvas, pal, al, k, k in pressedKeys)
-        if (hand != null) for (k in handKeys) drawKey(canvas, pal, al, k, k in pressedKeys)
+        if (stepSprings(pressedKeys)) host.invalidate()
+        for (row in rows) for (k in row) if (k.kind != Kind.SPACER && springs[k] == null) drawKey(canvas, pal, al, k, k in pressedKeys)
+        if (hand != null) for (k in handKeys) if (springs[k] == null) drawKey(canvas, pal, al, k, k in pressedKeys)
+        // keys mid-press last, so one growing past its edges goes over its neighbours
+        for ((k, _) in springs) if (k.kind != Kind.SPACER && (rows.any { k in it } || k in handKeys)) drawKey(canvas, pal, al, k, k in pressedKeys)
         // what's under each finger, larger, above it (letters only)
         for (t in touches.values) {
             val k = t.key ?: continue
@@ -702,15 +705,18 @@ class PopKeys(private val host: Host) {
             val r = slots[i]
             val best = i == 1
             label.typeface = if (best) Typeface.DEFAULT_BOLD else Typeface.DEFAULT
-            label.color = alpha(if (best) pal.onBloomKey else pal.onCardinal, al)
+            label.color = alpha(if (best) pal.onDiagonal else pal.onCardinal, al)
             var shown = word
-            while (shown.length > 1 && label.measureText(shown) > r.width() - host.dp(12f)) shown = shown.dropLast(1)
+            while (shown.length > 1 && label.measureText(shown) > r.width() - host.dp(28f)) shown = shown.dropLast(1)
             if (shown != word) shown = shown.dropLast(1) + "…"
-            canvas.drawText(shown, r.centerX(), r.centerY() - (label.ascent() + label.descent()) / 2, label)
-            if (i > 0) {
-                fill.color = alpha(pal.outline, al)
-                canvas.drawRect(r.left, r.top + host.dp(10f), r.left + max(1f, host.dp(1f)), r.bottom - host.dp(10f), fill)
+            // the best word sits in a filled pill (Expressive's emphasis), so no dividers are needed
+            if (best) {
+                val hw = min(r.width() / 2 - host.dp(4f), label.measureText(shown) / 2 + host.dp(16f))
+                val hh = min(r.height() / 2 - host.dp(5f), host.dp(15f))
+                fill.color = alpha(pal.diagonal, al)
+                canvas.drawRoundRect(r.centerX() - hw, r.centerY() - hh, r.centerX() + hw, r.centerY() + hh, hh, hh, fill)
             }
+            canvas.drawText(shown, r.centerX(), r.centerY() - (label.ascent() + label.descent()) / 2, label)
         }
         label.typeface = Typeface.DEFAULT
     }
@@ -735,30 +741,87 @@ class PopKeys(private val host: Host) {
         label.typeface = Typeface.DEFAULT
     }
 
+    // ---------------------------------------------------------------- the press (Material 3 Expressive)
+
+    /** A key's press, sprung: 0 at rest, 1 pressed, a little past either way as it settles. */
+    private class Spring { var v = 0f; var vel = 0f; var target = 0f }
+    private val springs = LinkedHashMap<Key, Spring>()
+    private var springAt = 0L
+
+    /** The pressed keys' springs moved on to now; true while any is still moving. */
+    private fun stepSprings(pressed: Set<Key>): Boolean {
+        val now = android.os.SystemClock.uptimeMillis()
+        val dt = (now - springAt).coerceIn(0L, 32L) / 1000f
+        springAt = now
+        for (k in pressed) if (k.kind != Kind.SPACER) springs.getOrPut(k) { Spring() }.target = 1f
+        var moving = false
+        val it = springs.entries.iterator()
+        while (it.hasNext()) {
+            val (k, s) = it.next()
+            if (k !in pressed) s.target = 0f
+            var left = dt
+            while (left > 0f) {
+                val h = min(left, 0.004f)
+                s.vel += (SPRING_STIFFNESS * (s.target - s.v) - SPRING_DAMPING * s.vel) * h
+                s.v += s.vel * h
+                left -= h
+            }
+            if (abs(s.target - s.v) < 0.003f && abs(s.vel) < 0.02f) {
+                s.v = s.target; s.vel = 0f
+                if (s.target == 0f) it.remove()
+            } else moving = true
+        }
+        return moving
+    }
+
     private fun drawKey(canvas: Canvas, pal: Palette, al: Float, k: Key, down: Boolean) {
         val r = k.rect
         val fn = k.kind != Kind.CHAR && k.kind != Kind.SPACE
-        var bg = when {
+        // shift on (for a letter, or locked): the tertiary color
+        val shiftOn = k.kind == Kind.SHIFT && shift != Shift.OFF
+        val bg = when {
             k.kind == Kind.ENTER -> pal.pressed
+            shiftOn -> pal.letters
             fn -> pal.diagonal
             else -> pal.bloomKey
         }
         val fg = when {
             k.kind == Kind.ENTER -> pal.onPressed
+            shiftOn -> pal.onLetters
             fn -> pal.onDiagonal
             else -> pal.onBloomKey
         }
-        if (down) bg = ColorUtils.blendARGB(bg, fg, 0.14f)
-        // the bottom corners (?123 or ABC, and ↵) are the bar's own pills, rounding with the card's
-        // corners; the rest are traditional keys
-        val corner = k.kind == Kind.ENTER || k === rows.lastOrNull()?.firstOrNull()
-        val rad = if (corner) r.height() / 2 else keyRadius
-        // a hairline of shade under each key
-        fill.color = alpha(Color.BLACK, al * (if (pal.dark) 0.30f else 0.08f))
-        canvas.drawRoundRect(r.left, r.top + host.dp(1f), r.right, r.bottom + host.dp(1f), rad, rad, fill)
-        fill.color = alpha(bg, al)
+        // shapes: ?123 or ABC a pill (with the card's corner), ↵ a bold rounded square, the other
+        // function keys rounder than the letters; a press rounds any of them into a pill
+        val page = k === rows.lastOrNull()?.firstOrNull()
+        val rest = when {
+            page -> r.height() / 2
+            k.kind == Kind.ENTER -> r.height() * ENTER_ROUNDNESS
+            fn -> min(r.height() / 2, keyRadius * FN_ROUNDNESS)
+            else -> keyRadius
+        }
+        val p = springs[k]?.v ?: if (down) 1f else 0f
+        val pc = p.coerceIn(0f, 1f)
+        val rad = rest + (min(r.width(), r.height()) / 2 - rest) * pc
+        // letters fill with the strong color as they're pressed; the rest deepen a step
+        val pressBg = if (k.kind == Kind.CHAR) pal.pressed else ColorUtils.blendARGB(bg, fg, 0.16f)
+        val pressFg = if (k.kind == Kind.CHAR) pal.onPressed else fg
+        val bgNow = ColorUtils.blendARGB(bg, pressBg, pc)
+        val fgNow = ColorUtils.blendARGB(fg, pressFg, pc)
+        val grow = 1f + (if (k.kind == Kind.SPACE) 0.02f else PRESS_GROW) * p
+        canvas.save()
+        canvas.scale(grow, if (k.kind == Kind.SPACE) 1f - 0.06f * p else grow, r.centerX(), r.centerY())
+        // a hairline of shade under each key, deeper as it lifts
+        fill.color = alpha(Color.BLACK, al * (if (pal.dark) 0.30f else 0.08f) * (1f + 1.5f * pc))
+        canvas.drawRoundRect(r.left, r.top + host.dp(1f + 2f * pc), r.right, r.bottom + host.dp(1f + 2f * pc), rad, rad, fill)
+        fill.color = alpha(bgNow, al)
         canvas.drawRoundRect(r, rad, rad, fill)
-        val c = alpha(fg, al)
+        try { drawKeyFace(canvas, al, k, fgNow, fg) } finally { canvas.restore() }
+    }
+
+    private fun drawKeyFace(canvas: Canvas, al: Float, k: Key, fgNow: Int, fg: Int) {
+        val r = k.rect
+        val c = alpha(fgNow, al)
         when (k.kind) {
             Kind.CHAR -> {
                 val s = if (upper) k.label.uppercase() else k.label
@@ -999,6 +1062,15 @@ class PopKeys(private val host: Host) {
             else -> 12f
         }
         const val PREVIEW_DP = 56f
+        /** The press spring: quick, with a little overshoot and no wobble (about 300 ms to settle). */
+        const val SPRING_STIFFNESS = 900f
+        const val SPRING_DAMPING = 33f
+        /** How much a pressed key grows. */
+        const val PRESS_GROW = 0.08f
+        /** ↵'s corners as a share of its height: a rounded square, not a pill. */
+        const val ENTER_ROUNDNESS = 0.32f
+        /** Function keys' corners, against the letters'. */
+        const val FN_ROUNDNESS = 1.75f
         /** The offer's ✕, at the strip's start. */
         const val OFFER_NO_DP = 44f
         private const val OFFER_YES = -2

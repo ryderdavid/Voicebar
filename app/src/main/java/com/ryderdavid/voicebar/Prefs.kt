@@ -23,6 +23,9 @@ object Prefs {
     /** Swipe to send (or cancel) needs a hold at the mark until it thunks; off, reaching the mark (or a flick toward it) is enough. */
     const val SEND_HOLD = "send_hold"
     const val DEFAULT_SEND_HOLD = true
+    /** The keyboard and bar take their colors from the app behind them (needs the way-back service, which can read the screen). */
+    const val MATCH_APP_COLOR = "match_app_color"
+    const val DEFAULT_MATCH_APP_COLOR = true
     const val DEFAULT_SEND_CHECK = true
     const val DEFAULT_SEND_FINDER = false
     /** The Send button the finder found for an app, by package ([SendFinder.spot]); dropped when it stops sending. */

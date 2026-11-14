@@ -1,41 +1,181 @@
 package com.ryderdavid.voicebar
 
 import android.content.Context
+import androidx.core.graphics.ColorUtils
+import kotlin.math.atan2
+import kotlin.math.cos
+import kotlin.math.hypot
+import kotlin.math.sin
 
 /**
- * Material 3 tonal roles for the keyboard. On Android 12+ the resources point at the system's
+ * Material 3 tonal roles for the keyboard. On Android 12+ the theme resources point at the system's
  * dynamic (wallpaper) palette; older versions get a fixed blue palette. Light and dark come from
  * the values / values-night resource split.
+ *
+ * [seeded] builds the same roles from one color instead: the app's own color, read just above the
+ * bar, so the keyboard sits in the app rather than on a gray band under it.
  */
-class Palette(context: Context) {
-    val disc = context.getColor(R.color.bk_surface_container)
-    val cardinal = context.getColor(R.color.bk_surface_container_highest)
-    val onCardinal = context.getColor(R.color.bk_on_surface_variant)
-    val diagonal = context.getColor(R.color.bk_secondary_container)
-    val onDiagonal = context.getColor(R.color.bk_on_secondary_container)
-    val letters = context.getColor(R.color.bk_tertiary_container)
-    val onLetters = context.getColor(R.color.bk_on_tertiary_container)
-    val center = context.getColor(R.color.bk_primary_container)
-    val onCenter = context.getColor(R.color.bk_on_primary_container)
-    val pressed = context.getColor(R.color.bk_primary)
-    val onPressed = context.getColor(R.color.bk_on_primary)
-    val navStrip = context.getColor(R.color.bk_nav_strip)
-    val discard = context.getColor(R.color.bk_error_container)
-    val onDiscard = context.getColor(R.color.bk_on_error_container)
-    val error = context.getColor(R.color.bk_error)
-    val onError = context.getColor(R.color.bk_on_error)
-    val bloomKey = context.getColor(R.color.bk_surface_bright)
-    val onBloomKey = context.getColor(R.color.bk_on_surface)
-    val command = context.getColor(R.color.bk_command)
-    val onCommand = context.getColor(R.color.bk_on_command)
-    val outline = context.getColor(R.color.bk_outline_variant)
-
+class Palette private constructor(
+    val disc: Int, val cardinal: Int, val onCardinal: Int,
+    val diagonal: Int, val onDiagonal: Int,
+    val letters: Int, val onLetters: Int,
+    val center: Int, val onCenter: Int,
+    val pressed: Int, val onPressed: Int,
+    val navStrip: Int,
+    val discard: Int, val onDiscard: Int, val error: Int, val onError: Int,
+    val bloomKey: Int, val onBloomKey: Int,
+    val command: Int, val onCommand: Int,
+    val outline: Int,
     /** Dark mode (the menu's surfaces need more separation there). */
-    val dark = (context.resources.configuration.uiMode and android.content.res.Configuration.UI_MODE_NIGHT_MASK) == android.content.res.Configuration.UI_MODE_NIGHT_YES
+    val dark: Boolean,
+) {
+    constructor(context: Context) : this(
+        disc = context.getColor(R.color.bk_surface_container),
+        cardinal = context.getColor(R.color.bk_surface_container_highest),
+        onCardinal = context.getColor(R.color.bk_on_surface_variant),
+        diagonal = context.getColor(R.color.bk_secondary_container),
+        onDiagonal = context.getColor(R.color.bk_on_secondary_container),
+        letters = context.getColor(R.color.bk_tertiary_container),
+        onLetters = context.getColor(R.color.bk_on_tertiary_container),
+        center = context.getColor(R.color.bk_primary_container),
+        onCenter = context.getColor(R.color.bk_on_primary_container),
+        pressed = context.getColor(R.color.bk_primary),
+        onPressed = context.getColor(R.color.bk_on_primary),
+        navStrip = context.getColor(R.color.bk_nav_strip),
+        discard = context.getColor(R.color.bk_error_container),
+        onDiscard = context.getColor(R.color.bk_on_error_container),
+        error = context.getColor(R.color.bk_error),
+        onError = context.getColor(R.color.bk_on_error),
+        bloomKey = context.getColor(R.color.bk_surface_bright),
+        onBloomKey = context.getColor(R.color.bk_on_surface),
+        command = context.getColor(R.color.bk_command),
+        onCommand = context.getColor(R.color.bk_on_command),
+        outline = context.getColor(R.color.bk_outline_variant),
+        dark = (context.resources.configuration.uiMode and android.content.res.Configuration.UI_MODE_NIGHT_MASK) ==
+            android.content.res.Configuration.UI_MODE_NIGHT_YES,
+    )
+
     /**
      * The ⋮ menu uses the settings screens' pair: a solid surface-container panel ([disc]) with
      * surface-bright cards ([tile]), so it separates the same way in light and dark. (It used to be a
      * see-through panel, which in dark mode mixed out to the cards' own tone.)
      */
-    val tile = bloomKey
+    val tile get() = bloomKey
+
+    /** Part way from this palette to [to] ([t] 0 to 1), for a short fade when the app's color changes. */
+    fun mix(to: Palette, t: Float): Palette {
+        if (t <= 0f) return this
+        if (t >= 1f) return to
+        fun m(a: Int, b: Int) = ColorUtils.blendARGB(a, b, t)
+        return Palette(
+            m(disc, to.disc), m(cardinal, to.cardinal), m(onCardinal, to.onCardinal),
+            m(diagonal, to.diagonal), m(onDiagonal, to.onDiagonal),
+            m(letters, to.letters), m(onLetters, to.onLetters),
+            m(center, to.center), m(onCenter, to.onCenter),
+            m(pressed, to.pressed), m(onPressed, to.onPressed),
+            m(navStrip, to.navStrip),
+            m(discard, to.discard), m(onDiscard, to.onDiscard), m(error, to.error), m(onError, to.onError),
+            m(bloomKey, to.bloomKey), m(onBloomKey, to.onBloomKey),
+            m(command, to.command), m(onCommand, to.onCommand),
+            m(outline, to.outline),
+            if (t < 0.5f) dark else to.dark,
+        )
+    }
+
+    companion object {
+        /**
+         * The keyboard's roles built from [seed], the app's color behind the bar. The bar's surface is
+         * the seed itself; the keys are a lighter (or, on a dark app, a lighter-than-the-surface) tone
+         * of its hue, the function keys a mid tone, and the strong keys a deep (or, dark, a light)
+         * tone. A gray app takes its accents from [theme] instead, so ↵ and the recording pill still
+         * have color. Red for throwing away, and the command purple, stay the theme's.
+         */
+        fun seeded(seed: Int, theme: Palette): Palette {
+            val s = Lab.of(seed or 0xFF000000.toInt())
+            val dark = s.l < 50.0
+            // the accents' hue: the app's own, unless it's nearly gray
+            val accent = if (s.c >= MIN_CHROMA) s else Lab.of(theme.pressed)
+            val ac = accent.c
+            val h = accent.h
+            val tert = h + Math.toRadians(60.0)
+            fun tone(l: Double, c: Double, hue: Double = s.h) = Lab.color(l.coerceIn(0.0, 100.0), c, hue)
+            val sc = s.c
+            return if (!dark) Palette(
+                disc = seed or 0xFF000000.toInt(),
+                cardinal = tone(s.l - 7, sc * 1.05),
+                onCardinal = tone(30.0, minOf(sc, 10.0)),
+                diagonal = tone(minOf(86.0, s.l - 12).coerceAtLeast(74.0), maxOf(ac * 0.6, 14.0), h),
+                onDiagonal = tone(12.0, minOf(maxOf(ac * 0.5, 10.0), 24.0), h),
+                letters = tone(88.0, 22.0, tert),
+                onLetters = tone(12.0, 14.0, tert),
+                center = tone(88.0, maxOf(ac * 0.8, 24.0), h),
+                onCenter = tone(12.0, 20.0, h),
+                pressed = tone(40.0, maxOf(ac, 38.0), h),
+                onPressed = 0xFFFFFFFF.toInt(),
+                navStrip = seed or 0xFF000000.toInt(),
+                discard = theme.discard, onDiscard = theme.onDiscard, error = theme.error, onError = theme.onError,
+                bloomKey = tone(maxOf(s.l + 5, 97.0).coerceAtMost(99.0), sc * 0.3),
+                onBloomKey = tone(10.0, minOf(sc, 6.0)),
+                command = theme.command, onCommand = theme.onCommand,
+                outline = tone(s.l - 13, sc * 0.7),
+                dark = false,
+            ) else Palette(
+                disc = seed or 0xFF000000.toInt(),
+                cardinal = tone(s.l + 6, sc * 1.05),
+                onCardinal = tone(80.0, minOf(sc, 10.0)),
+                diagonal = tone((s.l + 22).coerceIn(28.0, 40.0), maxOf(ac * 0.6, 14.0), h),
+                onDiagonal = tone(90.0, minOf(maxOf(ac * 0.4, 8.0), 18.0), h),
+                letters = tone(32.0, 22.0, tert),
+                onLetters = tone(90.0, 12.0, tert),
+                center = tone(30.0, maxOf(ac * 0.7, 24.0), h),
+                onCenter = tone(90.0, 16.0, h),
+                pressed = tone(80.0, maxOf(ac * 0.8, 30.0), h),
+                onPressed = tone(20.0, maxOf(ac * 0.6, 28.0), h),
+                navStrip = seed or 0xFF000000.toInt(),
+                discard = theme.discard, onDiscard = theme.onDiscard, error = theme.error, onError = theme.onError,
+                bloomKey = tone((s.l + 14).coerceAtLeast(26.0), sc * 0.55),
+                onBloomKey = tone(93.0, minOf(sc, 6.0)),
+                command = theme.command, onCommand = theme.onCommand,
+                outline = tone(s.l + 12, sc * 0.6),
+                dark = true,
+            )
+        }
+
+        /** Below this (CIELAB chroma) an app counts as gray, and the accents keep the theme's hue. */
+        const val MIN_CHROMA = 4.0
+    }
+
+    /** A color in CIELAB by lightness, chroma and hue (radians). */
+    internal class Lab(val l: Double, val c: Double, val h: Double) {
+        companion object {
+            fun of(color: Int): Lab {
+                val out = DoubleArray(3)
+                ColorUtils.colorToLAB(color, out)
+                return Lab(out[0], hypot(out[1], out[2]), atan2(out[2], out[1]))
+            }
+
+            /** The nearest displayable color: chroma is eased off until it fits, so the lightness holds. */
+            fun color(l: Double, c: Double, h: Double): Int {
+                var chroma = c
+                repeat(12) {
+                    val a = chroma * cos(h)
+                    val b = chroma * sin(h)
+                    val xyz = DoubleArray(3)
+                    ColorUtils.LABToXYZ(l, a, b, xyz)
+                    if (inGamut(xyz)) return ColorUtils.XYZToColor(xyz[0], xyz[1], xyz[2])
+                    chroma *= 0.8
+                }
+                return ColorUtils.LABToColor(l, 0.0, 0.0)
+            }
+
+            private fun inGamut(xyz: DoubleArray): Boolean {
+                val x = xyz[0] / 100; val y = xyz[1] / 100; val z = xyz[2] / 100
+                val r = x * 3.2406 + y * -1.5372 + z * -0.4986
+                val g = x * -0.9689 + y * 1.8758 + z * 0.0415
+                val b = x * 0.0557 + y * -0.2040 + z * 1.0570
+                val e = -0.002
+                return r >= e && g >= e && b >= e && r <= 1.002 && g <= 1.002 && b <= 1.002
+            }
+        }
+    }
 }

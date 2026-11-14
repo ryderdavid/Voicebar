@@ -59,4 +59,11 @@ interface KeyboardSurface {
     fun showHeld(message: String, onTap: () -> Unit) = showMessage(message, onTap)
     fun reset()
     fun reloadSettings()
+    /** The app's color behind the bar, to build the keyboard's colors from; null for the theme's own. */
+    fun setAppColor(color: Int?) {}
+    /**
+     * Where to read the app's color: a line just above what Voicebar shows, in screen coordinates
+     * (y, and the span across); null when nothing is showing.
+     */
+    fun appColorLine(): Triple<Int, Int, Int>? = null
 }

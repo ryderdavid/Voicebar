@@ -232,6 +232,10 @@
     <string name="dock_swipe_cancel">Cancel</string>
     <string name="dock_let_go_send">Let go to send</string>
     <string name="dock_let_go_cancel">Let go to cancel</string>
+    <string name="match_app_color_group">Colors</string>
+    <string name="match_app_color">Match the app’s color</string>
+    <string name="match_app_color_summary">The bar and keyboard take their colors from the app above them, so they sit in it instead of on a gray band. Apps that block screenshots keep the usual colors.</string>
+    <string name="match_app_color_needs_service">Needs the way-back button’s accessibility service (it’s what can see the app’s color). Until it’s on, the bar keeps the usual colors.</string>
     <string name="send_hold">Hold to send</string>
     <string name="send_hold_on">Swipe the dictating pill right and hold it there: it buzzes, then thunks, and letting go sends. Let go before the thunk and nothing happens. Cancel (left) works the same way.</string>
     <string name="send_hold_off">Slide to send: swipe the dictating pill right to the mark (it thunks) and let go, or just flick it that way. Cancel (left) works the same way.</string>

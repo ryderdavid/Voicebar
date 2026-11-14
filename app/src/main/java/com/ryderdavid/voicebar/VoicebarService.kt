@@ -710,8 +710,54 @@ class VoicebarService : InputMethodService(), Bar.Listener {
     private var suggestionSpace = false
     private var lastSpaceAt = 0L
 
+    // ---------------------------------------------------------------- the app's color behind the bar
+
+    /** The colors read so far, by app and orientation, so a field in a known app opens in its color at once. */
+    private val appColors = HashMap<String, Int>()
+    /** The app (and orientation) the bar's colors are for now. */
+    private var appColorFor: String? = null
+    private var appColorReads = 0
+    private val appColorRead = Runnable { readAppColor() }
+
+    /**
+     * The keyboard's colors from the app behind it: a known app's at once, then read off the screen
+     * once the app has made room for the bar (twice, for apps that settle late). The theme's own
+     * when it's switched off, or without the way-back service (only it can read the screen).
+     */
+    private fun matchAppColor() {
+        val b = bar ?: return
+        val v = b as? View ?: return
+        v.removeCallbacks(appColorRead)
+        if (!Prefs.get(this).getBoolean(Prefs.MATCH_APP_COLOR, Prefs.DEFAULT_MATCH_APP_COLOR) || GboardButtonService.running == null) {
+            appColorFor = null
+            b.setAppColor(null)
+            return
+        }
+        val key = "${currentInputEditorInfo?.packageName}/${resources.configuration.orientation}"
+        if (key != appColorFor) { appColorFor = key; b.setAppColor(appColors[key]) }
+        appColorReads = 2
+        v.postDelayed(appColorRead, APP_COLOR_FIRST_MS)
+    }
+
+    private fun readAppColor() {
+        val svc = GboardButtonService.running ?: return
+        val key = appColorFor ?: return
+        val line = bar?.appColorLine() ?: return
+        if (--appColorReads > 0) (bar as? View)?.postDelayed(appColorRead, APP_COLOR_AGAIN_MS)
+        svc.sampleAppColor(line.first, line.second, line.third) { c ->
+            if (key != appColorFor || !inputShown) return@sampleAppColor
+            // pure black is what an app that blocks screenshots shows: its colors aren't known
+            val color = c?.takeIf { it != 0xFF000000.toInt() }
+            if (color == null) appColors.remove(key) else appColors[key] = color
+            AppLog.log("look", "app color: " + (color?.let { String.format("#%06X", it and 0xFFFFFF) } ?: "none (the screen couldn't be read)"))
+            bar?.setAppColor(color)
+        }
+    }
+
     override fun onKeysShown(open: Boolean) {
         keysOpen = open
+        // what's just above the bar moves with the keyboard: read it again
+        matchAppColor()
         if (open) {
             updateKeys()
             // the swipe models take a moment to load: now, so the first swipe doesn't wait
@@ -1625,6 +1671,7 @@ class VoicebarService : InputMethodService(), Bar.Listener {
             bar?.reset()
         }
         getSystemService(ClipboardManager::class.java)?.let { it.removePrimaryClipChangedListener(clipListener); it.addPrimaryClipChangedListener(clipListener) }
+        matchAppColor()
         // just switched back from Gboard with the return button, or "listen as soon as a text box
         // opens" is on (and this is a new field, not a password): go straight to listening
         val fromGboard = SystemClock.uptimeMillis() < GboardReturn.voiceUntil
@@ -1685,6 +1732,7 @@ class VoicebarService : InputMethodService(), Bar.Listener {
 
     override fun onFinishInputView(finishingInput: Boolean) {
         inputShown = false
+        (bar as? View)?.removeCallbacks(appColorRead)
         // held words were for this message box: leaving it throws them away
         if (heldShown) { heldShown = false; bar?.hideVoice() }
         hideTip()
@@ -2524,6 +2572,10 @@ private const val SEND_RETRY_MS = 200L
 
 /** After the dictation lands, a moment for the app to see the text before Send is pressed. */
 private const val SEND_DELAY_MS = 200L
+/** The app's color is read this long after a field opens or the keyboard moves (the app has made room by then)… */
+private const val APP_COLOR_FIRST_MS = 450L
+/** …and once more this much later, for apps that settle late. */
+private const val APP_COLOR_AGAIN_MS = 1200L
 /** Reaching ElevenLabs ahead of a dictation: at most this often, and logged when slower than this. */
 private const val SPEECH_WARM_EVERY_MS = 60_000L
 private const val MIC_CHECK_CHUNKS = 20

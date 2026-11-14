@@ -409,6 +409,7 @@ private fun LookPage(setup: SettingsActivity.Setup, onBack: () -> Unit) {
     val setBarKeyEnter = { v: String -> barKeyEnter = v; prefs.edit { putString(Prefs.BAR_KEY_ENTER, v) } }
     var barStyle by remember { mutableStateOf(prefs.getString(Prefs.BAR_STYLE, Prefs.DEFAULT_BAR_STYLE) ?: Prefs.DEFAULT_BAR_STYLE) }
     val setBarStyle = { v: String -> barStyle = v; prefs.edit { putString(Prefs.BAR_STYLE, v) } }
+    var matchAppColor by remember { mutableStateOf(prefs.getBoolean(Prefs.MATCH_APP_COLOR, Prefs.DEFAULT_MATCH_APP_COLOR)) }
     var gboardReturn by remember { mutableStateOf(prefs.getString(Prefs.GBOARD_RETURN, Prefs.DEFAULT_GBOARD_RETURN) ?: Prefs.DEFAULT_GBOARD_RETURN) }
     val setGboardReturn = { v: String -> gboardReturn = v; prefs.edit { putString(Prefs.GBOARD_RETURN, v) } }
     val context = LocalContext.current
@@ -418,6 +419,15 @@ private fun LookPage(setup: SettingsActivity.Setup, onBack: () -> Unit) {
         group(R.string.bar_style, listOf(
             { BarStyleOption(stringResource(R.string.bar_style_docked), stringResource(R.string.bar_style_docked_summary), Prefs.BAR_STYLE_DOCKED, barStyle != Prefs.BAR_STYLE_FLOATING) { setBarStyle(Prefs.BAR_STYLE_DOCKED) } },
             { BarStyleOption(stringResource(R.string.bar_style_floating), stringResource(R.string.bar_style_floating_summary), Prefs.BAR_STYLE_FLOATING, barStyle == Prefs.BAR_STYLE_FLOATING) { setBarStyle(Prefs.BAR_STYLE_FLOATING) } },
+        ))
+        // the bar and keyboard in the app's own color (read off the screen by the way-back service)
+        group(R.string.match_app_color_group, listOf<@Composable () -> Unit>(
+            {
+                val canRead = GboardButtonService.isEnabled(context)
+                SwitchRow(stringResource(R.string.match_app_color),
+                    stringResource(if (canRead) R.string.match_app_color_summary else R.string.match_app_color_needs_service),
+                    matchAppColor) { matchAppColor = it; prefs.edit { putBoolean(Prefs.MATCH_APP_COLOR, it) } }
+            },
         ))
         // the bar's four own keys, either side of Cursor · ABC · Voice: each can be anything
         run {

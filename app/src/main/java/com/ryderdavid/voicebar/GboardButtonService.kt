@@ -621,6 +621,48 @@ class GboardButtonService : AccessibilityService() {
         }
     }
 
+    /**
+     * The app's color just above Voicebar's bar, for the keyboard to match: the most common color
+     * along two lines a few pixels apart, [y] and a little above, from [x0] to [x1] (screen
+     * coordinates), so a chat bubble or an icon there doesn't win. [done] gets null when the screen
+     * can't be read (an app that blocks screenshots, or too old an Android).
+     */
+    fun sampleAppColor(y: Int, x0: Int, x1: Int, done: (Int?) -> Unit) {
+        if (Build.VERSION.SDK_INT < 30) { done(null); return }
+        val now = SystemClock.uptimeMillis()
+        // the platform allows about three screenshots a second, shared with Gboard's color
+        val wait = 400 - (now - lastSample)
+        if (wait > 0) { main.postDelayed({ sampleAppColor(y, x0, x1, done) }, wait + 20); return }
+        lastSample = now
+        val ok = runCatching {
+            takeScreenshot(Display.DEFAULT_DISPLAY, mainExecutor, object : TakeScreenshotCallback {
+                override fun onSuccess(result: ScreenshotResult) {
+                    val buffer = result.hardwareBuffer
+                    val hw = Bitmap.wrapHardwareBuffer(buffer, result.colorSpace)
+                    val bmp = hw?.copy(Bitmap.Config.ARGB_8888, false)
+                    hw?.recycle()
+                    buffer.close()
+                    if (bmp == null) { done(null); return }
+                    val left = x0.coerceIn(0, bmp.width - 1)
+                    val right = x1.coerceIn(left + 1, bmp.width)
+                    val span = right - left
+                    val samples = ArrayList<Int>(32)
+                    for (row in listOf(y, y - dp(4f).toInt())) {
+                        val yy = row.coerceIn(0, bmp.height - 1)
+                        for (i in 1..16) samples += bmp.getPixel((left + span * i / 17).coerceIn(0, bmp.width - 1), yy) or 0xFF000000.toInt()
+                    }
+                    bmp.recycle()
+                    // near-identical shades count together (anti-aliasing, gradients a step apart)
+                    val color = samples.groupingBy { it and 0xFFF8F8F8.toInt() }.eachCount().maxByOrNull { it.value }?.key
+                    done(color?.let { c -> samples.first { (it and 0xFFF8F8F8.toInt()) == c } })
+                }
+
+                override fun onFailure(errorCode: Int) { done(null) }
+            })
+        }.isSuccess
+        if (!ok) done(null)
+    }
+
     /* ---------------------------------------------------------------- floating bubble */
 
     private val bubbleSize get() = dp(BUBBLE_DP).toInt()

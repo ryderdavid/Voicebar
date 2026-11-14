@@ -120,13 +120,13 @@ class DockViewTest {
         idle(20)
     }
 
-    @Test fun atRestSevenEqualButtonsInOneRow() {
+    @Test fun atRestSevenButtonsInOneRowWithVoiceTheWideOne() {
         assertEquals((52 * d).toInt(), dock.height)
         val order = listOf(DockView.Act.MORE, DockView.Act.SPACE_ALT, DockView.Act.CURSOR, DockView.Act.KEYBOARD, DockView.Act.MIC, DockView.Act.BACKSPACE, DockView.Act.ENTER)
         val rects = order.map { assertNotNull(dock.testItem(it), "$it") }
         rects.zipWithNext().forEach { (a, b) -> assertTrue(a.right < b.left, "⋮ · space · Cursor ABC Voice · ⌫ · ↵") }
-        rects.forEach { assertEquals(rects[0].width(), it.width(), 0.5f) }
-        assertTrue(abs(rects[3].centerX() - dock.width / 2f) < 2 * d, "ABC sits dead center")
+        rects.forEachIndexed { i, it -> assertEquals(rects[0].width() * (if (i == 4) 1.6f /* Voice's weight */ else 1f), it.width(), 0.5f, "Voice is the group's main button") }
+        assertTrue(rects.first().left < 8 * d && rects.last().right > dock.width - 8 * d, "edge to edge")
         dock.testSetBottomInset((24 * d).toInt())
         relayout()
         assertEquals((76 * d).toInt(), dock.height, "plus the navigation area under it, in the same surface")
@@ -147,7 +147,7 @@ class DockViewTest {
     }
 
     @Test fun floatingIsASmallPillOfMenuCursorAbcVoiceAndOneOwnKey() {
-        val docked = assertNotNull(dock.testItem(DockView.Act.MIC))
+        val docked = assertNotNull(dock.testItem(DockView.Act.MORE))
         floating()
         assertEquals(activity.resources.displayMetrics.heightPixels, dock.height, "the whole screen, see-through: it can be moved anywhere")
         val (content, touch) = assertNotNull(dock.floatingInsets())
@@ -1358,13 +1358,13 @@ class DockViewTest {
         relayout()
     }
 
-    @Test fun equalBarHasSevenEqualPillsInOrder() {
+    @Test fun equalBarHasSevenPillsInOrderWithVoiceTheWideOne() {
         useEqualBar()
         val order = listOf(DockView.Act.MORE, DockView.Act.SPACE_ALT, DockView.Act.CURSOR, DockView.Act.KEYBOARD,
             DockView.Act.MIC, DockView.Act.BACKSPACE, DockView.Act.ENTER).map { assertNotNull(dock.testItem(it), "$it is on the bar") }
         for (i in 1 until order.size) {
             assertTrue(order[i - 1].right < order[i].left, "left to right in order")
-            assertEquals(order[0].width(), order[i].width(), 0.5f)
+            assertEquals(order[0].width() * (if (i == 4) 1.6f /* Voice's weight */ else 1f), order[i].width(), 0.5f)
         }
     }
 
