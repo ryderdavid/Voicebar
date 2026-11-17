@@ -191,6 +191,7 @@ class DictationController(
         if (state != State.IDLE) return false
         val t = transcriberFactory() ?: return false.also { ui.onError("Set up speech recognition in Voicebar settings: an ElevenLabs key, or Parakeet on the phone") }
         val id = ++session
+        com.ryderdavid.voicebar.NativeHeapLog.event("dictation.start")
         committed.clear()
         partial = ""
         cut.clear()
@@ -248,6 +249,7 @@ class DictationController(
     /** The finger lifted: finish and type the text, or throw it away when [cancel]. */
     fun stop(cancel: Boolean) {
         if (state != State.LISTENING) return
+        com.ryderdavid.voicebar.NativeHeapLog.event(if (cancel) "dictation.cancel" else "dictation.finish")
         audio.stop()
         val t = transcriber ?: return
         if (cancel) {
@@ -307,6 +309,7 @@ class DictationController(
     }
 
     private fun deliver(tagged: String) {
+        com.ryderdavid.voicebar.NativeHeapLog.event("dictation.result")
         runCatching { ui.onHeardAll(heard().joinToString(" ")) }
         state = State.IDLE
         ui.onFormatting(emptySet())
@@ -320,6 +323,7 @@ class DictationController(
     /** Drops anything in flight, e.g. when the text field goes away. */
     fun abort() {
         if (state == State.IDLE) return
+        com.ryderdavid.voicebar.NativeHeapLog.event("dictation.abort")
         session++
         audio.stop()
         transcriber?.cancel()

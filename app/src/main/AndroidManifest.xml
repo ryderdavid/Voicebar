@@ -38,6 +38,9 @@
         android:supportsRtl="true"
         android:theme="@style/Theme.Voicebar">
 
+        <!-- Let an authorized ADB shell sample native allocation stacks with Perfetto/heapprofd. -->
+        <profileable android:shell="true" />
+
         <!-- the cleanup model on the phone (LiteRT-LM) runs on the GPU through the vendor's OpenCL -->
         <uses-native-library android:name="libOpenCL.so" android:required="false" />
         <uses-native-library android:name="libvndksupport.so" android:required="false" />

@@ -23,6 +23,16 @@ class LearnedFixes {
     private val declined = HashSet<String>()
     /** Words changed for the next one and put back with ⌫: never changed that way again. */
     private val refused = HashSet<String>()
+    /** A semantic undo rejects that phrase, not the same word substitution in every sentence. */
+    private val refusedContexts = LinkedHashSet<String>()
+    private fun contextKey(context: String, replacement: String): String =
+        java.security.MessageDigest.getInstance("SHA-256").digest((context + "\u0000" + norm(replacement)).toByteArray())
+            .joinToString("") { "%02x".format(it) }
+    @Synchronized fun refuseContext(context: String, replacement: String) {
+        refusedContexts += contextKey(context, replacement)
+        while (refusedContexts.size > 256) refusedContexts.remove(refusedContexts.first())
+    }
+    @Synchronized fun refusedContext(context: String, replacement: String) = contextKey(context, replacement) in refusedContexts
 
     private fun key(from: String, to: String) = norm(from) + "\u0000" + norm(to)
     private fun norm(w: String) = w.lowercase().replace('’', '\'')
@@ -74,16 +84,18 @@ class LearnedFixes {
         .put("counts", JSONObject(counts as Map<*, *>))
         .put("declined", JSONArray(declined.sorted()))
         .put("refused", JSONArray(refused.sorted()))
+        .put("refusedContexts", JSONArray(refusedContexts.toList()))
         .toString()
 
     @Synchronized fun load(json: String?) {
-        learned.clear(); counts.clear(); declined.clear(); refused.clear()
+        learned.clear(); counts.clear(); declined.clear(); refused.clear(); refusedContexts.clear()
         runCatching {
             val o = JSONObject(json ?: return)
             o.optJSONObject("learned")?.let { l -> for (k in l.keys()) learned[k] = l.getString(k) }
             o.optJSONObject("counts")?.let { c -> for (k in c.keys()) counts[k] = c.getInt(k) }
             o.optJSONArray("declined")?.let { a -> for (i in 0 until a.length()) declined += a.getString(i) }
             o.optJSONArray("refused")?.let { a -> for (i in 0 until a.length()) refused += a.getString(i) }
+            o.optJSONArray("refusedContexts")?.let { a -> for (i in maxOf(0, a.length() - 256) until a.length()) refusedContexts += a.getString(i) }
         }
     }
 

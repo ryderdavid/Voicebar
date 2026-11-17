@@ -120,6 +120,9 @@ object Prefs {
     /** Voicebar's keyboard puts a word right on space when it was clearly a slip (⌫ puts it back). */
     const val AUTOCORRECT = "autocorrect"
     const val DEFAULT_AUTOCORRECT = true
+    /** Ryder explicitly enabled sentence checks through the already configured cleanup provider. */
+    const val CLOUD_TYPING = "cloud_typing_semantics"
+    const val DEFAULT_CLOUD_TYPING = true
     /**
      * The language model autocorrect (and swipe typing) weighs the words before with: FUTO's small
      * built-in one, SmolLM2 (downloaded when chosen), or none (taps and how common a word is only).

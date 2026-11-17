@@ -12,7 +12,8 @@ import kotlin.test.assertNull
 class AutocorrectTest {
     private val s: WordSuggester by lazy {
         val lines = File("src/main/assets/words_en.txt").readLines().filter { it.contains('\t') }
-        WordSuggester(lines.map { it.substringBefore('\t') }, freqs = IntArray(lines.size) { lines[it].substringAfter('\t').trim().toInt() })
+        WordSuggester(lines.map { it.substringBefore('\t') }, freqs = IntArray(lines.size) { lines[it].substringAfter('\t').trim().toInt() },
+            spelling = File("src/main/assets/spelling_en.txt").readLines())
     }
 
     // a 430-wide keyboard: keys 38 wide with 5 between, 46 tall with 8 between
@@ -39,7 +40,7 @@ class AutocorrectTest {
         assertEquals("you", fix("yoi", "you"))
         assertEquals("hello", fix("hrllo", "hello"))
         assertEquals("work", fix("wprk", "work"))
-        assertEquals("and", fix("ane", "and"), "'ane' is in the list, but rare")
+        assertEquals("and", fix("ane", "and"), "frequency-list membership is separate from spelling validity")
         assertEquals("good", fix("giod", "good"))
     }
 
@@ -62,7 +63,7 @@ class AutocorrectTest {
     @Test fun yourOwnWordsAreLeftAlone() {
         val own = WordSuggester(listOf("the"), freqs = intArrayOf(255))
         own.learn("thw"); own.learn("thw")
-        assertNull(own.correct("thw", "thw".map { center(it) }, grid))
+        assertEquals("the", own.correct("thw", "thw".map { center(it) }, grid), "passive repetition must not teach a typo as correct")
         val kept = WordSuggester(listOf("the"), freqs = intArrayOf(255))
         assertEquals("the", kept.correct("thw", "thw".map { center(it) }, grid))
         kept.keep("thw")
@@ -70,10 +71,10 @@ class AutocorrectTest {
     }
 
     @Test fun aTapInTheMiddleOfAKeyIsTrustedUnlessTheWordsUnambiguous() {
-        // "tine" and "makr": dead on n and r, so maybe meant; out toward m and e, time and make
+        // Valid words wait for semantics; an unambiguous typo can be repaired even with centered taps.
         assertNull(fix("tine", "tine"))
-        assertEquals("time", fix("tine", "time"))
-        assertNull(fix("makr", "makr"))
+        assertNull(fix("tine", "time"), "a real word requires sentence context")
+        assertEquals("make", fix("makr", "makr"))
         assertEquals("make", fix("makr", "make"))
         // "wjat" is nothing else, wherever j was hit
         assertEquals("what", fix("wjat", "wjat"))
@@ -92,9 +93,9 @@ class AutocorrectTest {
         return s.correct(typed, taps, grid, lm, realWordsToo)
     }
 
-    @Test fun withAWordModelARealWordCanBeASlip() {
+    @Test fun aRealWordWaitsForSentenceContextEvenWhenThePrefixModelPrefersAnother() {
         // "I'm not finding or": both taps out toward i and t, and the words before want "it"
-        assertEquals("it", fixWith(likes("it"), "or", "it"))
+        assertNull(fixWith(likes("it"), "or", "it"))
         // taps squarely on o and r: meant, whatever the model thinks
         assertNull(fixWith(likes("it"), "or", "or"))
         // no words before, or no model: a real word stays
@@ -122,7 +123,7 @@ class AutocorrectTest {
     @Test fun aWordPutBackIsKeptThroughASaveEvenWithAModel() {
         val one = WordSuggester(listOf("it", "or"), freqs = intArrayOf(218, 198))
         val taps = "or".map { c -> center(c).let { t -> center(if (c == 'o') 'i' else 't').let { u -> Tap(t.x + (u.x - t.x) * 0.45f, t.y + (u.y - t.y) * 0.45f) } } }
-        assertEquals("it", one.correct("or", taps, grid, likes("it")))
+        assertNull(one.correct("or", taps, grid, likes("it")))
         one.keep("or")
         val two = WordSuggester(listOf("it", "or"), freqs = intArrayOf(218, 198)).apply { load(one.save()) }
         assertNull(two.correct("or", taps, grid, likes("it")), "put back once with ⌫: it's meant")
@@ -144,13 +145,4 @@ class AutocorrectTest {
         assertEquals(listOf(t1), trail.forWord("a"))
     }
 
-    @Test fun onlyFieldsThatWantCorrectionsGetThem() {
-        val text = android.text.InputType.TYPE_CLASS_TEXT
-        kotlin.test.assertTrue(com.ryderdavid.voicebar.KeyFixes.autocorrects(text))
-        kotlin.test.assertTrue(com.ryderdavid.voicebar.KeyFixes.autocorrects(text or android.text.InputType.TYPE_TEXT_FLAG_CAP_SENTENCES or android.text.InputType.TYPE_TEXT_VARIATION_SHORT_MESSAGE))
-        for (v in listOf(android.text.InputType.TYPE_TEXT_VARIATION_PASSWORD, android.text.InputType.TYPE_TEXT_VARIATION_EMAIL_ADDRESS,
-                android.text.InputType.TYPE_TEXT_VARIATION_URI, android.text.InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS))
-            kotlin.test.assertFalse(com.ryderdavid.voicebar.KeyFixes.autocorrects(text or v), "$v")
-        kotlin.test.assertFalse(com.ryderdavid.voicebar.KeyFixes.autocorrects(android.text.InputType.TYPE_CLASS_NUMBER))
-    }
 }

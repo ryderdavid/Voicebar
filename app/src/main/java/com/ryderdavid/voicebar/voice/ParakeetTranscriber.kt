@@ -115,6 +115,7 @@ class Segmenter(
 
 /** Silero VAD (bundled, 0.6 MB) through sherpa-onnx. */
 class SileroGate(context: Context) : SpeechGate {
+    init { com.ryderdavid.voicebar.NativeHeapLog.event("parakeet.vad.load.begin") }
     private val vad = Vad(context.assets, VadModelConfig(
         sileroVadModelConfig = SileroVadModelConfig(
             model = "vad/silero_vad.onnx",
@@ -127,11 +128,15 @@ class SileroGate(context: Context) : SpeechGate {
         sampleRate = 16000,
         numThreads = 1,
     ))
+    init { com.ryderdavid.voicebar.NativeHeapLog.event("parakeet.vad.load.end") }
     override fun accept(samples: FloatArray) = vad.acceptWaveform(samples)
     override val speaking get() = vad.isSpeechDetected()
     override fun poll(): FloatArray? = if (vad.empty()) null else vad.front().samples.also { vad.pop() }
     override fun flush() = vad.flush()
-    override fun release() = vad.release()
+    override fun release() {
+        vad.release()
+        com.ryderdavid.voicebar.NativeHeapLog.event("parakeet.vad.release.end")
+    }
 }
 
 /**

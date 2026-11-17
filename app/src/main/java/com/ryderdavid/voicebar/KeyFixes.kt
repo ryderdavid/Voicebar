@@ -18,22 +18,6 @@ object KeyFixes {
         "couldve" to "could've", "shouldve" to "should've", "aint" to "ain't",
     )
 
-    /**
-     * Whether a field of [inputType] (EditorInfo's) wants its words corrected: text, but not a
-     * password, an email address, a web address, a filter, or a field that asks for no suggestions.
-     */
-    fun autocorrects(inputType: Int): Boolean {
-        val t = android.text.InputType.TYPE_MASK_CLASS and inputType
-        if (t != android.text.InputType.TYPE_CLASS_TEXT) return false
-        if (inputType and android.text.InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS != 0) return false
-        return (inputType and android.text.InputType.TYPE_MASK_VARIATION) !in setOf(
-            android.text.InputType.TYPE_TEXT_VARIATION_PASSWORD, android.text.InputType.TYPE_TEXT_VARIATION_VISIBLE_PASSWORD,
-            android.text.InputType.TYPE_TEXT_VARIATION_WEB_PASSWORD, android.text.InputType.TYPE_TEXT_VARIATION_EMAIL_ADDRESS,
-            android.text.InputType.TYPE_TEXT_VARIATION_WEB_EMAIL_ADDRESS, android.text.InputType.TYPE_TEXT_VARIATION_URI,
-            android.text.InputType.TYPE_TEXT_VARIATION_FILTER,
-        )
-    }
-
     /** [word] fixed, in the case it was typed in; null when it's fine as it is. */
     fun fix(word: String): String? {
         if (word.isEmpty()) return null

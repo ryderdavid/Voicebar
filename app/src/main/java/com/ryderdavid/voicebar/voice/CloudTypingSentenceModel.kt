@@ -1,0 +1,99 @@
+package com.ryderdavid.voicebar.voice
+
+import android.content.Context
+import com.ryderdavid.voicebar.CleanupModels
+import com.ryderdavid.voicebar.Prefs
+import okhttp3.*
+import okhttp3.MediaType.Companion.toMediaType
+import okhttp3.RequestBody.Companion.toRequestBody
+import org.json.JSONArray
+import org.json.JSONObject
+import java.io.IOException
+import java.util.concurrent.CountDownLatch
+import java.util.concurrent.TimeUnit
+
+/** Uses the user's existing provider credentials; never sends screen context or logs typed text. */
+class CloudTypingSentenceModel(
+    private val choice: (Context) -> CleanupModels.Choice? = { context ->
+        CleanupModels.resolve(context)?.let { selected -> selected.copy(model =
+            if (selected.provider == CleanupModels.Provider.ANTHROPIC) ANTHROPIC_MODEL else OPENAI_MODEL) }
+    },
+    private val client: OkHttpClient = OkHttpClient.Builder().callTimeout(12, TimeUnit.SECONDS).build(),
+    private val endpoint: ((CleanupModels.Provider) -> String)? = null,
+    /** Claude's effort for the check (how long it thinks): chosen by measured speed and catches (openspec space-slips, model-eval.md). */
+    private val effort: String = ANTHROPIC_EFFORT,
+) : TypingSentenceModel {
+    @Volatile private var retryAt = 0L
+    override fun available(context: Context) = Prefs.get(context).getBoolean(Prefs.CLOUD_TYPING, Prefs.DEFAULT_CLOUD_TYPING)
+    override fun remote(context: Context) = true
+
+    override fun check(context: Context, text: String, preserved: Collection<String>, before: String, active: () -> Boolean): TypingSentenceModel.Reply {
+        fun enabled() = active() && available(context)
+        if (!enabled() || text.length > TypingCleanup.MAX_INPUT || android.os.SystemClock.uptimeMillis() < retryAt)
+            return TypingSentenceModel.Reply(null, false)
+        val selected = choice(context) ?: return TypingSentenceModel.Reply(null, false)
+        val openai = selected.provider == CleanupModels.Provider.OPENAI
+        val body = if (openai) JSONObject().put("model", selected.model)
+            .put("instructions", TypingCleanup.SYSTEM).put("input", TypingCleanup.user(text, preserved, before))
+            .put("reasoning", JSONObject().put("effort", "medium")).put("max_output_tokens", 2048).put("store", false)
+        // A light edit still needs meaning resolved before the final text is emitted.
+        else JSONObject().put("model", selected.model).put("max_tokens", 4096)
+            .put("thinking", JSONObject().put("type", "adaptive"))
+            .put("output_config", JSONObject().put("effort", effort))
+            .put("system", TypingCleanup.SYSTEM)
+            .put("messages", JSONArray().put(JSONObject().put("role", "user").put("content", TypingCleanup.user(text, preserved, before))))
+        val url = endpoint?.invoke(selected.provider) ?: if (openai) "https://api.openai.com/v1/responses" else "https://api.anthropic.com/v1/messages"
+        val request = Request.Builder().url(url).apply {
+            if (openai) header("Authorization", "Bearer ${selected.key}")
+            else { header("x-api-key", selected.key); header("anthropic-version", "2023-06-01") }
+        }.post(body.toString().toRequestBody("application/json".toMediaType())).build()
+        if (!enabled()) return TypingSentenceModel.Reply(null, false)
+        val call = client.newCall(request)
+        val done = CountDownLatch(1)
+        var responseText: String? = null
+        var status = 0
+        call.enqueue(object : Callback {
+            override fun onFailure(call: Call, e: IOException) { done.countDown() }
+            override fun onResponse(call: Call, response: Response) {
+                try {
+                    response.use {
+                        status = it.code
+                        if (it.isSuccessful) responseText = it.body?.source()?.let { source ->
+                            source.request(64 * 1024L + 1)
+                            if (source.buffer.size <= 64 * 1024L) source.readUtf8() else null
+                        }
+                    }
+                } catch (_: IOException) { responseText = null }
+                finally { done.countDown() }
+            }
+        })
+        try {
+            while (!done.await(50, TimeUnit.MILLISECONDS)) if (!enabled()) return TypingSentenceModel.Reply(null, false)
+            if (!enabled()) return TypingSentenceModel.Reply(null, false)
+            val raw = responseText
+            if (status !in 200..299 || raw == null) {
+                android.util.Log.i("VoicebarSemantic", "model=${selected.model} http=$status completed=false")
+                retryAt = android.os.SystemClock.uptimeMillis() + if (status == 429) 30_000L else 5000L
+                return TypingSentenceModel.Reply(null, false)
+            }
+            val parsed = runCatching {
+                if (openai) OpenAICleanupRequest.text(raw).takeIf { JSONObject(raw).optString("status") == "completed" }
+                else {
+                    val json = JSONObject(raw)
+                    if (json.optString("stop_reason") != "end_turn") null
+                    else json.getJSONArray("content").let { a -> (0 until a.length()).mapNotNull { i ->
+                        a.optJSONObject(i)?.takeIf { it.optString("type") == "text" }?.optString("text")
+                    }.joinToString("") }
+                }
+            }.getOrNull()
+            android.util.Log.i("VoicebarSemantic", "model=${selected.model} http=$status completed=${!parsed.isNullOrBlank()}")
+            return TypingSentenceModel.Reply(parsed, !parsed.isNullOrBlank())
+        } finally { call.cancel() }
+    }
+
+    companion object {
+        const val ANTHROPIC_MODEL = "claude-opus-5-5"
+        const val ANTHROPIC_EFFORT = "high"
+        const val OPENAI_MODEL = "gpt-6.1-sol"
+    }
+}

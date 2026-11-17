@@ -1,5 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
+    <string name="cloud_typing">Clean up typing</string>
+    <string name="cloud_typing_summary">Lightly clean up each sentence or clause, or after a two-second pause. Uses Opus or GPT Sol through your cleanup provider. Highlight while checking; flash corrected words. Backspace undoes. Private and sensitive fields stay local.</string>
     <string name="app_name">Voicebar</string>
     <string name="ime_name">Voicebar</string>
     <string name="subtype_en_us">English (US)</string>
@@ -140,7 +142,7 @@
     <string name="word_model_download_now">Download now</string>
     <string name="word_model_try_again">Try again</string>
     <string name="word_model_smol_remove">Remove SmolLM2 (free %1$d MB)</string>
-    <string name="word_model_footnote">The keyboard picks the model itself: SmolLM2 once it’s on the phone, FUTO’s small built-in one until then (Powered by FUTO Swipe). A word is changed only when the taps and the words around agree it was a slip; ⌫ straight after puts back what you typed.</string>
+    <string name="word_model_footnote">The keyboard picks the model itself: SmolLM2 once it’s on the phone, FUTO’s small built-in one until then (Powered by FUTO Swipe). Spelling corrections appear immediately; context can refine the suggestions. Space accepts the highlighted correction, and ⌫ straight after puts back what you typed.</string>
     <string name="swipe_typing_summary">Slide across the letters of a word without lifting. Powered by FUTO Swipe.</string>
     <string name="abc_tap_keys">Tap for Voicebar\'s keyboard</string>
     <string name="abc_tap_keys_summary">A full keyboard with suggestions pops up and takes over the bar\'s row; pull its handle down to bring the bar back. Hold ABC for Gboard.</string>
@@ -202,7 +204,7 @@
     <string name="gboard_return_bar">Bar on top of Gboard</string>
     <string name="gboard_return_bar_summary">A strip in Gboard\'s own color, joined to its top edge, that says Tap to return</string>
     <string name="gboard_return_mic_key">In Gboard\'s voice-key spot</string>
-    <string name="gboard_return_mic_key_summary">Covers Gboard\'s voice key wherever Gboard puts it. With Gboard\'s voice key off, it takes the right-hand mirror of Gboard\'s ⊞ button, if that spot is free.</string>
+    <string name="gboard_return_mic_key_summary">Uses Gboard\'s initial voice-key position and stays there until the keyboard closes or the screen rotates. With its voice key off, it starts in a free spot on the top row.</string>
     <string name="gboard_return_bubble">Floating mic bubble</string>
     <string name="gboard_return_bubble_summary">A mic bubble above Gboard; drag it anywhere</string>
     <string name="gboard_ready">Turned on. Hold ABC to switch to it for typing.</string>
@@ -211,7 +213,7 @@
     <string name="help_cursor_title">Cursor pad</string>
     <string name="help_menu">Undo, cut, copy, paste and select all; paste what\'s on the clipboard, from any app; your recent dictations; docked or floating (and, floating, shrinking it to the record pill); another keyboard; and settings.</string>
     <string name="help_menu_title">The ☰ menu</string>
-    <string name="help_type">Tap ABC and Voicebar\'s keyboard pops up: suggestions across the top, hold a key for its accents or number, slide on space to move the cursor, double-tap shift for caps lock. It takes over the bar\'s row, so its bottom row is the usual one, with ⋮ next to ?123 for the bar\'s menu (hold it for Gboard). Pull the handle at the top down to put the voice bar back. Hold ABC and Gboard takes over instead (Look switches the two). Tap to return on Gboard (or the mic in its voice-key spot, or the floating mic) brings Voicebar back, already listening.</string>
+    <string name="help_type">Tap ABC and Voicebar\'s keyboard pops up: suggestions across the top, hold a key for its accents or number, hold space and slide to move the cursor, flick right on space for the middle suggestion, two spaces for a period, double-tap shift for caps lock. It takes over the bar\'s row, so its bottom row is the usual one, with ⋮ next to ?123 for the bar\'s menu (hold it for Gboard). Pull the handle at the top down to put the voice bar back. Hold ABC and Gboard takes over instead (Look switches the two). Tap to return on Gboard (or the mic in its voice-key spot, or the floating mic) brings Voicebar back, already listening.</string>
     <string name="help_type_title">Type</string>
     <string name="help_format_title">Say the formatting</string>
     <string name="help_format">Say \"title case\", the words, then \"end title case\": The Lord of the Rings. Say \"quote\" … \"end quote\" for quotation marks and \"open paren\" … \"close paren\" for parentheses. Quotes and parentheses need both ends (so \"get me a quote\" stays words); title case ends by itself when you finish. Say \"literal quote\" for the word.</string>

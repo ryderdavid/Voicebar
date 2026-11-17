@@ -24,6 +24,8 @@ class Dictionary internal constructor(private val file: File?) {
         val learned: Boolean = true,
     )
 
+    @Volatile var revision = 0L
+        private set
     private val entries = mutableListOf<Entry>()
 
     init { load() }
@@ -104,6 +106,7 @@ class Dictionary internal constructor(private val file: File?) {
 
     /** Reads the file again (after an import replaced it). */
     @Synchronized fun reload() {
+        revision++
         entries.clear()
         load()
     }
@@ -123,6 +126,7 @@ class Dictionary internal constructor(private val file: File?) {
     }
 
     private fun save() {
+        revision++
         val f = file ?: return
         val arr = JSONArray()
         for (e in entries) arr.put(JSONObject().put("term", e.term).put("heard", JSONArray(e.heard)).put("vocabulary", e.vocabulary)

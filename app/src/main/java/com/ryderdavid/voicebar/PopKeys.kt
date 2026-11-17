@@ -34,11 +34,14 @@ class PopKeys(private val host: Host) {
         fun haptic(type: Int)
         /** Type [text] at the cursor (a character, or a space). */
         fun type(text: String)
+        fun spacePressed() {}
+        fun spaceReleased() {}
         /** ⌫, ↵, and the cursor moves of a slide on space. */
         fun key(key: Bar.Key, repeat: Boolean)
         /** A suggestion was tapped: it replaces the word being typed. */
         fun suggest(word: String)
         /** Back to the voice bar (the handle pulled down). */
+        fun voice() {}
         fun close()
         /** The ⋮ key: the bar's menu, rising from [anchor] (the key, in bar coordinates). */
         fun menu(anchor: android.graphics.RectF)
@@ -88,6 +91,9 @@ class PopKeys(private val host: Host) {
     var suggestions: List<String> = emptyList()
         set(v) { field = v; host.invalidate() }
 
+    var correctionPending = false
+        set(v) { field = v; host.invalidate() }
+
     /**
      * An offer across the suggestions in their place ("Always “words” for “wires”?"): a tap takes
      * it, ✕ at its start declines it. Null for the suggestions.
@@ -102,6 +108,9 @@ class PopKeys(private val host: Host) {
      */
     var letterOdds: FloatArray? = null
 
+    /** How likely the word being typed ends here, for space against the letters above it ([tapKey]); null to go by place. */
+    var spaceOdds: Float? = null
+
     /**
      * One-handed: the keys against this edge, [ONE_HAND_SHARE] of the panel's width (at most
      * [ONE_HAND_MAX_DP]); null for full width.
@@ -110,6 +119,7 @@ class PopKeys(private val host: Host) {
         set(v) {
             if (field == v) return
             field = v
+            cachedLetterGrid = null
             cancel()
             if (!card.isEmpty) layout(card)
             host.invalidate()
@@ -150,8 +160,10 @@ class PopKeys(private val host: Host) {
     private val card = RectF()
     private val handle = RectF()
     private val strip = RectF()
+    private val voiceButton = RectF()
     private val slots = List(3) { RectF() }
     private var rows: List<List<Key>> = emptyList()
+    private var cachedLetterGrid: com.ryderdavid.voicebar.voice.KeyGrid? = null
     /** Where the keys are across the panel: all of it, or one-handed, the part against [hand]'s edge. */
     private var keysLeft = 0f
     private var keysRight = 0f
@@ -163,6 +175,7 @@ class PopKeys(private val host: Host) {
     private fun chars(s: String, subs: String? = null) = s.mapIndexed { i, c -> Key(Kind.CHAR, c.toString(), subs?.getOrNull(i)?.toString() ?: "") }
 
     private fun build() {
+        cachedLetterGrid = null
         val back = Key(Kind.BACK, "⌫", flex = 1.5f)
         val enter = Key(Kind.ENTER, "↵", flex = 1.5f)
         val space = Key(Kind.SPACE, " ", flex = 4f)
@@ -193,8 +206,13 @@ class PopKeys(private val host: Host) {
     /** The keys' corner radius for the keyboard as laid out ([keyRadiusDp]). */
     private var keyRadius = 0f
 
+    /** Enter's resting corner radius at the current keyboard height. */
+    val enterRadius: Float get() = rows.flatten().firstOrNull { it.kind == Kind.ENTER }
+        ?.rect?.height()?.times(ENTER_ROUNDNESS) ?: 0f
+
     /** Lays the keys out in [panel], the open panel's rectangle (in the bar's coordinates). */
     fun layout(panel: RectF) {
+        if (card != panel) cachedLetterGrid = null
         card.set(panel)
         val side = host.dp(6f)
         val gap = host.dp(KEY_GAP_DP)
@@ -206,7 +224,8 @@ class PopKeys(private val host: Host) {
         keyRadius = host.dp(keyRadiusDp(kw / host.dp(1f)))
         // the handle takes touches all the way across; the suggestions stay over the keys
         handle.set(card.left, card.top, card.right, card.top + host.dp(HANDLE_DP))
-        strip.set(keysLeft, handle.bottom, keysRight, handle.bottom + host.dp(STRIP_DP))
+        voiceButton.set(keysRight - host.dp(48f), handle.bottom, keysRight, handle.bottom + host.dp(STRIP_DP))
+        strip.set(keysLeft, handle.bottom, voiceButton.left, voiceButton.bottom)
         val sw = strip.width() / 3
         for (i in 0..2) slots[i].set(strip.left + i * sw, strip.top, strip.left + (i + 1) * sw, strip.bottom)
         val top = strip.bottom + host.dp(4f)
@@ -256,8 +275,12 @@ class PopKeys(private val host: Host) {
     private inner class Touch(val id: Int, var key: Key?, val x0: Float, val y0: Float) {
         /** Its key went in already (a second thumb came down, or ⌫ acts on the way down). */
         var done = false
+        /** A rolling thumb can finish Space before its finger actually lifts. */
+        var spaceFinished = false
         var sliding = false
         var slideX = 0f
+        /** When the finger came down: a quick flick right on Space puts in the next word. */
+        var downAt = 0L
         var onHandle = false
         /** The handle held still: it's the resize grip, and the height it started from and where. */
         var resizing = false
@@ -272,11 +295,13 @@ class PopKeys(private val host: Host) {
         var lastY = y0
         var lastAt = android.os.SystemClock.uptimeMillis()
         var speed = 0f
+        var onVoice = false
         var slot = -1
         /** Held: the choices above the key, which one's under the finger. */
         var choices: List<String>? = null
         val choiceRects = mutableListOf<RectF>()
         var hot = -1
+        var defaultHot = -1
         val hold = Runnable { held(this) }
         /** Where the finger has been, in the bar's coordinates and at what time, for a swipe. */
         val path = mutableListOf(Triple(x0, y0, android.os.SystemClock.uptimeMillis()))
@@ -297,6 +322,7 @@ class PopKeys(private val host: Host) {
     }
 
     private val touches = LinkedHashMap<Int, Touch>()
+    val touchActive get() = touches.isNotEmpty()
     private var lastShiftTap = Long.MIN_VALUE / 2
 
     /**
@@ -306,9 +332,30 @@ class PopKeys(private val host: Host) {
      */
     fun contains(x: Float, y: Float) = !card.isEmpty && y >= card.top && y < card.bottom
 
+    /** Low taps on the bottom letters get the gap and a small strip at Space's upper edge.
+     * This is geometric, independent of word predictions; Space's center stays unchanged.
+     */
+    private fun letterAboveSpace(x: Float, y: Float): Key? {
+        if (page != Page.LETTERS) return null
+        val space = rows.lastOrNull()?.firstOrNull { it.kind == Kind.SPACE } ?: return null
+        if (x < space.rect.left || x >= space.rect.right ||
+            y >= space.rect.top + min(host.dp(SPACE_TOP_GUARD_DP), space.rect.height() * 0.15f)) return null
+        var nearest: Key? = null
+        var distance = Float.POSITIVE_INFINITY
+        for (key in rows.getOrNull(2) ?: return null) if (key.isLetter()) {
+            val d = abs(key.rect.centerX() - x)
+            if (d < distance) { nearest = key; distance = d }
+        }
+        nearest ?: return null
+        if (y < nearest.rect.bottom || x < nearest.rect.left - host.dp(KEY_GAP_DP) / 2 ||
+            x > nearest.rect.right + host.dp(KEY_GAP_DP) / 2) return null
+        return nearest
+    }
+
     private fun keyAt(x: Float, y: Float): Key? {
         // one-handed, the room beside the keys has only its own two: a tap anywhere else there is nothing
         if (inRoom(x)) return handKeys.firstOrNull { RectF(it.rect).apply { inset(-host.dp(6f), -host.dp(ROW_GAP_DP) / 2) }.contains(x, y) }
+        letterAboveSpace(x, y)?.let { return it }
         val all = rows.flatten().filter { it.kind != Kind.SPACER }
         // inside a key, else the nearest one (the gaps between keys still type)
         all.firstOrNull { it.rect.contains(x, y) }?.let { return it }
@@ -330,7 +377,10 @@ class PopKeys(private val host: Host) {
      * neighbors' edges, and the unlikely ones' shrink (as iOS and Gboard do).
      */
     private fun tapKey(x: Float, y: Float): Key? {
+        if (!inRoom(x)) spaceBorder(x, y)?.let { return it }
         val base = keyAt(x, y) ?: return null
+        // A rescued low tap belongs to the physical letter above, not a prediction next to it.
+        if (base.isLetter() && y >= base.rect.bottom) return base
         val odds = letterOdds
         if (odds == null || odds.size != 26 || page != Page.LETTERS || !base.isLetter()) return base
         val r = base.rect
@@ -350,6 +400,39 @@ class PopKeys(private val host: Host) {
         return best
     }
 
+    /**
+     * At the border between space and the letters above it, both are weighed: how near the tap is to
+     * each one's middle, and how likely the word is to end here ([spaceOdds]) against going on with
+     * each letter ([letterOdds]). Mid-word ("ignor") the letters' targets reach down into space's
+     * top edge; after a finished word ("the") space's reaches up into theirs. Space keeps the middle
+     * of its height and each letter its middle, as ever. Null outside the border, or with no odds
+     * (then [letterAboveSpace] decides by place).
+     */
+    private fun spaceBorder(x: Float, y: Float): Key? {
+        val end = spaceOdds ?: return null
+        val odds = letterOdds
+        if (page != Page.LETTERS || odds == null || odds.size != 26) return null
+        val space = rows.lastOrNull()?.firstOrNull { it.kind == Kind.SPACE } ?: return null
+        val sr = space.rect
+        if (x < sr.left || x >= sr.right) return null
+        val letters = rows.getOrNull(2)?.filter { it.isLetter() }?.takeIf { it.isNotEmpty() } ?: return null
+        val lr = letters[0].rect
+        if (y <= lr.centerY() + lr.height() * TAP_CORE || y >= sr.centerY() - sr.height() * SPACE_CORE) return null
+        val reach = lr.width() * TAP_REACH_KEYS
+        fun language(p: Float) = TAP_LANGUAGE * kotlin.math.ln(p * (1f - TAP_FLOOR) + TAP_FLOOR / 27f)
+        val sdy = (y - sr.centerY()) / (sr.height() * TAP_SIGMA)
+        var best = space
+        var bestScore = -0.5f * sdy * sdy + language(end)
+        for (k in letters) {
+            if (x < k.rect.left - reach || x > k.rect.right + reach) continue
+            val dx = (x - k.rect.centerX()) / (k.rect.width() * TAP_SIGMA)
+            val dy = (y - k.rect.centerY()) / (k.rect.height() * TAP_SIGMA)
+            val score = -0.5f * (dx * dx + dy * dy) + language((1f - end) * odds[k.label[0] - 'a'])
+            if (score > bestScore) { bestScore = score; best = k }
+        }
+        return best
+    }
+
     private fun d2(r: RectF, x: Float, y: Float): Float {
         val dx = max(0f, max(r.left - x, x - r.right))
         val dy = max(0f, max(r.top - y, y - r.bottom))
@@ -357,12 +440,19 @@ class PopKeys(private val host: Host) {
     }
 
     /** [screenY]: the finger's height on the screen (the grip's measure); the view's [y] when it's the same. */
-    fun down(id: Int, x: Float, y: Float, screenY: Float = y) {
+    fun down(id: Int, x: Float, y: Float, screenY: Float = y, time: Long = android.os.SystemClock.uptimeMillis()) {
         // the handle being pulled has the panel to itself
         if (touches.values.any { it.onHandle }) return
         // rolling thumbs: the first key goes in now, as the next comes down
-        for (t in touches.values) if (!t.done && !t.swiping && t.choices == null && t.pageFrom == null && t.key?.kind == Kind.CHAR) { host.cancel(t.hold); commit(t.key!!, t); t.done = true }
+        for (t in touches.values) if (!t.done && !t.swiping && !t.sliding && t.choices == null && t.pageFrom == null &&
+            (t.key?.kind == Kind.CHAR || t.key?.kind == Kind.SPACE)) {
+            host.cancel(t.hold)
+            t.done = true
+            commit(t.key!!, t)
+            finishSpace(t)
+        }
         val t = Touch(id, null, x, y)
+        t.downAt = time
         t.yNow = screenY
         touches[id] = t
         // the handle and the suggestions reach the screen's edges too
@@ -375,6 +465,10 @@ class PopKeys(private val host: Host) {
                 host.haptic(if (android.os.Build.VERSION.SDK_INT >= 30) HapticFeedbackConstants.GESTURE_START else HapticFeedbackConstants.CLOCK_TICK)
                 // held still, it turns into the grip
                 host.post(t.hold, HANDLE_HOLD_MS)
+            }
+            voiceButton.contains(x.coerceIn(keysLeft, keysRight - 0.5f), y) && !inRoom(x) -> {
+                t.onVoice = true
+                host.haptic(HapticFeedbackConstants.KEYBOARD_TAP)
             }
             strip.contains(stripX(x), y) -> t.slot = if (offer != null) { if (stripX(x) < strip.left + host.dp(OFFER_NO_DP)) OFFER_NO else OFFER_YES } else slots.indexOfFirst { it.contains(stripX(x), y) }
             else -> {
@@ -393,6 +487,7 @@ class PopKeys(private val host: Host) {
                 when (k.kind) {
                     Kind.CHAR -> if (choicesFor(k).isNotEmpty()) host.post(t.hold, HOLD_MS)
                     Kind.BACK -> { host.key(Bar.Key.DELETE, false); t.done = true; host.post(t.repeat, REPEAT_START_MS) }
+                    Kind.SPACE -> host.spacePressed()
                     Kind.MENU -> host.post(t.hold, HOLD_MS)
                     else -> Unit
                 }
@@ -433,13 +528,17 @@ class PopKeys(private val host: Host) {
         }
         if (t.swiping) { host.invalidate(); return }
         t.choices?.let {
-            val hot = t.choiceRects.indexOfFirst { r -> x >= r.left && x < r.right }
+            val hot = if (abs(x - t.x0) < host.dp(8f)) t.defaultHot else t.choiceRects.indexOfFirst { r -> x >= r.left && x < r.right }
                 .let { i -> if (i >= 0) i else if (x < t.choiceRects.first().left) 0 else t.choiceRects.lastIndex }
             if (hot != t.hot) { t.hot = hot; host.haptic(HapticFeedbackConstants.CLOCK_TICK); host.invalidate() }
             return
         }
         if (k.kind == Kind.SPACE) {
-            if (!t.sliding && abs(x - t.x0) > host.dp(SLIDE_START_DP)) { t.sliding = true; t.slideX = t.x0 }
+            if (t.done) return
+            // a quick flick right is the next word (lifting decides); held, slow, leftward, or with no
+            // word to put in, a slide moves the cursor, from where the finger came down
+            val mayFlick = x > t.x0 && time - t.downAt < FLICK_MS && flickWord() != null
+            if (!t.sliding && abs(x - t.x0) > host.dp(SLIDE_START_DP) && !mayFlick) { t.sliding = true; t.slideX = t.x0 }
             if (t.sliding) {
                 val step = host.dp(SLIDE_STEP_DP)
                 while (x - t.slideX >= step) { t.slideX += step; host.key(Bar.Key.RIGHT, true) }
@@ -466,6 +565,7 @@ class PopKeys(private val host: Host) {
         host.cancel(t.hold)
         host.cancel(t.repeat)
         when {
+            t.onVoice -> if (!inRoom(x) && voiceButton.contains(x.coerceIn(keysLeft, keysRight - 0.5f), y)) host.voice()
             t.swiping -> { t.path += Triple(x, y, time); sendSwipe(t) }
             t.resizing -> resizeTo(t, screenY, done = true)
             t.onHandle -> {
@@ -478,15 +578,34 @@ class PopKeys(private val host: Host) {
             t.choices != null -> t.choices?.getOrNull(t.hot)?.let { typeChar(it) }
             t.pageFrom != null -> pageSlid(t, x, y)
             t.done || t.sliding -> Unit
+            t.key?.kind == Kind.SPACE && isFlick(t, x, y, time) -> flickWord()?.let { host.haptic(HapticFeedbackConstants.CLOCK_TICK); host.suggest(it) }
             else -> t.key?.let { commit(it, t) }
         }
+        finishSpace(t)
         host.invalidate()
+    }
+
+    /** The word a flick right on Space puts in: the strip's middle one (none while it's asking something). */
+    private fun flickWord(): String? = if (offer != null) null else suggestions.firstOrNull()
+
+    /** Lifted after a quick, mostly sideways move right on Space. */
+    private fun isFlick(t: Touch, x: Float, y: Float, time: Long): Boolean {
+        val dx = x - t.x0
+        return dx > host.dp(FLICK_DP) && abs(y - t.y0) < dx && time - t.downAt < FLICK_MS
+    }
+
+    private fun finishSpace(t: Touch) {
+        if (t.key?.kind == Kind.SPACE && !t.spaceFinished) {
+            t.spaceFinished = true
+            host.spaceReleased()
+        }
     }
 
     fun cancel() {
         // a resize cut short keeps the height it got to
         if (resizing) host.resizeTo(lastShownHeight, true)
         for (t in touches.values) { host.cancel(t.hold); host.cancel(t.repeat) }
+        for (t in touches.values) finishSpace(t)
         touches.clear()
         host.cancel(settle)
         pull = 0f
@@ -504,7 +623,7 @@ class PopKeys(private val host: Host) {
         val k = keyAt(x, y) ?: return
         if (k.kind != Kind.CHAR && k.kind != Kind.SPACE) return
         commit(k)
-        page = from
+        page = if (k.kind == Kind.CHAR && k.label.any { !it.isDigit() }) Page.LETTERS else from
         build()
     }
 
@@ -544,11 +663,12 @@ class PopKeys(private val host: Host) {
 
     /** Where a to z are (their keys' middles) and a letter key's size, in the bar's coordinates. */
     private fun letterGrid(): com.ryderdavid.voicebar.voice.KeyGrid? {
+        cachedLetterGrid?.let { return it }
         val letters = rows.flatten().filter { it.isLetter() }
         if (letters.size != 26) return null
         val c = FloatArray(52)
         for (k in letters) { val i = k.label[0] - 'a'; c[2 * i] = k.rect.centerX(); c[2 * i + 1] = k.rect.centerY() }
-        return com.ryderdavid.voicebar.voice.KeyGrid(c, letters[0].rect.width(), letters[0].rect.height())
+        return com.ryderdavid.voicebar.voice.KeyGrid(c, letters[0].rect.width(), letters[0].rect.height()).also { cachedLetterGrid = it }
     }
 
     /** The letter rows' frame (the swipe models' [0, 1] square), and a swipe sent in it. */
@@ -578,7 +698,7 @@ class PopKeys(private val host: Host) {
         t.hot = 0
         host.haptic(HapticFeedbackConstants.LONG_PRESS)
         // a row of choices above the key, kept on the panel
-        val w = host.dp(CHOICE_W_DP)
+        val w = min(host.dp(CHOICE_W_DP), (keysRight - keysLeft) / choices.size)
         val h = k.rect.height()
         val total = w * choices.size
         var left = k.rect.centerX() - w / 2
@@ -587,6 +707,12 @@ class PopKeys(private val host: Host) {
         val top = k.rect.top - host.dp(6f) - h
         t.choiceRects.clear()
         for (i in choices.indices) t.choiceRects += RectF(left + i * w, top, left + (i + 1) * w, top + h)
+        // Keep the default under the finger even when the popup is clamped at an edge.
+        // Accents occupy the remaining slots and require sliding away from the held key.
+        val defaultSlot = t.choiceRects.indices.minBy { abs(t.choiceRects[it].centerX() - t.x0) }
+        t.choices = choices.drop(1).toMutableList().apply { add(defaultSlot, choices.first()) }
+        t.hot = defaultSlot
+        t.defaultHot = defaultSlot
         host.invalidate()
     }
 
@@ -619,6 +745,10 @@ class PopKeys(private val host: Host) {
     private fun typeChar(s: String) {
         host.type(s)
         if (shift == Shift.ONCE) shift = Shift.OFF
+        if (page != Page.LETTERS && s.any { !it.isDigit() }) {
+            page = Page.LETTERS
+            build()
+        }
     }
 
     private fun tapShift() {
@@ -642,14 +772,32 @@ class PopKeys(private val host: Host) {
     private val stroke = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.STROKE; strokeCap = Paint.Cap.ROUND; strokeJoin = Paint.Join.ROUND }
     private val label = Paint(Paint.ANTI_ALIAS_FLAG).apply { textAlign = Paint.Align.CENTER; typeface = Typeface.DEFAULT }
     private val path = Path()
+    private var tonalSource: Palette? = null
+    private var tonalPalette: Palette? = null
+    private var contrastPalette: Palette? = null
+    private val contrastCache = HashMap<Long, KeyContrast.Colors>()
+
+    private fun keyColors(pal: Palette, fill: Int, ink: Int): KeyContrast.Colors {
+        if (contrastPalette !== pal) { contrastPalette = pal; contrastCache.clear() }
+        val id = (fill.toLong() shl 32) or (ink.toLong() and 0xffffffffL)
+        contrastCache[id]?.let { return it }
+        // Retain a bounded cache across press frames; palette changes invalidate the surface too.
+        if (contrastCache.size >= 128) contrastCache.clear()
+        return KeyContrast.resolve(fill, ink, pal.disc).also { contrastCache[id] = it }
+    }
 
     private fun alpha(c: Int, a: Float) = ColorUtils.setAlphaComponent(c, (Color.alpha(c) * a.coerceIn(0f, 1f)).toInt())
 
-    /** The panel behind the keys: a step off the bar's surface either way, so it reads as a card. */
-    fun cardColor(pal: Palette) = if (pal.dark) ColorUtils.blendARGB(pal.disc, Color.WHITE, 0.05f) else pal.cardinal
+    /** The keys and swipe trail share the bar's app-colored surface, without a separate card. */
+    fun cardColor(pal: Palette) = pal.disc
 
-    fun draw(canvas: Canvas, pal: Palette, al: Float) {
+    fun draw(canvas: Canvas, source: Palette, al: Float) {
         if (card.isEmpty) return
+        if (tonalSource !== source) {
+            tonalSource = source
+            tonalPalette = Palette.keyboardPalette(source)
+        }
+        val pal = tonalPalette ?: return
         // the handle: pull it down to close, or hold it for the grip
         if (resizing) drawGrip(canvas, pal, al) else {
             fill.color = alpha(pal.onCardinal, al * 0.45f)
@@ -697,6 +845,16 @@ class PopKeys(private val host: Host) {
     }
 
     private fun drawStrip(canvas: Canvas, pal: Palette, al: Float) {
+        val cx = voiceButton.centerX()
+        val cy = voiceButton.centerY()
+        val d = host.dp(1f)
+        fill.color = alpha(pal.onCardinal, al)
+        canvas.drawRoundRect(cx - 3 * d, cy - 9 * d, cx + 3 * d, cy + 3 * d, 3 * d, 3 * d, fill)
+        stroke.color = fill.color
+        stroke.strokeWidth = 2 * d
+        canvas.drawArc(cx - 6 * d, cy - 6 * d, cx + 6 * d, cy + 6 * d, 0f, 180f, false, stroke)
+        canvas.drawLine(cx, cy + 6 * d, cx, cy + 10 * d, stroke)
+        canvas.drawLine(cx - 4 * d, cy + 10 * d, cx + 4 * d, cy + 10 * d, stroke)
         offer?.let { drawOffer(canvas, pal, al, it); return }
         if (suggestions.isEmpty()) return
         label.textSize = host.dp(16f)
@@ -705,7 +863,7 @@ class PopKeys(private val host: Host) {
             val r = slots[i]
             val best = i == 1
             label.typeface = if (best) Typeface.DEFAULT_BOLD else Typeface.DEFAULT
-            label.color = alpha(if (best) pal.onDiagonal else pal.onCardinal, al)
+            label.color = alpha(if (best && correctionPending) pal.onPressed else if (best) pal.onCenter else pal.onCardinal, al)
             var shown = word
             while (shown.length > 1 && label.measureText(shown) > r.width() - host.dp(28f)) shown = shown.dropLast(1)
             if (shown != word) shown = shown.dropLast(1) + "…"
@@ -713,7 +871,7 @@ class PopKeys(private val host: Host) {
             if (best) {
                 val hw = min(r.width() / 2 - host.dp(4f), label.measureText(shown) / 2 + host.dp(16f))
                 val hh = min(r.height() / 2 - host.dp(5f), host.dp(15f))
-                fill.color = alpha(pal.diagonal, al)
+                fill.color = alpha(if (correctionPending) pal.pressed else pal.center, al)
                 canvas.drawRoundRect(r.centerX() - hw, r.centerY() - hh, r.centerX() + hw, r.centerY() + hh, hh, hh, fill)
             }
             canvas.drawText(shown, r.centerX(), r.centerY() - (label.ascent() + label.descent()) / 2, label)
@@ -806,20 +964,19 @@ class PopKeys(private val host: Host) {
         // letters fill with the strong color as they're pressed; the rest deepen a step
         val pressBg = if (k.kind == Kind.CHAR) pal.pressed else ColorUtils.blendARGB(bg, fg, 0.16f)
         val pressFg = if (k.kind == Kind.CHAR) pal.onPressed else fg
-        val bgNow = ColorUtils.blendARGB(bg, pressBg, pc)
-        val fgNow = ColorUtils.blendARGB(fg, pressFg, pc)
+        val colors = keyColors(pal, ColorUtils.blendARGB(bg, pressBg, pc), ColorUtils.blendARGB(fg, pressFg, pc))
         val grow = 1f + (if (k.kind == Kind.SPACE) 0.02f else PRESS_GROW) * p
         canvas.save()
         canvas.scale(grow, if (k.kind == Kind.SPACE) 1f - 0.06f * p else grow, r.centerX(), r.centerY())
         // a hairline of shade under each key, deeper as it lifts
-        fill.color = alpha(Color.BLACK, al * (if (pal.dark) 0.30f else 0.08f) * (1f + 1.5f * pc))
+        fill.color = alpha(Color.BLACK, al * (if (pal.dark) 0.20f else 0.06f) * pc)
         canvas.drawRoundRect(r.left, r.top + host.dp(1f + 2f * pc), r.right, r.bottom + host.dp(1f + 2f * pc), rad, rad, fill)
-        fill.color = alpha(bgNow, al)
+        fill.color = alpha(colors.fill, al)
         canvas.drawRoundRect(r, rad, rad, fill)
-        try { drawKeyFace(canvas, al, k, fgNow, fg) } finally { canvas.restore() }
+        try { drawKeyFace(canvas, al, k, colors.ink, colors.hint) } finally { canvas.restore() }
     }
 
-    private fun drawKeyFace(canvas: Canvas, al: Float, k: Key, fgNow: Int, fg: Int) {
+    private fun drawKeyFace(canvas: Canvas, al: Float, k: Key, fgNow: Int, hint: Int) {
         val r = k.rect
         val c = alpha(fgNow, al)
         when (k.kind) {
@@ -830,7 +987,7 @@ class PopKeys(private val host: Host) {
                 canvas.drawText(s, r.centerX(), r.centerY() - (label.ascent() + label.descent()) / 2, label)
                 if (k.sub.isNotEmpty() && hintsFit(r)) {
                     label.textSize = host.dp(HINT_TEXT_DP)
-                    label.color = alpha(fg, al * HINT_ALPHA)
+                    label.color = alpha(hint, al)
                     canvas.drawText(k.sub, r.right - host.dp(HINT_IN_DP), r.top + host.dp(HINT_DOWN_DP), label)
                 }
             }
@@ -1002,6 +1159,7 @@ class PopKeys(private val host: Host) {
     @androidx.annotation.VisibleForTesting internal fun testKey(label: String): RectF? =
         rows.flatten().firstOrNull { it.label == label && it.kind != Kind.SPACER }?.rect
     @androidx.annotation.VisibleForTesting internal fun testKind(kind: Kind): RectF? = rows.flatten().firstOrNull { it.kind == kind }?.rect
+    @androidx.annotation.VisibleForTesting internal val testVoiceButton get() = RectF(voiceButton)
     @androidx.annotation.VisibleForTesting internal fun testSlot(i: Int): RectF = slots[i]
     @androidx.annotation.VisibleForTesting internal fun testHandKey(kind: Kind): RectF? = handKeys.firstOrNull { it.kind == kind }?.rect?.takeIf { hand != null }
     @androidx.annotation.VisibleForTesting internal val testHandle get() = RectF(handle)
@@ -1087,12 +1245,19 @@ class PopKeys(private val host: Host) {
         const val DOUBLE_TAP_MS = 300L
         const val SLIDE_START_DP = 12f
         const val SLIDE_STEP_DP = 9f
+        /** A move right on Space this far, lifted this soon after coming down, is a flick: the next word. */
+        const val FLICK_DP = 28f
+        const val FLICK_MS = 300L
+        /** At most this much of Space's upper edge favors the letter directly above it. */
+        const val SPACE_TOP_GUARD_DP = 6f
         /** A finger this many key widths from where it came down, on the letters, is swiping. */
         const val SWIPE_START_KEYS = 1.4f
         /** How far (in key widths) a letter's finger has to slide before the key under it takes over. */
         const val ROLL_KEYS = 0.5f
         /** A tap within this much of a letter's width (and height) from its middle is always that letter. */
         const val TAP_CORE = 0.35f
+        /** Space keeps this much either side of the middle of its height; only its upper edge is weighed against the letters. */
+        const val SPACE_CORE = 0.25f
         /** Letters whose edge is within this many key widths of a tap are weighed for it. */
         const val TAP_REACH_KEYS = 0.5f
         /** The spread of taps aimed at a key, as a fraction of its width (and height). */

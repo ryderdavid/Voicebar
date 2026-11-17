@@ -401,7 +401,7 @@ class DockView(context: Context, attrs: AttributeSet?) : View(context, attrs), K
             fixMode = fix
             // listening again by hand: no pause left to resume, nor a keyboard to go back to
             resumeAfterDrawer = false
-                removeCallbacks(resumeRunnable)
+            removeCallbacks(resumeRunnable)
             // the keyboard has the bar's row: it gives it back to the recording pill
             if (drawer == Drawer.KEYS) setDrawer(Drawer.NONE)
             talking = true
@@ -1391,8 +1391,11 @@ class DockView(context: Context, attrs: AttributeSet?) : View(context, attrs), K
         override fun invalidate() = this@DockView.invalidate()
         override fun haptic(type: Int) { performHapticFeedback(type) }
         override fun type(text: String) { listener?.onText(text) }
+        override fun spacePressed() { listener?.onSpacePressed() }
+        override fun spaceReleased() { listener?.onSpaceReleased() }
         override fun key(key: Bar.Key, repeat: Boolean) { listener?.onKey(key, repeat) }
         override fun suggest(word: String) { listener?.onSuggestion(word) }
+        override fun voice() { startTalk() }
         override fun close() {
             // let go of where it was pulled to, so it shrinks back into ABC from there
             anims["keysPanel"]?.let { a -> val d = keys.pull; a.v[1] += d; a.v[3] += d; a.rect.offset(0f, d) }
@@ -1418,12 +1421,18 @@ class DockView(context: Context, attrs: AttributeSet?) : View(context, attrs), K
     override var keySuggestions: List<String>
         get() = keys.suggestions
         set(v) { keys.suggestions = v }
+    override var keyCorrectionPending: Boolean
+        get() = keys.correctionPending
+        set(v) { keys.correctionPending = v }
     override var keyOffer: String?
         get() = keys.offer
         set(v) { keys.offer = v }
     override var keyOdds: FloatArray?
         get() = keys.letterOdds
         set(v) { keys.letterOdds = v }
+    override var keySpaceOdds: Float?
+        get() = keys.spaceOdds
+        set(v) { keys.spaceOdds = v }
     override var keyAutoCap: Boolean
         get() = keys.autoCap
         set(v) { keys.autoCap = v }
@@ -1516,7 +1525,7 @@ class DockView(context: Context, attrs: AttributeSet?) : View(context, attrs), K
         // handle's grip goes by the screen, since resizing moves the keyboard's window under the finger
         val scr = e.rawY - e.y
         when (e.actionMasked) {
-            MotionEvent.ACTION_DOWN, MotionEvent.ACTION_POINTER_DOWN -> e.actionIndex.let { keys.down(e.getPointerId(it), e.getX(it), e.getY(it) - oy, e.getY(it) + scr) }
+            MotionEvent.ACTION_DOWN, MotionEvent.ACTION_POINTER_DOWN -> e.actionIndex.let { keys.down(e.getPointerId(it), e.getX(it), e.getY(it) - oy, e.getY(it) + scr, e.eventTime) }
             // every point the touchscreen reported since the last frame, for swipes
             MotionEvent.ACTION_MOVE -> for (i in 0 until e.pointerCount) {
                 for (h in 0 until e.historySize) keys.move(e.getPointerId(i), e.getHistoricalX(i, h), e.getHistoricalY(i, h) - oy, e.getHistoricalEventTime(h), e.getHistoricalY(i, h) + scr)
@@ -1530,6 +1539,7 @@ class DockView(context: Context, attrs: AttributeSet?) : View(context, attrs), K
     }
 
     @VisibleForTesting internal val testKeys get() = keys
+    override val typingTouchActive get() = drawer == Drawer.KEYS && keys.touchActive
     @VisibleForTesting internal val testBarTop get() = barTop
 
     // ---------------------------------------------------------------- the own key's choices
@@ -3318,9 +3328,6 @@ class DockView(context: Context, attrs: AttributeSet?) : View(context, attrs), K
                 val surfTop = floatRoom().toFloat()
                 fill.color = pal.disc
                 canvas.drawRect(0f, surfTop, width.toFloat(), height.toFloat(), fill)
-                // a hairline where the app ends and the keyboard begins
-                fill.color = pal.outline
-                canvas.drawRect(0f, surfTop, width.toFloat(), surfTop + max(1f, dp(1f)), fill)
             }
         }
         if (talking && commandSaid != null && !collapsed && !vert) drawWaveOffHint(canvas, now)
@@ -3370,21 +3377,24 @@ class DockView(context: Context, attrs: AttributeSet?) : View(context, attrs), K
         val al = a.v[5]
         if (al <= 0.01f) return
         val pal = palette
+        if (id == "keysPanel") {
+            // Keep outgoing controls covered while the keys open, using the same edge-to-edge
+            // app-colored surface as the bar. The keyboard has no separate enclosing card.
+            if (drawer == Drawer.KEYS) {
+                fill.color = alpha(pal.disc, al)
+                canvas.drawRect(0f, a.rect.top + keys.pull, width.toFloat(), a.rect.bottom + keys.pull, fill)
+            }
+            return
+        }
         fill.color = when (id) {
             "padPanel" -> alpha(pal.bloomKey, al)
             // upright, the pad's card beside the column (its chips sit on it)
             "padBack" -> alpha(pal.disc, al)
-            "keysPanel" -> alpha(keys.cardColor(pal), al)
             // the menu: tiles stand out against a solid surface (the faint panel lost them in dark mode)
             // solid surface container, like the settings page behind its rows
             else -> alpha(pal.cardinal, al * 0.55f)
         }
-        // the keyboard follows its handle down
-        val dy = if (id == "keysPanel") keys.pull else 0f
-        canvas.save()
-        canvas.translate(0f, dy)
         canvas.drawRoundRect(a.rect, a.v[4], a.v[4], fill)
-        canvas.restore()
     }
 
     /** One bar control, at its animated place; leaving or arriving ones are scaled by their alpha. */

@@ -52,6 +52,7 @@ object LocalLm {
     @Volatile private var engine: Engine? = null
     @Volatile private var running: Conversation? = null
     @Volatile private var lastUse = 0L
+    private var preferCpu = android.os.Build.HARDWARE in setOf("ranchu", "goldfish")
     /** How the model is running ("GPU", "CPU"), once loaded. */
     @Volatile var backend: String? = null
         private set
@@ -67,24 +68,44 @@ object LocalLm {
     /** What came back from [generate]: the reply, or why there's none. */
     data class Reply(val text: String?, val problem: String?, val ms: Long)
 
+    /** Cancellation belongs to one caller, even when dictation and typing share the engine. */
+    private class Request {
+        @Volatile var cancelled = false
+        @Volatile var conversation: Conversation? = null
+        fun cancel() { cancelled = true; runCatching { conversation?.cancelProcess() } }
+    }
+
     /**
      * Runs [system] and [user] through the model and returns its reply, waiting at most [timeoutMs]
      * (the first use includes the load). Called off the main thread.
      */
-    fun generate(context: Context, system: String, user: String, maxOutput: Int, timeoutMs: Long): Reply {
+    fun generate(context: Context, system: String, user: String, maxOutput: Int, timeoutMs: Long,
+                 active: () -> Boolean = { true }, thinking: Boolean = false): Reply {
         val app = context.applicationContext
         val t0 = SystemClock.uptimeMillis()
         if (!ready(app)) return Reply(null, "$NAME isn't downloaded", 0)
         touch()
-        val job: Future<String?> = work.submit<String?> { run(app, system, user, maxOutput) }
+        val request = Request()
+        val job: Future<String?> = work.submit<String?> { run(app, system, user, maxOutput, request, thinking) }
         return try {
-            val text = job.get(timeoutMs, TimeUnit.MILLISECONDS)
+            var text: String? = null
+            while (true) {
+                if (!active()) {
+                    request.cancel(); job.cancel(false)
+                    return Reply(null, "cancelled", SystemClock.uptimeMillis() - t0)
+                }
+                val remaining = timeoutMs - (SystemClock.uptimeMillis() - t0)
+                if (remaining <= 0) throw TimeoutException()
+                try { text = job.get(minOf(50L, remaining), TimeUnit.MILLISECONDS); break }
+                catch (_: TimeoutException) { /* Check caller cancellation without blocking a key. */ }
+            }
             Reply(text, if (text.isNullOrBlank()) "$NAME gave no reply" else null, SystemClock.uptimeMillis() - t0)
         } catch (_: TimeoutException) {
-            runCatching { running?.cancelProcess() }
+            request.cancel()
             job.cancel(false)
             Reply(null, "$NAME on the phone took too long (over ${timeoutMs / 1000} s)", SystemClock.uptimeMillis() - t0)
         } catch (t: Throwable) {
+            request.cancel(); job.cancel(false)
             val cause = (t as? java.util.concurrent.ExecutionException)?.cause ?: t
             Log.w(TAG, "generate", cause)
             Reply(null, "$NAME failed: ${cause.message?.take(100) ?: cause.javaClass.simpleName}", SystemClock.uptimeMillis() - t0)
@@ -96,25 +117,35 @@ object LocalLm {
     /** Lets the model go now (a removed download, low memory). */
     fun release() { work.execute { close() } }
 
-    private fun run(context: Context, system: String, user: String, maxOutput: Int): String? {
+    private fun run(context: Context, system: String, user: String, maxOutput: Int, request: Request, thinking: Boolean): String? {
+        if (request.cancelled) return null
         val e = load(context) ?: throw IllegalStateException("the model wouldn't load")
+        if (request.cancelled) return null
         val config = ConversationConfig(
             systemInstruction = Contents.of(system),
             // greedy: the same words every time, and no wandering
             samplerConfig = SamplerConfig(1, 1.0, 1.0, 0),
             maxOutputToken = maxOutput,
-            thinkingConfig = ThinkingConfig(false),
+            thinkingConfig = ThinkingConfig(thinking),
         )
         val t0 = SystemClock.uptimeMillis()
-        return e.createConversation(config).use { c ->
-            running = c
-            try {
-                val reply = c.sendMessage(user)
-                reply.contents.contents.filterIsInstance<Content.Text>().joinToString("") { it.text }
-                    .also { Log.i(TAG, "reply in ${SystemClock.uptimeMillis() - t0} ms on $backend (${it.length} chars)") }
-            } finally {
-                running = null
+        com.ryderdavid.voicebar.NativeHeapLog.event("gemma.conversation.begin")
+        return try {
+            e.createConversation(config).use { c ->
+                running = c
+                request.conversation = c
+                try {
+                    if (request.cancelled) return null
+                    val reply = c.sendMessage(user)
+                    reply.contents.contents.filterIsInstance<Content.Text>().joinToString("") { it.text }
+                        .also { Log.i(TAG, "reply in ${SystemClock.uptimeMillis() - t0} ms on $backend (${it.length} chars)") }
+                } finally {
+                    request.conversation = null
+                    running = null
+                }
             }
+        } finally {
+            com.ryderdavid.voicebar.NativeHeapLog.event("gemma.conversation.end")
         }
     }
 
@@ -124,17 +155,22 @@ object LocalLm {
         val path = pack.file(context, FILE).absolutePath
         val spec = SpeculativeDecodingConfig(SpeculativeDecodingMode.ON)
         // the GPU with its speed-up (drafting tokens ahead), then without, then the CPU
-        val tries = listOf<Triple<String, Backend, SpeculativeDecodingConfig?>>(
+        val tries = if (preferCpu) listOf(Triple("CPU", Backend.CPU(), null)) else listOf<Triple<String, Backend, SpeculativeDecodingConfig?>>(
             Triple("GPU", Backend.GPU(), spec), Triple("GPU", Backend.GPU(), null), Triple("CPU", Backend.CPU(), null),
         )
         for ((name, b, s) in tries) {
+            com.ryderdavid.voicebar.NativeHeapLog.event("gemma.load.$name.begin")
             val t0 = SystemClock.uptimeMillis()
             val e = runCatching {
                 Engine(EngineConfig(modelPath = path, backend = b, maxNumTokens = MAX_TOKENS, cacheDir = context.cacheDir.path, speculativeDecodingConfig = s))
                     .also { it.initialize() }
-            }.onFailure { Log.w(TAG, "load on $name" + (if (s != null) " with drafting" else ""), it) }.getOrNull() ?: continue
+            }.onFailure {
+                Log.w(TAG, "load on $name" + (if (s != null) " with drafting" else ""), it)
+                com.ryderdavid.voicebar.NativeHeapLog.event("gemma.load.$name.failed")
+            }.getOrNull() ?: continue
             engine = e
             backend = name + if (s != null) " (drafting)" else ""
+            com.ryderdavid.voicebar.NativeHeapLog.event("gemma.load.$name.end")
             val ms = SystemClock.uptimeMillis() - t0
             Log.i(TAG, "$NAME loaded on $backend in $ms ms")
             AppLog.log("cleanup", "$NAME loaded on $backend in $ms ms")
@@ -160,9 +196,11 @@ object LocalLm {
 
     private fun close() {
         val e = engine ?: return
+        com.ryderdavid.voicebar.NativeHeapLog.event("gemma.release.begin")
         engine = null
         backend = null
         runCatching { e.close() }
+        com.ryderdavid.voicebar.NativeHeapLog.event("gemma.release.end")
         Log.i(TAG, "$NAME let go")
         AppLog.log("cleanup", "$NAME let go (not used for a while)")
     }

@@ -73,6 +73,7 @@ object Parakeet {
         fun get(context: Context): OfflineRecognizer = synchronized(lock) {
             main.removeCallbacks(idle)
             rec ?: run {
+                com.ryderdavid.voicebar.NativeHeapLog.event("parakeet.load.begin")
                 val d = dir(context)
                 val threads = Runtime.getRuntime().availableProcessors().coerceIn(2, 4)
                 OfflineRecognizer(null, OfflineRecognizerConfig(
@@ -88,7 +89,7 @@ object Parakeet {
                         modelType = "nemo_transducer",
                     ),
                     decodingMethod = "greedy_search",
-                )).also { rec = it }
+                )).also { rec = it; com.ryderdavid.voicebar.NativeHeapLog.event("parakeet.load.end") }
             }
         }
 
@@ -105,8 +106,11 @@ object Parakeet {
 
         fun release(): Unit = synchronized(lock) {
             main.removeCallbacks(idle)
-            rec?.release()
+            val r = rec ?: return@synchronized
+            com.ryderdavid.voicebar.NativeHeapLog.event("parakeet.release.begin")
+            r.release()
             rec = null
+            com.ryderdavid.voicebar.NativeHeapLog.event("parakeet.release.end")
         }
     }
 }

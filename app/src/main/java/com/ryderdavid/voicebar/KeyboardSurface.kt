@@ -5,6 +5,7 @@ package com.ryderdavid.voicebar
  * through [Bar.Listener].
  */
 interface KeyboardSurface {
+    val typingTouchActive: Boolean get() = false
     var hasSelection: Boolean
     var canPaste: Boolean
     /** The start of what's on the clipboard, for the paste button while dictating; null when nothing. */
@@ -13,10 +14,14 @@ interface KeyboardSurface {
     var dictations: List<DictationHistory.Entry>
     /** Over Voicebar's keyboard: words that finish the one being typed, best first. */
     var keySuggestions: List<String>
+    /** The center suggestion will replace the highlighted typo on Space. */
+    var keyCorrectionPending: Boolean
     /** Over Voicebar's keyboard, in the suggestions' place: something to accept with a tap ("Always “words”?"), or null. */
     var keyOffer: String?
     /** Over Voicebar's keyboard: how likely each letter, a to z, is next in the word; null when unknown. */
     var keyOdds: FloatArray?
+    /** How likely the word being typed ends here (space against the letters above it); null with none. */
+    var keySpaceOdds: Float?
     /** The field wants a capital at the cursor (the start of a sentence). */
     var keyAutoCap: Boolean
     /** The field's action (EditorInfo.IME_ACTION_*), for the keyboard's ↵. */

@@ -9,6 +9,18 @@ import kotlin.test.assertTrue
 
 @RunWith(RobolectricTestRunner::class)
 class LearnedFixesTest {
+    @Test fun semanticRefusalIsBoundedPersistedAndSpecificToContext() {
+        val f = LearnedFixes()
+        f.refuseContext("Are you okay with that?", "play")
+        val saved = f.save()
+        assertTrue(!saved.contains("Are you"), "do not persist literal sentence text")
+        val restored = LearnedFixes().apply { load(saved) }
+        assertTrue(restored.refusedContext("Are you okay with that?", "play"))
+        assertTrue(!restored.refusedContext("Can you okay the music?", "play"))
+        assertTrue(!restored.refused("okay", "play"))
+        repeat(256) { restored.refuseContext("context $it", "word") }
+        assertTrue(!restored.refusedContext("Are you okay with that?", "play"))
+    }
     @Test fun theSameReplacementTwiceIsOffered() {
         val f = LearnedFixes()
         f.made("wires", "the most likely ", 0)

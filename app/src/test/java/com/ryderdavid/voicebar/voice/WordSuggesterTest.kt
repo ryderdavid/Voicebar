@@ -11,26 +11,29 @@ import kotlin.test.assertTrue
 @RunWith(RobolectricTestRunner::class)
 class WordSuggesterTest {
     private val words = listOf("the", "to", "and", "that", "this", "they", "there", "then", "thanks", "I", "I'm", "John", "running", "run")
+    private val frequencies = IntArray(words.size) { 255 - it * 5 }
 
     @Test fun commonWordsFinishThePrefixMostCommonFirst() {
-        val s = WordSuggester(words)
+        val s = WordSuggester(words, freqs = frequencies)
         assertEquals(listOf("the", "that", "this"), s.suggest("th"))
         assertEquals(emptyList(), s.suggest(""))
         assertEquals(listOf("running"), s.suggest("run"), "the word itself isn't offered back")
     }
 
     @Test fun theCaseYouStartedInCarriesOver() {
-        val s = WordSuggester(words)
+        val s = WordSuggester(words, freqs = frequencies)
         assertEquals(listOf("The", "That", "This"), s.suggest("Th"))
         assertEquals(listOf("THE", "THAT", "THIS"), s.suggest("TH"))
-        assertEquals(listOf("I'm"), s.suggest("i"), "a word's own capitals stay")
+        assertEquals("I'm", s.suggest("i").first(), "a word's own capitals stay")
         assertEquals(listOf("John"), s.suggest("jo"))
     }
 
     @Test fun yourOwnWordsComeFirst() {
-        val s = WordSuggester(words, extra = { listOf("Thalia") })
+        val s = WordSuggester(words, extra = { listOf("Thalia") }, freqs = frequencies)
         s.learn("thanks"); s.learn("thanks"); s.learn("thermos")
-        assertEquals(listOf("thanks", "thermos", "Thalia"), s.suggest("th"))
+        assertEquals(listOf("thanks", "Thalia", "the"), s.suggest("th"), "passive unknown spellings do not become dictionary entries")
+        s.keep("thermos")
+        assertTrue("thermos" in s.suggest("th"), "explicitly kept spellings are eligible")
         val again = WordSuggester(words).apply { load(s.save()) }
         assertEquals("thanks", again.suggest("th").first(), "what's learned is saved")
     }
@@ -93,7 +96,9 @@ class WordSuggesterTest {
         assertEquals(1f, s.nextLetters("ze")!!['l' - 'a'], 0.001f, "the dictionary's words")
         assertNull(s.nextLetters("xy"))
         s.learn("xylophone")
-        assertEquals(1f, s.nextLetters("xy")!!['l' - 'a'], 0.001f, "and the ones you type")
+        assertNull(s.nextLetters("xy"), "typing an unknown spelling does not bless it")
+        s.keep("xylophone")
+        assertEquals(1f, s.nextLetters("xy")!!['l' - 'a'], 0.001f, "explicitly kept words contribute")
         val before = s.nextLetters("")!!['x' - 'a']
         s.learn("xylophone")
         assertTrue(s.nextLetters("")!!['x' - 'a'] > before, "more, the more you type them")

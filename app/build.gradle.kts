@@ -11,11 +11,14 @@ android {
 
     defaultConfig {
         applicationId = "com.ryderdavid.voicebar"
+        // Exercise native semantic checks without stopping or replacing the user's keyboard.
+        if (project.hasProperty("semanticProbe")) applicationIdSuffix = ".semanticprobe"
+        if (project.hasProperty("keyboardProbe")) testApplicationId = "com.ryderdavid.voicebar.keyboardprobe"
         minSdk = 26
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
         targetSdk = 37
-        versionCode = 151
-        versionName = "1.10.1"
+        versionCode = 177
+        versionName = "1.10.27"
         // sherpa-onnx native code: 64-bit ARM phones only (the Fold and every recent phone)
         ndk { abiFilters += "arm64-v8a" }
     }
@@ -39,7 +42,9 @@ android {
 
     buildTypes {
         release {
-            isMinifyEnabled = true
+            // The opt-in instrumentation harness shares Kotlin/AndroidX classes with the app.
+            // Keep their public entry points intact for that build; native libraries are identical.
+            isMinifyEnabled = !project.hasProperty("profileNative")
             proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro")
             // the permanent release key when it's available, otherwise the (per-machine) debug key
             signingConfig = signingConfigs.findByName("bubble") ?: signingConfigs.getByName("debug")
@@ -49,6 +54,10 @@ android {
     buildFeatures {
         compose = true
     }
+
+    // Opt-in native probes use the installed release's downloaded models and signing identity.
+    // Normal instrumentation tests continue to target debug.
+    testBuildType = if (project.hasProperty("profileNative")) "release" else "debug"
 
     // compress sherpa-onnx's native libraries in the APK (about 30 MB stored, 12 MB packed)
     packaging { jniLibs.useLegacyPackaging = true }

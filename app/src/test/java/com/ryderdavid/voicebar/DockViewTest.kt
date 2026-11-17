@@ -1308,6 +1308,19 @@ class DockViewTest {
         assertEquals(emptyList<String>(), talk, "the tap didn't start dictation")
     }
 
+    @Test fun keyboardMicrophoneOpensVoicebarAndStartsListening() {
+        tap(DockView.Act.KEYBOARD)
+        relayout()
+        val r = dock.testKeys.testVoiceButton
+        val p = PointF(r.centerX(), r.centerY() + dock.testBarTop)
+        touch(MotionEvent.ACTION_DOWN, p)
+        touch(MotionEvent.ACTION_UP, p)
+        idle(20)
+        assertTrue(dock.testTalking)
+        assertEquals(listOf("keys open", "start", "keys closed"), talk)
+        assertEquals(DockView.Drawer.NONE, dock.drawer)
+    }
+
     @Test fun comingBackFromGboardStartsListeningRightAway() {
         dock.startVoice()
         idle(20)

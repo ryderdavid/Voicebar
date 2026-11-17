@@ -83,6 +83,31 @@ class Palette private constructor(
     }
 
     companion object {
+        /** Approved keyboard tones; the surrounding app surface remains untouched. */
+        fun keyboardPalette(source: Palette): Palette {
+            val dark = Palette.Lab.of(source.disc).l < 50.0
+            fun color(light: Long, night: Long) = (if (dark) night else light).toInt()
+            return Palette(
+                disc = source.disc, cardinal = source.cardinal, navStrip = source.navStrip,
+                discard = source.discard, onDiscard = source.onDiscard,
+                error = source.error, onError = source.onError,
+                command = source.command, onCommand = source.onCommand, outline = source.outline,
+                bloomKey = color(0xFFDDE3EE, 0xFF30394D),
+                onBloomKey = color(0xFF202B42, 0xFFE2E8F5),
+                diagonal = color(0xFFCBD8F6, 0xFF3D4D73),
+                onDiagonal = color(0xFF263D78, 0xFFDCE5FC),
+                center = color(0xFFDCE5FC, 0xFF354565),
+                onCenter = color(0xFF263D78, 0xFFDCE5FC),
+                pressed = color(0xFF3455CF, 0xFFB4C5FF),
+                onPressed = color(0xFFFFFFFF, 0xFF14265B),
+                letters = color(0xFF3455CF, 0xFFB4C5FF),
+                onLetters = color(0xFFFFFFFF, 0xFF14265B),
+                onCardinal = KeyContrast.inkFor(color(0xFF202B42, 0xFFE2E8F5), source.disc),
+                dark = dark,
+            )
+        }
+    
+
         /**
          * The keyboard's roles built from [seed], the app's color behind the bar. The bar's surface is
          * the seed itself; the keys are a lighter (or, on a dark app, a lighter-than-the-surface) tone

@@ -1,6 +1,7 @@
 package com.ryderdavid.voicebar
 
 import android.accessibilityservice.AccessibilityService
+import android.animation.ValueAnimator
 import android.annotation.SuppressLint
 import android.content.ComponentName
 import com.ryderdavid.voicebar.voice.CorrectionWatch
@@ -51,7 +52,8 @@ import kotlin.math.min
  *  - **Voice key** ([Prefs.GBOARD_RETURN_MIC_KEY]): a mic button in the spot of Gboard's voice key.
  *    With Gboard's voice key on, it covers that key and takes its taps; with the voice key turned off
  *    in Gboard, it sits at the right end of Gboard's top row, mirroring the ⊞ button, whether the row
- *    shows the toolbar or suggestions. If Gboard's layout can't be read, the floating bubble stands in.
+ *    shows the toolbar or suggestions. Its initial screen position stays fixed until the keyboard
+ *    closes or the configuration changes. If the initial layout can't be read, the bubble stands in.
  *  - **Bubble** ([Prefs.GBOARD_RETURN_BUBBLE]): the draggable mic bubble floating above Gboard.
  *
  * Tapping any of them switches back (Android 11+, via the accessibility keyboard controller).
@@ -66,6 +68,88 @@ class GboardButtonService : AccessibilityService() {
     private var bubble: MicBubble? = null
     private var bar: ReturnBar? = null
     private var slot: MicSlot? = null
+    /** Captured once per appearance/configuration; changing toolbar contents must not move it. */
+    private var initialMicSpot: Rect? = null
+    private data class MicPlacement(val bounds: Rect, val nativeMic: Boolean)
+    private var nativeOrigin = false
+    private var micAnchored = false
+    private var settledIme: Rect? = null
+    private var appearanceStart = -1L
+    private var appearanceGeneration = 0L
+    private var observation: Pair<Rect, MicPlacement?>? = null
+    private var observedAt = 0L
+    private var settlingCallback: Runnable? = null
+    private var displayGeometry: String? = null
+
+    private fun geometryKey(): String {
+        val c = resources.configuration
+        val m = resources.displayMetrics
+        return "${c.orientation}/${m.widthPixels}/${m.heightPixels}/${c.densityDpi}"
+    }
+
+    /** Dedicated timer: color/content refreshes cannot postpone the settling gate. */
+    private fun observeLater(delay: Long) {
+        if (settlingCallback != null) return
+        val generation = appearanceGeneration
+        val callback = Runnable {
+            settlingCallback = null
+            if (generation == appearanceGeneration) update(fromSettling = true)
+        }
+        settlingCallback = callback
+        main.postDelayed(callback, delay)
+    }
+
+    private fun stable(a: Rect, b: Rect): Boolean {
+        val tolerance = dp(1f).toInt().coerceAtLeast(1)
+        return abs(a.left - b.left) <= tolerance && abs(a.top - b.top) <= tolerance &&
+            abs(a.right - b.right) <= tolerance && abs(a.bottom - b.bottom) <= tolerance
+    }
+
+    private fun settleMic(ime: AccessibilityWindowInfo, fromSettling: Boolean) {
+        val now = SystemClock.uptimeMillis()
+        if (appearanceStart < 0L) { appearanceStart = now; displayGeometry = geometryKey() }
+        if (micAnchored) {
+            initialMicSpot?.let { showSlot(it, nativeOrigin) } ?: run {
+                if (bubble == null) {
+                    showBubble(); settledIme?.let { imeBounds.set(it) }; placeBubble()
+                    bubble?.startEntrance()
+                }
+            }
+            return
+        }
+        val age = now - appearanceStart
+        if (age < MIC_HOLD_MS) { observeLater(MIC_HOLD_MS - age); return }
+        val display = Rect(0, 0, resources.displayMetrics.widthPixels, resources.displayMetrics.heightPixels)
+        val placement = runCatching { ime.root }.getOrNull()?.let(::micKeySpot)
+        val valid = !imeBounds.isEmpty && display.contains(imeBounds) &&
+            (placement == null || !placement.bounds.isEmpty && imeBounds.contains(placement.bounds))
+        val old = observation
+        val sameSpot = old != null && when {
+            old.second == null && placement == null -> true
+            old.second != null && placement != null -> old.second!!.nativeMic == placement.nativeMic && stable(old.second!!.bounds, placement.bounds)
+            else -> false
+        }
+        if (valid && old != null && stable(old.first, imeBounds) && sameSpot && now - observedAt >= MIC_STABLE_MS) {
+            micAnchored = true
+            settledIme = Rect(imeBounds)
+            initialMicSpot = placement?.bounds?.let(::Rect)
+            nativeOrigin = placement?.nativeMic == true
+            settlingCallback?.let(main::removeCallbacks); settlingCallback = null
+            subscribe(true)
+            sampleSurface()
+            if (placement != null) showSlot(placement.bounds, placement.nativeMic)
+            else { showBubble(); placeBubble(); bubble?.startEntrance() }
+            return
+        }
+        if (!valid) observation = null
+        else if (old == null || !stable(old.first, imeBounds) || !sameSpot) {
+            observation = Rect(imeBounds) to placement
+            observedAt = now
+        }
+        // After the initial bounded attempt only a relevant event starts another observation pair.
+        if (age < MIC_POLL_LIMIT_MS || !fromSettling && valid && (old == null || !stable(old.first, imeBounds) || !sameSpot))
+            observeLater(MIC_STABLE_MS)
+    }
 
     /** Gboard's background, read off the screen; null until the first sample (or if it fails). */
     private var gboardSurface: Int? = null
@@ -103,9 +187,9 @@ class GboardButtonService : AccessibilityService() {
                 val text = runCatching { event.source?.text?.toString() }.getOrNull() ?: event.text.joinToString("")
                 CorrectionWatch.seen(event.packageName?.toString(), text)
             }
-            // Gboard's rows change (suggestions, symbols, emoji): follow its keys, a little debounced
+            // Retry the initial measurement if Gboard had not laid out its keys yet.
             AccessibilityEvent.TYPE_WINDOW_CONTENT_CHANGED ->
-                if (event.packageName == Prefs.GBOARD_PACKAGE && style() == Prefs.GBOARD_RETURN_MIC_KEY) schedule(80)
+                if (!micAnchored && event.packageName == Prefs.GBOARD_PACKAGE && style() == Prefs.GBOARD_RETURN_MIC_KEY) schedule(80)
         }
     }
 
@@ -113,8 +197,10 @@ class GboardButtonService : AccessibilityService() {
 
     override fun onConfigurationChanged(newConfig: Configuration) {
         super.onConfigurationChanged(newConfig)
-        // dark mode, wallpaper colors, rotation: rebuild with fresh colors and a fresh sample
-        hideAll()
+        // Geometry invalidates the anchor; theme-only changes recolor the existing view.
+        if (style() != Prefs.GBOARD_RETURN_MIC_KEY || displayGeometry != null && displayGeometry != geometryKey()) hideAll()
+        slot?.refreshPalette()
+        bubble?.refreshPalette()
         gboardSurface = null
         sampledFor.setEmpty()
         schedule(0)
@@ -144,13 +230,13 @@ class GboardButtonService : AccessibilityService() {
     /**
      * The events this service asks Android for, set to what's needed right now. Window changes
      * always (to see Gboard come and go). Only while Gboard is up: its content changes in the
-     * voice-key style (to follow its keys), and text changes while a dictation's corrections are
+     * voice-key style until its initial position is captured, and text changes while corrections are
      * being watched. Asking for every app's content and text changes all the time would wake this
      * process for every animation, scroll and clock tick on screen.
      */
     private fun subscribe(gboardUp: Boolean) {
         var types = AccessibilityEvent.TYPE_WINDOWS_CHANGED or AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED
-        if (gboardUp && style() == Prefs.GBOARD_RETURN_MIC_KEY) types = types or AccessibilityEvent.TYPE_WINDOW_CONTENT_CHANGED
+        if (gboardUp && !micAnchored && style() == Prefs.GBOARD_RETURN_MIC_KEY) types = types or AccessibilityEvent.TYPE_WINDOW_CONTENT_CHANGED
         if (gboardUp && CorrectionWatch.pending != null) types = types or AccessibilityEvent.TYPE_VIEW_TEXT_CHANGED
         if (types == subscribed) return
         val info = serviceInfo ?: return
@@ -161,7 +247,8 @@ class GboardButtonService : AccessibilityService() {
     private var subscribed = -1
 
     /** Show the chosen way back when the setting is on and Gboard's window is on screen; otherwise hide. */
-    private fun update() {
+    private fun update(fromSettling: Boolean = false) {
+        if (displayGeometry != null && displayGeometry != geometryKey()) hideAll()
         val on = Build.VERSION.SDK_INT >= 30 && gboardCurrent
         val ime = if (on) runCatching { windows.firstOrNull { it.type == AccessibilityWindowInfo.TYPE_INPUT_METHOD } }.getOrNull() else null
         if (ime != null) ime.getBoundsInScreen(imeBounds)
@@ -179,10 +266,9 @@ class GboardButtonService : AccessibilityService() {
                 showBar()
             }
             Prefs.GBOARD_RETURN_MIC_KEY -> {
-                hideBubble(); hideBar()
-                sampleSurface()
-                val spot = runCatching { ime.root }.getOrNull()?.let { micKeySpot(it) }
-                if (spot != null) { showSlot(spot) } else { hideSlot(); showBubble(); placeBubble() }
+                hideBar()
+                if (micAnchored) sampleSurface()
+                settleMic(ime, fromSettling)
             }
             else -> {
                 hideBar(); hideSlot()
@@ -226,7 +312,13 @@ class GboardButtonService : AccessibilityService() {
         if (v != null) runCatching { wm?.removeViewImmediate(v) }
     }
 
-    private fun hideAll() { hideBubble(); hideBar(); hideSlot() }
+    private fun hideAll() {
+        appearanceGeneration++
+        settlingCallback?.let(main::removeCallbacks); settlingCallback = null
+        appearanceStart = -1L; observation = null; micAnchored = false; settledIme = null
+        displayGeometry = null; initialMicSpot = null; nativeOrigin = false
+        hideBubble(); hideBar(); hideSlot()
+    }
 
     private fun switchBack() {
         if (Build.VERSION.SDK_INT < 30) return
@@ -511,14 +603,14 @@ class GboardButtonService : AccessibilityService() {
      * voice key is found by its description. With the voice key turned off, the spot is the empty
      * space at the right end of the top toolbar row; null if that row is full.
      */
-    private fun micKeySpot(root: AccessibilityNodeInfo): Rect? {
+    private fun micKeySpot(root: AccessibilityNodeInfo): MicPlacement? {
         val nodes = flatten(root)
         val b = Rect()
 
         // 1. Gboard's own voice key showing: cover it exactly.
         nodes.firstOrNull { it.isVisibleToUser && VOICE_KEY.containsMatchIn(it.contentDescription ?: "") }?.let {
             it.getBoundsInScreen(b)
-            if (!b.isEmpty) return Rect(b)
+            if (!b.isEmpty) return MicPlacement(Rect(b), true)
         }
         // 2. Otherwise the mirror of Gboard's ⊞ button (the row's first key) at the right end, when
         // nothing's there. 3. Failing that, the right end, stepping aside for round buttons. It stays put whether the row shows the toolbar or suggestions (a suggestion
@@ -543,13 +635,13 @@ class GboardButtonService : AccessibilityService() {
         }
         sameRow.firstOrNull()?.takeIf { toolbar || learnedFor == imeBounds.width() }?.let { g ->
             val mirror = Rect(imeBounds.right - (g.right - imeBounds.left), g.top, imeBounds.right - (g.left - imeBounds.left), g.bottom)
-            if (mirror.left > g.right && sameRow.none { Rect.intersects(it, mirror) }) return mirror
+            if (mirror.left > g.right && sameRow.none { Rect.intersects(it, mirror) }) return MicPlacement(mirror, false)
         }
         val key = if (learnedFor == imeBounds.width()) learnedKey else min(rowBottom - rowTop, dp(48f).toInt())
         val edge = if (learnedFor == imeBounds.width()) learnedEdge else dp(8f).toInt()
         val cy = (rowTop + rowBottom) / 2
         val size = min(key, rowBottom - rowTop)
-        return voiceSlot(sameRow, imeBounds, key, size, edge, cy, dp(4f).toInt())
+        return voiceSlot(sameRow, imeBounds, key, size, edge, cy, dp(4f).toInt())?.let { MicPlacement(it, false) }
     }
 
     /** The toolbar's icon width and left margin, for the keyboard width they were measured at. */
@@ -557,16 +649,16 @@ class GboardButtonService : AccessibilityService() {
     private var learnedKey = 0
     private var learnedEdge = 0
 
-    private fun showSlot(r: Rect) {
+    private fun showSlot(r: Rect, nativeMic: Boolean) {
         val v = slot
         if (v != null) {
             v.surface = gboardSurface
             move(v, r.left, r.top, r.width(), r.height())
             return
         }
-        val nv = MicSlot(this) { switchBack() }
+        val nv = MicSlot(this, nativeMic) { switchBack() }
         nv.surface = gboardSurface
-        if (add(nv, r.left, r.top, r.width(), r.height())) slot = nv
+        if (add(nv, r.left, r.top, r.width(), r.height())) { slot = nv; nv.startEntrance() }
     }
 
     private fun hideSlot() { remove(slot); slot = null }
@@ -739,7 +831,8 @@ class GboardButtonService : AccessibilityService() {
     private abstract class Pressable(context: Context, private val onTap: () -> Unit) : View(context) {
         var down = false
             private set
-        val pal = Palette(context)
+        var pal = Palette(context)
+        fun refreshPalette() { pal = Palette(context); invalidate() }
         val d = resources.displayMetrics.density
 
         init {
@@ -812,30 +905,69 @@ class GboardButtonService : AccessibilityService() {
      * The voice-key button: Gboard's surface covering the whole key (so Gboard's own mic can't show
      * through), with Bubble Keyboard's mic on a primary disc in the middle.
      */
-    private class MicSlot(context: Context, onTap: () -> Unit) : Pressable(context, onTap) {
+    private class MicSlot(context: Context, private val nativeOrigin: Boolean, onTap: () -> Unit) : Pressable(context, onTap) {
         var surface: Int? = null
             set(v) { if (field != v) { field = v; invalidate() } }
         private val fill = Paint(Paint.ANTI_ALIAS_FLAG)
-
+        private val reveal = Path()
+        private var progress = 0f
+        private var entrance: ValueAnimator? = null
         init { contentDescription = context.getString(R.string.gboard_return_label) }
 
+        fun startEntrance() {
+            if (!ValueAnimator.areAnimatorsEnabled()) { progress = 1f; invalidate(); return }
+            entrance = ValueAnimator.ofFloat(0f, 1f).apply {
+                duration = 300L
+                interpolator = android.view.animation.LinearInterpolator()
+                addUpdateListener { progress = it.animatedValue as Float; invalidate() }
+                start()
+            }
+        }
+        override fun onDetachedFromWindow() {
+            entrance?.cancel(); entrance = null
+            super.onDetachedFromWindow()
+        }
         override fun onDraw(canvas: Canvas) {
-            val cx = width / 2f
-            val cy = height / 2f
-            fill.color = surface ?: pal.disc
-            canvas.drawRect(0f, 0f, width.toFloat(), height.toFloat(), fill)
+            val cx = width / 2f; val cy = height / 2f
             val rad = min(min(width, height) / 2f - 2f * d, 18f * d)
+            val bloom = (progress / 0.6f).coerceIn(0f, 1f)
+            val eased = 1f - (1f - bloom) * (1f - bloom) * (1f - bloom)
+            val settle = ((progress - 0.6f) / 0.4f).coerceIn(0f, 1f)
+            val pulse = 1f + 0.04f * kotlin.math.sin(settle * Math.PI).toFloat()
+            canvas.save()
+            canvas.clipRect(0f, 0f, width.toFloat(), height.toFloat())
+            if (nativeOrigin && progress < 1f) {
+                // Only the expanding circle obscures the live native control. No initial blank rectangle.
+                reveal.reset(); reveal.addCircle(cx, cy, hypot(cx, cy) * eased, Path.Direction.CW)
+                canvas.clipPath(reveal)
+            }
+            val alpha = if (nativeOrigin) 255 else (255 * eased).toInt()
+            fill.color = surface ?: pal.disc; fill.alpha = alpha
+            canvas.drawRect(0f, 0f, width.toFloat(), height.toFloat(), fill)
             val bg = pal.pressed
             fill.color = if (down) ColorUtils.blendARGB(bg, Color.BLACK, 0.15f) else bg
-            canvas.drawCircle(cx, cy, rad, fill)
-            drawMic(canvas, cx, cy, rad * 0.62f, pal.onPressed)
+            fill.alpha = alpha
+            canvas.drawCircle(cx, cy, rad * (if (nativeOrigin) pulse else eased * pulse), fill)
+            // The native glyph is already covered before the replacement glyph fades in.
+            val icon = ((progress - 0.35f) / 0.45f).coerceIn(0f, 1f)
+            if (icon > 0f) drawMic(canvas, cx, cy, rad * 0.62f * (0.9f + 0.1f * icon),
+                ColorUtils.setAlphaComponent(pal.onPressed, (255 * icon).toInt()))
+            canvas.restore()
         }
     }
 
     /** The floating bubble: the voice pill's primary color, a mic, and a soft shadow. */
     private class MicBubble(context: Context) : View(context) {
+        fun startEntrance() {
+            if (!ValueAnimator.areAnimatorsEnabled()) return
+            alpha = 0f; scaleX = 0.85f; scaleY = 0.85f
+            animate().alpha(1f).scaleX(1f).scaleY(1f).setDuration(300L)
+                .setInterpolator(android.view.animation.OvershootInterpolator(0.5f)).start()
+        }
+        override fun onDetachedFromWindow() { animate().cancel(); super.onDetachedFromWindow() }
         var down = false
-        private val pal = Palette(context)
+        private var pal = Palette(context)
+        fun refreshPalette() { pal = Palette(context); invalidate() }
         private val fill = Paint(Paint.ANTI_ALIAS_FLAG)
 
         init { contentDescription = context.getString(R.string.gboard_return_label) }
@@ -857,6 +989,9 @@ class GboardButtonService : AccessibilityService() {
     }
 
     companion object {
+        private const val MIC_HOLD_MS = 500L
+        private const val MIC_STABLE_MS = 100L
+        private const val MIC_POLL_LIMIT_MS = 1500L
         /** Gboard's keyboard is taller than this; its hardware-keyboard toolbar isn't. */
         const val TOOLBAR_MAX_DP = 140f
         const val BUBBLE_DP = 52f

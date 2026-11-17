@@ -78,6 +78,7 @@ object CrashLog {
 class VoicebarApp : Application() {
     override fun onCreate() {
         super.onCreate()
+        NativeHeapLog.start()
         CrashLog.install(this)
         CrashLog.checkExits(this)
     }

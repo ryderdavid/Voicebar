@@ -53,6 +53,8 @@ object Bar {
          */
         fun onSwipe(points: List<com.ryderdavid.voicebar.swipe.SwipeDecoder.Point>, keys: FloatArray, caps: Int) {}
         /** A letter's about to be typed by a tap on Voicebar's keyboard: where, among which keys (for autocorrect). */
+        fun onSpacePressed() {}
+        fun onSpaceReleased() {}
         fun onLetterTap(tap: com.ryderdavid.voicebar.voice.Tap, grid: com.ryderdavid.voicebar.voice.KeyGrid) {}
         /** Show the system keyboard picker. */
         fun onSwitchKeyboard()

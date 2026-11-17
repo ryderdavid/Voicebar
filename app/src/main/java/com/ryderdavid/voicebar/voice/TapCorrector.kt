@@ -20,6 +20,15 @@ class KeyGrid(val centers: FloatArray, val keyW: Float, val keyH: Float) {
         return -0.5f * (dx * dx + dy * dy)
     }
 
+    /** Physical key adjacency, independent of where the finger landed. */
+    fun neighbors(a: Char, b: Char): Boolean {
+        if (a == b || a !in 'a'..'z' || b !in 'a'..'z' || centers.size < 52 || keyW <= 0 || keyH <= 0) return false
+        val i = (a - 'a') * 2; val j = (b - 'a') * 2
+        val dx = kotlin.math.abs(centers[i] - centers[j]) / keyW
+        val dy = kotlin.math.abs(centers[i + 1] - centers[j + 1]) / keyH
+        return dx <= 1.25f && dy <= 1.25f && dx * dx + dy * dy <= 2.05f
+    }
+
     companion object {
         const val SIGMA = 0.45f
     }

@@ -656,6 +656,7 @@ fun SetupWizardHost(setup: SettingsActivity.Setup, refresh: () -> Unit, onExit: 
     }
 
     fun setStep(s: WizardStep) { step = s }
+    val keyNotSaved by androidx.compose.runtime.rememberUpdatedState(stringResource(R.string.wiz_key_not_saved))
     val actions = remember {
         object : WizardActions {
             override fun next() { step = WizardStep.entries.getOrElse(step.ordinal + 1) { WizardStep.DONE } }
@@ -701,7 +702,7 @@ fun SetupWizardHost(setup: SettingsActivity.Setup, refresh: () -> Unit, onExit: 
                                 }
                                 val saved = com.ryderdavid.voicebar.voice.Secrets.put(context, name, text)
                                 setField(key, field(key).copy(saved = saved, check = if (saved) KeyCheck.OK else KeyCheck.BAD,
-                                    message = if (saved) null else context.getString(R.string.wiz_key_not_saved)))
+                                    message = if (saved) null else keyNotSaved))
                             }
                             is com.ryderdavid.voicebar.voice.KeyChecks.Result.Rejected -> setField(key, field(key).copy(check = KeyCheck.BAD, message = r.why))
                             is com.ryderdavid.voicebar.voice.KeyChecks.Result.Unreachable -> setField(key, field(key).copy(check = KeyCheck.BAD, message = r.why))

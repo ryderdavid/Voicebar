@@ -43,3 +43,16 @@ The app shows these, with the license texts the Apache and MIT licenses ask to t
   [wordfreq](https://github.com/rspeer/wordfreq) 3.1.1 by Robyn Speer, which is licensed under
   [CC BY-SA 4.0](https://creativecommons.org/licenses/by-sa/4.0/); this list is shared under the same license.
   "I" and its contractions, and first names that aren't also ordinary words, are capitalized.
+
+- **SCOWL 2020.12.07** (Kevin Atkinson and contributors), the permissive SCOWL collective license
+  and source notices, reproduced in full at `app/src/main/assets/licenses/scowl.txt` and accessible
+  from Settings › Open-source notices. `app/src/main/assets/spelling_en.txt` is spelling-validity
+  data, separate from wordfreq ranking data. Source: the official published release at
+  https://downloads.sourceforge.net/project/wordlist/SCOWL/2020.12.07/scowl-2020.12.07.tar.gz .
+  Rebuild with `python3 scripts/build-spelling-lexicon.py /path/to/scowl-2020.12.07`.
+  Includes size levels 10–60 from English, American, British and British -ize words/contractions.
+  Forms are already expanded upstream; retains only lowercase ASCII words and internal apostrophes,
+  up to 48 characters. Excludes proper-name, abbreviation, uppercase and special-purpose lists;
+  makes no frequency-based exclusions. No new runtime network dependency.
+  Published source archive SHA-256: `5587667caa20c4891390c2d42dbb4d5c4c3f41bee77af1457ece3ba23fb859cc`.
+  Generated 104,279 forms; asset SHA-256: `b3f50b0d7ec49cc2f302ab401b4c504bcd4ed3d5946b91a2276d60d3b8d5d748`.

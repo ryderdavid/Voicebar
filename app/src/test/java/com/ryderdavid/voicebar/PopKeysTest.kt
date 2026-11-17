@@ -34,6 +34,7 @@ class PopKeysTest {
             override fun type(text: String) { out += text }
             override fun key(key: Bar.Key, repeat: Boolean) { out += if (repeat) "$key+" else key.name }
             override fun suggest(word: String) { out += "suggest:$word" }
+            override fun voice() { out += "voice" }
             override fun close() { closed = true }
             override fun menu(anchor: android.graphics.RectF) { out += "menu" }
             override fun gboard() { out += "gboard" }
@@ -58,6 +59,31 @@ class PopKeysTest {
     private fun tapKind(kind: PopKeys.Kind) {
         val (x, y) = center(keys.testKind(kind)!!)
         keys.down(0, x, y); keys.up(0, x, y)
+    }
+
+    @Test fun microphoneStaysBesideSuggestionsAndOffers() {
+        for (hand in listOf(null, PopKeys.Hand.LEFT, PopKeys.Hand.RIGHT)) {
+            keys.hand = hand
+            for (offer in listOf(null, "Always use this word?")) {
+                keys.offer = offer
+                val r = keys.testVoiceButton
+                assertTrue(r.left >= keys.testSlot(2).right)
+                keys.down(0, r.centerX(), r.centerY())
+                keys.up(0, r.centerX(), r.centerY())
+                assertEquals("voice", out.last())
+            }
+        }
+        assertEquals(6, out.size)
+    }
+
+    @Test fun microphoneDragAwayOrCancelDoesNotStartRecording() {
+        val r = keys.testVoiceButton
+        keys.down(0, r.centerX(), r.centerY())
+        keys.up(0, r.left - 20f, r.centerY())
+        keys.down(0, r.centerX(), r.centerY())
+        keys.cancel()
+        keys.up(0, r.centerX(), r.centerY())
+        assertTrue(out.isEmpty())
     }
 
     @Test fun keyCornersFollowTheKeyboardsWidthAsGboardsDo() {
@@ -117,12 +143,46 @@ class PopKeysTest {
         assertEquals(listOf("3", "é"), out)
     }
 
+    @Test fun everyTopRowHoldDefaultsToNumberDespiteFingerJitterAtEveryWidth() {
+        for (width in listOf(300f, 440f, 750f)) for (hand in listOf(null, PopKeys.Hand.LEFT, PopKeys.Hand.RIGHT)) {
+            keys.hand = hand
+            keys.layout(RectF(0f, -230f, width, 50f))
+            for ((i, letter) in "qwertyuiop".withIndex()) {
+                val (x, y) = center(keys.testKey(letter.toString())!!)
+                keys.down(0, x, y); elapse()
+                keys.move(0, x + 1f, y)
+                keys.up(0, x + 1f, y)
+                assertEquals("1234567890"[i].toString(), out.last(), "$letter at $width/$hand")
+            }
+        }
+    }
+
+    @Test fun slidingToAnAccentAndBackToTheHeldKeyRestoresTheNumber() {
+        val (x, y) = center(keys.testKey("o")!!)
+        keys.down(0, x, y); elapse()
+        val accent = keys.testChoices(0)!!.first()
+        keys.move(0, accent.centerX(), accent.centerY())
+        keys.move(0, x + 1f, y)
+        keys.up(0, x + 1f, y)
+        assertEquals(listOf("9"), out)
+    }
+
+    @Test fun heldSymbolReturnsToLettersAfterSelectingItsAlternate() {
+        tap("?123")
+        val (x, y) = center(keys.testKey("!")!!)
+        keys.down(0, x, y); elapse(); keys.up(0, x, y)
+        assertEquals(listOf("¡"), out)
+        assertEquals(PopKeys.Page.LETTERS, keys.page)
+    }
+
     @Test fun pagesForNumbersAndSymbols() {
         tap("?123")
         tap("4"); tap("$")
+        assertEquals(PopKeys.Page.LETTERS, keys.page)
+        tap("?123")
         tap("=\\<")
         tap("€")
-        tap("ABC")
+        assertEquals(PopKeys.Page.LETTERS, keys.page)
         tap("a")
         assertEquals(listOf("4", "$", "€", "a"), out)
     }
@@ -137,6 +197,52 @@ class PopKeysTest {
         val n = out.size
         elapse()
         assertEquals(n, out.size, "letting go stops it")
+    }
+
+    @Test fun atSpacesBorderTheWordsEndDecidesAndTheMiddlesNeverMove() {
+        val space = keys.testKind(PopKeys.Kind.SPACE)!!
+        // a bottom-row letter over space
+        val l = "zxcvbnm".map { it.toString() }.map { it to keys.testKey(it)!! }.first { (_, r) -> r.centerX() > space.left && r.centerX() < space.right }
+        val (label, r) = l
+        val x = r.centerX()
+        fun tapAt(y: Float): String { out.clear(); keys.down(0, x, y); keys.up(0, x, y); return out.single() }
+        // mid-word ("ignor"): space's upper edge is the letter
+        keys.letterOdds = odds(label[0]); keys.spaceOdds = 0.001f
+        assertEquals(label, tapAt(space.top + 3f), "mid-word, space's top edge")
+        assertEquals(" ", tapAt(space.centerY()), "space's middle is still space")
+        // after a finished word ("the"): the letter's lower edge is space
+        keys.letterOdds = odds('e'); keys.spaceOdds = 0.8f
+        assertEquals(" ", tapAt(r.bottom - 2f), "after a word, the letter's bottom edge")
+        assertEquals(label, tapAt(r.centerY()), "the letter's middle is still the letter")
+        // no word: by place, as before (the strip at space's top is the letter, below it space)
+        keys.spaceOdds = null
+        assertEquals(label, tapAt(r.bottom - 2f))
+        assertEquals(" ", tapAt(space.top + 10f))
+    }
+
+    @Test fun aQuickFlickRightOnSpacePutsInTheNextWordButAHeldSlideMovesTheCursor() {
+        val (x, y) = center(keys.testKind(PopKeys.Kind.SPACE)!!)
+        keys.suggestions = listOf("world", "there", "again")
+        // quick, right: the strip's middle word
+        keys.down(0, x, y, time = 1000L); keys.move(0, x + 20f, y, 1050L); keys.move(0, x + 40f, y, 1100L); keys.up(0, x + 40f, y, 1150L)
+        assertEquals(listOf("suggest:world"), out)
+        // held, then slid: the cursor, from where the finger came down
+        out.clear()
+        keys.down(0, x, y, time = 2000L); keys.move(0, x + 40f, y, 2400L); keys.up(0, x + 40f, y, 2450L)
+        assertTrue(out.isNotEmpty() && out.all { it == "RIGHT+" }, "$out")
+        // a quick slide left is still the cursor
+        out.clear()
+        keys.down(0, x, y, time = 3000L); keys.move(0, x - 40f, y, 3050L); keys.up(0, x - 40f, y, 3100L)
+        assertTrue(out.isNotEmpty() && out.all { it == "LEFT+" }, "$out")
+        // a short drift as it lifts is a space
+        out.clear()
+        keys.down(0, x, y, time = 4000L); keys.move(0, x + 10f, y, 4050L); keys.up(0, x + 10f, y, 4100L)
+        assertEquals(listOf(" "), out)
+        // while the strip is asking something, there's no word to flick in: the cursor moves
+        out.clear()
+        keys.offer = "teh"
+        keys.down(0, x, y, time = 5000L); keys.move(0, x + 40f, y, 5050L); keys.up(0, x + 40f, y, 5100L)
+        assertTrue(out.isNotEmpty() && out.all { it == "RIGHT+" }, "$out")
     }
 
     @Test fun slidingOnSpaceMovesTheCursorInsteadOfTypingASpace() {
@@ -458,13 +564,15 @@ class PopKeysTest {
         keys.suggestions = listOf("you", "your", "you're")
         keys.hand = PopKeys.Hand.RIGHT
         assertEquals(94f, keys.testSlot(0).left, 0.01f)
-        assertEquals(434f, keys.testSlot(2).right, 0.01f)
-        // a tap in the room at their height isn't one, a tap at the screen's edge is the nearest
+        assertEquals(keys.testVoiceButton.left, keys.testSlot(2).right, 0.01f)
+        // The one-handed room is inactive; the outer edge now belongs to the microphone.
         val y = keys.testSlot(0).centerY()
         tapAt(20f, y)
         assertTrue(out.none { it.startsWith("suggest") })
-        tapAt(439f, y)
+        tapAt(keys.testSlot(2).centerX(), y)
         assertEquals("suggest:you're", out.last())
+        tapAt(439f, y)
+        assertEquals("voice", out.last())
     }
 
     @Test fun oneHandedWidthOnACoverAndAnUnfoldedScreen() {

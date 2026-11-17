@@ -89,9 +89,12 @@ object Voiceprint {
 
         private fun get(context: Context): SpeakerEmbeddingExtractor = synchronized(lock) {
             main.removeCallbacks(idle)
-            ex ?: SpeakerEmbeddingExtractor(null, SpeakerEmbeddingExtractorConfig(
-                model = pack.file(context, MODEL_FILE).path, numThreads = 2, debug = false, provider = "cpu",
-            )).also { ex = it }
+            ex ?: run {
+                com.ryderdavid.voicebar.NativeHeapLog.event("voiceprint.load.begin")
+                SpeakerEmbeddingExtractor(null, SpeakerEmbeddingExtractorConfig(
+                    model = pack.file(context, MODEL_FILE).path, numThreads = 2, debug = false, provider = "cpu",
+                )).also { ex = it; com.ryderdavid.voicebar.NativeHeapLog.event("voiceprint.load.end") }
+            }
         }
 
         /** The unit-length embedding of [samples] (16 kHz floats). */
@@ -109,8 +112,11 @@ object Voiceprint {
 
         fun release(): Unit = synchronized(lock) {
             main.removeCallbacks(idle)
-            ex?.release()
+            val e = ex ?: return@synchronized
+            com.ryderdavid.voicebar.NativeHeapLog.event("voiceprint.release.begin")
+            e.release()
             ex = null
+            com.ryderdavid.voicebar.NativeHeapLog.event("voiceprint.release.end")
         }
     }
 
@@ -158,12 +164,17 @@ fun interface SpeechTest {
 
 /** Silero VAD's per-window speech probability. */
 class SileroSpeechTest(context: Context, private val threshold: Float = 0.5f) : SpeechTest, AutoCloseable {
+    init { com.ryderdavid.voicebar.NativeHeapLog.event("voiceprint.vad.load.begin") }
     private val vad = Vad(context.assets, VadModelConfig(
         sileroVadModelConfig = SileroVadModelConfig(model = "vad/silero_vad.onnx", threshold = threshold, windowSize = SpeechTest.WINDOW),
         sampleRate = 16000, numThreads = 1,
     ))
+    init { com.ryderdavid.voicebar.NativeHeapLog.event("voiceprint.vad.load.end") }
     override fun isSpeech(window: FloatArray) = vad.compute(window) >= threshold
-    override fun close() = vad.release()
+    override fun close() {
+        vad.release()
+        com.ryderdavid.voicebar.NativeHeapLog.event("voiceprint.vad.release.end")
+    }
 }
 
 /**

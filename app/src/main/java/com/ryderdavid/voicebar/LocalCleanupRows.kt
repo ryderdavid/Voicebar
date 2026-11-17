@@ -41,6 +41,7 @@ private const val TRY_SAMPLE = "um so I was thinking we could meet on Tuesday no
 @Composable
 fun LocalCleanupRows(enabled: Boolean): List<@Composable () -> Unit> {
     val context = LocalContext.current
+    val resources = androidx.compose.ui.platform.LocalResources.current
     val prefs = remember { Prefs.get(context) }
     val cs = MaterialTheme.colorScheme
     var mode by remember { mutableStateOf(OfflineCleanup.mode(context)) }
@@ -61,8 +62,8 @@ fun LocalCleanupRows(enabled: Boolean): List<@Composable () -> Unit> {
             val c = com.ryderdavid.voicebar.voice.LocalCleaner(context)
             val out = runCatching { c.clean(TRY_SAMPLE) }.getOrNull()
             val s = (android.os.SystemClock.uptimeMillis() - t0) / 100 / 10.0
-            val line = if (out != null) context.getString(R.string.local_cleanup_tried, out, s, com.ryderdavid.voicebar.voice.LocalLm.backend ?: "?")
-                else context.getString(R.string.local_cleanup_try_failed, c.problem ?: "no reply")
+            val line = if (out != null) resources.getString(R.string.local_cleanup_tried, out, s, com.ryderdavid.voicebar.voice.LocalLm.backend ?: "?")
+                else resources.getString(R.string.local_cleanup_try_failed, c.problem ?: "no reply")
             android.os.Handler(android.os.Looper.getMainLooper()).post { trial = line }
         }, "voicebar-local-try").start()
     }

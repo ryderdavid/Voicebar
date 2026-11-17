@@ -234,6 +234,7 @@ private fun boolPref(key: String, default: Boolean): Pair<Boolean, (Boolean) -> 
 @Composable
 private fun HomePage(setup: SettingsActivity.Setup, open: (Page) -> Unit) {
     val context = LocalContext.current
+    val resources = androidx.compose.ui.platform.LocalResources.current
     val cs = MaterialTheme.colorScheme
     val voiceSummary = when {
         !setup.mic -> stringResource(R.string.home_voice_need_mic)
@@ -251,8 +252,8 @@ private fun HomePage(setup: SettingsActivity.Setup, open: (Page) -> Unit) {
             val text = context.contentResolver.openInputStream(uri)!!.use { it.readBytes().toString(Charsets.UTF_8) }
             val s = Backup.import(context, text)
             Prefs.get(context).edit().putBoolean(Migration.IMPORTED, true).apply()
-            context.getString(R.string.backup_imported, s.words, context.getString(if (s.voiceprint) R.string.backup_with_voiceprint else R.string.backup_no_voiceprint))
-        }.getOrElse { it.message ?: context.getString(R.string.backup_import_failed) }
+            resources.getString(R.string.backup_imported, s.words, resources.getString(if (s.voiceprint) R.string.backup_with_voiceprint else R.string.backup_no_voiceprint))
+        }.getOrElse { it.message ?: resources.getString(R.string.backup_import_failed) }
         Toast.makeText(context, msg, Toast.LENGTH_LONG).show()
     }
     SettingsPage(stringResource(R.string.app_name), onBack = null) {
@@ -395,6 +396,7 @@ private fun LookPage(setup: SettingsActivity.Setup, onBack: () -> Unit) {
     var abcTap by remember { mutableStateOf(prefs.getString(Prefs.ABC_TAP, Prefs.DEFAULT_ABC_TAP) ?: Prefs.DEFAULT_ABC_TAP) }
     var swipe by remember { mutableStateOf(prefs.getBoolean(Prefs.SWIPE_TYPING, Prefs.DEFAULT_SWIPE_TYPING)) }
     var autocorrect by remember { mutableStateOf(prefs.getBoolean(Prefs.AUTOCORRECT, Prefs.DEFAULT_AUTOCORRECT)) }
+    var cloudTyping by remember { mutableStateOf(prefs.getBoolean(Prefs.CLOUD_TYPING, Prefs.DEFAULT_CLOUD_TYPING)) }
     val defaultKeysHeight = PopKeys.DEFAULT_HEIGHT_DP.toInt()
     var keysUpright by remember { mutableIntStateOf(prefs.getInt(Prefs.KEYS_HEIGHT_PORTRAIT, defaultKeysHeight)) }
     var keysSideways by remember { mutableIntStateOf(prefs.getInt(Prefs.KEYS_HEIGHT_LANDSCAPE, defaultKeysHeight)) }
@@ -456,6 +458,7 @@ private fun LookPage(setup: SettingsActivity.Setup, onBack: () -> Unit) {
             // FUTO's model license asks for "Powered by FUTO Swipe" where people can see it: here, and in the notices
             { SwitchRow(stringResource(R.string.swipe_typing), stringResource(R.string.swipe_typing_summary), swipe) { swipe = it; prefs.edit { putBoolean(Prefs.SWIPE_TYPING, it) } } },
             { SwitchRow(stringResource(R.string.autocorrect), stringResource(R.string.autocorrect_summary), autocorrect) { autocorrect = it; prefs.edit { putBoolean(Prefs.AUTOCORRECT, it) } } },
+            { SwitchRow(stringResource(R.string.cloud_typing), stringResource(R.string.cloud_typing_summary), cloudTyping) { cloudTyping = it; prefs.edit { putBoolean(Prefs.CLOUD_TYPING, it) } } },
             // the same heights the handle's grip sets, one for each way the phone is held
             { SliderRow(stringResource(R.string.keys_height_portrait), stringResource(R.string.keys_height_summary), keysUpright, keysHeights, { PopKeys.gripLabel(it.toFloat()) }) { keysUpright = it; prefs.edit { putInt(Prefs.KEYS_HEIGHT_PORTRAIT, it) } } },
             { SliderRow(stringResource(R.string.keys_height_landscape), null, keysSideways, keysHeights, { PopKeys.gripLabel(it.toFloat()) }) { keysSideways = it; prefs.edit { putInt(Prefs.KEYS_HEIGHT_LANDSCAPE, it) } } },
