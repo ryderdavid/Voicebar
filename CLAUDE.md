@@ -57,6 +57,14 @@ This protocol applies when ending a Beads implementation workflow. It is subordi
 - If a required sync or push is blocked, stop and report the exact command and error.
 <!-- END BEADS INTEGRATION -->
 
+## Git policy (this repository's profile)
+
+This repository opts in to committing. It overrides the Conservative default in the Beads block above, which bd regenerates, so this section sits outside it.
+
+- **Commit freely:** agents commit finished, tested work on their own, without asking. Write a clear message naming the bead ids. A session working alongside another session's uncommitted changes may commit them too, once the tests pass on the combined tree, and should say so in the message.
+- **Ask first:** `git push`, tags, GitHub releases and `bd dolt push` (Dolt remote sync) still need the user's yes each time.
+- A current "do not commit" from the user still wins.
+
 
 ## Build & Test
 
