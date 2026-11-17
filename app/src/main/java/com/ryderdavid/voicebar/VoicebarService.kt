@@ -2167,6 +2167,15 @@ class VoicebarService : InputMethodService(), Bar.Listener {
      * Show the bar even with a physical keyboard attached (Android hides on-screen keyboards then,
      * unless "Show on-screen keyboard" is on): it's one row, and voice is still a tap away.
      */
+    /** Home-screen apps (their text boxes are searches), looked up now and then: apps come and go. */
+    private var homeAppsCache: Set<String> = emptySet()
+    private var homeAppsAt = 0L
+    private fun homeApps(): Set<String> {
+        val now = SystemClock.uptimeMillis()
+        if (homeAppsAt == 0L || now - homeAppsAt > 10 * 60_000L) { homeAppsCache = AppModes.homeApps(this); homeAppsAt = now }
+        return homeAppsCache
+    }
+
     override fun onEvaluateInputViewShown(): Boolean {
         super.onEvaluateInputViewShown()
         return true
@@ -2195,14 +2204,19 @@ class VoicebarService : InputMethodService(), Bar.Listener {
         // …but not with a physical keyboard attached: you're about to type, so the bar just opens
         val config = resources.configuration
         val keyboard = HardKeyboard.attached(config)
-        // the mode last chosen opens again: the keyboard if you were typing (then no listening by itself)
-        val keysFirst = !restarting && !fromGboard && !keyboard && Prefs.get(this).getBoolean(Prefs.LAST_MODE_KEYS, false)
-        val skip = if (keysFirst) "typing on the keyboard last" else com.ryderdavid.voicebar.voice.AutoListenGuard.skipReason(
-            Prefs.get(this).getBoolean(Prefs.AUTO_LISTEN, Prefs.DEFAULT_AUTO_LISTEN), restarting, fieldTakesLiveText(info), keyboard)
+        // the app's own choice (Settings › Apps), or a suggestion; otherwise the mode last chosen opens
+        // again: the keyboard if you were typing (then no listening by itself)
+        val prefs = Prefs.get(this)
+        val mode = AppModes.of(prefs, info?.packageName, info?.packageName in homeApps())
+        val opening = AppModes.opening(mode, prefs.getBoolean(Prefs.AUTO_LISTEN, Prefs.DEFAULT_AUTO_LISTEN),
+            prefs.getBoolean(Prefs.LAST_MODE_KEYS, false), restarting, fromGboard, keyboard, fieldTakesLiveText(info))
+        val keysFirst = opening.keys
+        val skip = opening.skip
         val autoListen = skip == null
-        if (keysFirst) (bar as? android.view.View)?.post { if (inputShown && !dictation.dictating) bar?.openKeys() }
+        // an app's rule opening the keyboard isn't a choice of mode: the next unset app still opens in the last one chosen
+        if (keysFirst) (bar as? android.view.View)?.post { if (inputShown && !dictation.dictating) bar?.openKeys(remember = mode == AppModes.Mode.USUAL) }
         inputShown = true
-        AppLog.log("field", "opened ${info?.packageName} type=0x${Integer.toHexString(info?.inputType ?: 0)} restarting=$restarting auto=$autoListen fromGboard=$fromGboard" +
+        AppLog.log("field", "opened ${info?.packageName} type=0x${Integer.toHexString(info?.inputType ?: 0)} restarting=$restarting mode=${mode.key} auto=$autoListen fromGboard=$fromGboard" +
             (skip?.let { " (not listening by itself: $it" + (if (keyboard) ", keyboard=${config.keyboard} hidden=${config.hardKeyboardHidden}" else "") + ")" } ?: ""))
         if (!keyboard) keyboardNoted = false
         // a keyboard connected: lying still (at a desk with it) you're about to type, but in your hand

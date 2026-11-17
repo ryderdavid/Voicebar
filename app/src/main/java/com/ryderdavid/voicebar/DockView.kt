@@ -381,9 +381,13 @@ class DockView(context: Context, attrs: AttributeSet?) : View(context, attrs), K
     override fun startVoice() = startTalk()
 
     /** The keyboard up, as when ABC is tapped (not while talking). */
-    override fun openKeys() { if (!talking && !preview) setDrawer(Drawer.KEYS) }
+    override fun openKeys(remember: Boolean) {
+        if (talking || preview) return
+        resetting = !remember
+        try { setDrawer(Drawer.KEYS) } finally { resetting = false }
+    }
 
-    /** True while [reset] closes the keyboard: that's leaving the field, not a choice of mode. */
+    /** True while [reset] closes the keyboard (leaving the field), or an app's rule opens it: not a choice of mode. */
     private var resetting = false
 
     override fun finishVoice() { if (talking) endTalk(cancel = false, polish = false) }

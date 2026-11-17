@@ -56,8 +56,11 @@ interface KeyboardSurface {
     fun talkEnded()
     /** Start dictating as if the mic were tapped (used when coming back from Gboard). */
     fun startVoice()
-    /** Voicebar's keyboard up, as if ABC were tapped (a field opening in typing mode). */
-    fun openKeys() {}
+    /**
+     * Voicebar's keyboard up, as if ABC were tapped (a field opening in typing mode). [remember]
+     * false: an app's rule opened it, so it isn't the mode the next field opens in.
+     */
+    fun openKeys(remember: Boolean = true) {}
     /** End the dictation as the silence timeout would (no polish forced). */
     fun finishVoice() {}
     /** Finished words waiting for a tap to go in ([onTap] types them); stays up a while. */

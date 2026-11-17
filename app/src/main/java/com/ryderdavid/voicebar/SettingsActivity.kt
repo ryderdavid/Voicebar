@@ -173,7 +173,7 @@ class SettingsActivity : ComponentActivity() {
     }
 }
 
-enum class Page { HOME, LOOK, VOICE, CLEANUP, LANGUAGE, DICTIONARY, HELP, TRY, VOICEPRINT, LOGS, NOTICES }
+enum class Page { HOME, LOOK, VOICE, APPS, CLEANUP, LANGUAGE, DICTIONARY, HELP, TRY, VOICEPRINT, LOGS, NOTICES }
 
 @Composable
 fun SettingsApp(setup: SettingsActivity.Setup, refresh: () -> Unit, start: Page = Page.HOME, wizardFirst: Boolean = false) {
@@ -197,7 +197,8 @@ fun SettingsApp(setup: SettingsActivity.Setup, refresh: () -> Unit, start: Page 
         when (p) {
             Page.HOME -> HomePage(setup) { page = it }
             Page.LOOK -> LookPage(setup, back)
-            Page.VOICE -> VoicePage(setup, refresh, back) { page = Page.VOICEPRINT }
+            Page.VOICE -> VoicePage(setup, refresh, back, openApps = { page = Page.APPS }) { page = Page.VOICEPRINT }
+            Page.APPS -> AppsPage(back)
             Page.VOICEPRINT -> VoiceprintPage { page = Page.VOICE }
             Page.CLEANUP -> CleanupPage(back) { page = Page.LOGS }
             Page.LOGS -> LogsPage(back)
@@ -268,6 +269,7 @@ private fun HomePage(setup: SettingsActivity.Setup, open: (Page) -> Unit) {
         group(rows = listOf(
             { NavRow(stringResource(R.string.page_look), stringResource(R.string.page_look_summary), Icons.Rounded.Palette, cs.primaryContainer, cs.onPrimaryContainer) { open(Page.LOOK) } },
             { NavRow(stringResource(R.string.page_voice), voiceSummary, Icons.Rounded.Mic, cs.tertiaryContainer, cs.onTertiaryContainer) { open(Page.VOICE) } },
+            { NavRow(stringResource(R.string.page_apps), stringResource(R.string.page_apps_summary), Icons.Rounded.Apps, cs.tertiaryContainer, cs.onTertiaryContainer) { open(Page.APPS) } },
             { NavRow(stringResource(R.string.page_cleanup), cleanupSummary(context), Icons.Rounded.AutoAwesome, cs.primaryContainer, cs.onPrimaryContainer) { open(Page.CLEANUP) } },
             { NavRow(stringResource(R.string.page_language), stringResource(R.string.page_language_summary), Icons.Rounded.TextFields, cs.primaryContainer, cs.onPrimaryContainer) { open(Page.LANGUAGE) } },
             { NavRow(stringResource(R.string.page_dictionary), stringResource(R.string.page_dictionary_summary, com.ryderdavid.voicebar.voice.Dictionary.of(LocalContext.current).all().size), Icons.Rounded.Spellcheck, cs.secondaryContainer, cs.onSecondaryContainer) { open(Page.DICTIONARY) } },
@@ -624,7 +626,7 @@ private fun usageSummary(t: UsageLog.Totals): String {
 }
 
 @Composable
-private fun VoicePage(setup: SettingsActivity.Setup, refresh: () -> Unit, onBack: () -> Unit, openVoiceprint: () -> Unit = {}) {
+private fun VoicePage(setup: SettingsActivity.Setup, refresh: () -> Unit, onBack: () -> Unit, openApps: () -> Unit = {}, openVoiceprint: () -> Unit = {}) {
     val context = LocalContext.current
     val activity = context as? ComponentActivity
     val prefs = rememberPrefs()
@@ -683,6 +685,7 @@ private fun VoicePage(setup: SettingsActivity.Setup, refresh: () -> Unit, onBack
             },
             { SwitchRow(stringResource(R.string.auto_listen), stringResource(R.string.auto_listen_summary), autoListen, onChange = setAutoListen) },
             { SwitchRow(stringResource(R.string.chat_care), stringResource(R.string.chat_care_summary), chatCare, enabled = autoListen, onChange = setChatCare) },
+            { NavRow(stringResource(R.string.page_apps), stringResource(R.string.voice_apps_summary), Icons.Rounded.Apps, cs.surfaceContainerHighest, cs.onSurfaceVariant, openApps) },
             { SwitchRow(stringResource(R.string.voice_live), stringResource(R.string.voice_live_summary), live, onChange = setLive) },
             { SwitchRow(stringResource(R.string.screen_context), stringResource(R.string.screen_context_summary), screenContext, onChange = setScreenContext) },
             { SliderRow(stringResource(R.string.silence_timeout), stringResource(R.string.silence_timeout_summary), silence, Prefs.SILENCE_TIMEOUT_RANGE, { "$it s" }, onCommit = setSilence) },

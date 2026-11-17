@@ -605,4 +605,31 @@
     <string name="bg_off">Battery optimization is on: Android may stop Voicebar and switch off the Gboard button. Tap to allow</string>
     <string name="keys_offer_learn">Always “%1$s” for “%2$s”?</string>
     <string name="keys_offer_learned">Learned: “%1$s” instead of “%2$s” from now on</string>
+    <!-- Settings › Apps: per-app opening mode -->
+    <string name="page_apps">Apps</string>
+    <string name="page_apps_summary">Which apps open the keyboard, and which open listening</string>
+    <string name="voice_apps_summary">Open the keyboard or listening mode app by app, and listen immediately in some</string>
+    <string name="apps_intro">When you tap into a text box, choose what Voicebar opens in each app. Apps with a suggestion are sorted already: search on the home screen and in Settings opens the keyboard; messaging, email, notes and AI assistants open listening mode. Tap an app to change it.</string>
+    <string name="apps_search">Search apps</string>
+    <string name="apps_search_clear">Clear</string>
+    <string name="apps_loading">Finding your apps…</string>
+    <string name="apps_none">No apps match.</string>
+    <string name="apps_group_listen">Listening mode</string>
+    <string name="apps_group_keys">Tap keyboard</string>
+    <string name="apps_group_usual">Usual</string>
+    <string name="apps_mode_usual">Usual</string>
+    <string name="apps_mode_usual_summary">The mode you used last, and “Listen as soon as a text box opens” from Voice typing</string>
+    <string name="apps_mode_keys">Tap keyboard</string>
+    <string name="apps_mode_keys_summary">Voicebar\'s keyboard opens, ready to type. It never listens by itself here</string>
+    <string name="apps_mode_listen">Listening mode</string>
+    <string name="apps_mode_listen_summary">The voice bar opens instead of the keyboard, whatever you used last</string>
+    <string name="apps_mode_listen_now">Listening mode · listens immediately</string>
+    <string name="apps_listen_now">Listen immediately</string>
+    <string name="apps_listen_now_summary">Starts listening as the box opens, with the same safeguards as auto-listen</string>
+    <string name="apps_suggested">%1$s · suggested</string>
+    <string name="apps_suggestion_is">Suggested for this app: %1$s</string>
+    <string name="apps_done">Done</string>
+    <string name="apps_reset">Back to the suggestions</string>
+    <string name="apps_reset_summary">Forget every choice you\'ve made here</string>
+    <string name="apps_footnote">Home screens (launchers) count as search. Listening never starts by itself in a password box, and a switch back from Gboard\'s Voicebar button always listens. With a physical keyboard connected, the keyboard doesn\'t open.</string>
 </resources>
