@@ -97,6 +97,13 @@ fun AppsPage(onBack: () -> Unit) {
     var editing by remember { mutableStateOf<AppEntry?>(null) }
     val icons = remember { mutableStateMapOf<String, ImageBitmap>() }
 
+    // the suggestion picked again stays a suggestion; anything else is the user's own choice
+    fun pickMode(app: AppEntry, mode: AppModes.Mode) {
+        if (mode == (AppModes.suggested(app.pkg, app.home) ?: AppModes.Mode.USUAL)) AppModes.clear(prefs, app.pkg)
+        else AppModes.set(prefs, app.pkg, mode)
+        version++
+    }
+
     @Suppress("UNUSED_EXPRESSION") version
     val list = apps
     val shown = list?.filter { query.isBlank() || it.label.contains(query.trim(), ignoreCase = true) || it.pkg.contains(query.trim(), ignoreCase = true) }
@@ -143,14 +150,27 @@ fun AppsPage(onBack: () -> Unit) {
                         runCatching { context.packageManager.getApplicationIcon(app.pkg).toBitmap(96, 96).asImageBitmap() }.getOrNull()
                     }?.also { icons[app.pkg] = it }
                 }
+                // listening apps carry their "Listen immediately" check on the row itself
+                val shownMode = if (mode.listens) AppModes.Mode.LISTEN else mode
                 SettingRow(
                     app.label,
-                    if (suggested) stringResource(R.string.apps_suggested, modeLabel(mode)) else modeLabel(mode),
+                    if (suggested) stringResource(R.string.apps_suggested, modeLabel(shownMode)) else modeLabel(shownMode),
                     leading = {
                         Box(Modifier.size(40.dp), contentAlignment = Alignment.Center) {
                             icon?.let { Image(it, null, Modifier.size(40.dp)) }
                         }
                     },
+                    trailing = if (!mode.listens) null else ({
+                        Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                            Checkbox(
+                                checked = mode == AppModes.Mode.LISTEN_NOW,
+                                onCheckedChange = { on -> pickMode(app, if (on) AppModes.Mode.LISTEN_NOW else AppModes.Mode.LISTEN) },
+                                modifier = Modifier.size(40.dp),
+                            )
+                            Text(stringResource(R.string.apps_listen_now_short), style = MaterialTheme.typography.labelSmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        }
+                    }),
                     onClick = { editing = app },
                 )
             }
@@ -178,12 +198,7 @@ fun AppsPage(onBack: () -> Unit) {
             label = app.label,
             current = AppModes.of(prefs, app.pkg, app.home),
             suggestion = AppModes.suggested(app.pkg, app.home),
-            onPick = { mode ->
-                // the suggestion picked again stays a suggestion; anything else is the user's own choice
-                if (mode == (AppModes.suggested(app.pkg, app.home) ?: AppModes.Mode.USUAL)) AppModes.clear(prefs, app.pkg)
-                else AppModes.set(prefs, app.pkg, mode)
-                version++
-            },
+            onPick = { mode -> pickMode(app, mode) },
             onDismiss = { editing = null },
         )
     }
