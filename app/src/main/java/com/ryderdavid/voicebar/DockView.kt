@@ -1443,6 +1443,9 @@ class DockView(context: Context, attrs: AttributeSet?) : View(context, attrs), K
     override var enterAction: Int
         get() = keys.enterAction
         set(v) { keys.enterAction = v }
+    override var numberPad: PopKeys.Pad?
+        get() = keys.pad
+        set(v) { keys.pad = v }
 
     /** Voice held at rest: straight into fixing what's in the box, by voice. */
     private val micHoldRunnable = Runnable {

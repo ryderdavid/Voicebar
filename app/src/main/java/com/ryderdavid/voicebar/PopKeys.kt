@@ -68,7 +68,9 @@ class PopKeys(private val host: Host) {
         fun offer(yes: Boolean) {}
     }
 
-    enum class Page { LETTERS, NUMBERS, SYMBOLS }
+    enum class Page { LETTERS, NUMBERS, SYMBOLS, PAD }
+    /** A field for numbers, by what it takes: its number pad's extra keys differ. */
+    enum class Pad { NUMBER, PHONE, DATETIME }
     enum class Shift { OFF, ONCE, LOCK }
     enum class Kind { CHAR, SHIFT, BACK, ENTER, PAGE, SPACE, SPACER, MENU, HAND_FULL, HAND_MOVE }
     enum class Hand { LEFT, RIGHT }
@@ -79,6 +81,13 @@ class PopKeys(private val host: Host) {
 
     var page = Page.LETTERS
         private set
+
+    /**
+     * The field takes numbers (a quantity, a phone number, a date): the keyboard opens on a number
+     * pad ([Page.PAD]), and ?123 on the letters comes back to it. Null for text.
+     */
+    var pad: Pad? = null
+        set(v) { if (field == v) return; field = v; build(); host.invalidate() }
     var shift = Shift.OFF
         private set
 
@@ -146,10 +155,10 @@ class PopKeys(private val host: Host) {
 
     val upper get() = page == Page.LETTERS && (shift != Shift.OFF || (autoCap && !autoOff))
 
-    /** Back to letters, no shift (a new field). */
+    /** Back to letters, no shift (a new field); the number pad in a field for numbers. */
     fun reset() {
         cancel()
-        page = Page.LETTERS
+        page = if (pad != null) Page.PAD else Page.LETTERS
         shift = Shift.OFF
         autoOff = false
         build()
@@ -185,8 +194,22 @@ class PopKeys(private val host: Host) {
                 chars("qwertyuiop", "1234567890"),
                 listOf(Key(Kind.SPACER, "", flex = 0.5f)) + chars("asdfghjkl") + Key(Kind.SPACER, "", flex = 0.5f),
                 listOf(Key(Kind.SHIFT, "⇧", flex = 1.5f)) + chars("zxcvbnm") + back,
-                listOf(Key(Kind.PAGE, "?123", flex = 1.3f, to = Page.NUMBERS), menu, Key(Kind.CHAR, ","), space, Key(Kind.CHAR, "."), enter),
+                listOf(Key(Kind.PAGE, "?123", flex = 1.3f, to = if (pad != null) Page.PAD else Page.NUMBERS), menu, Key(Kind.CHAR, ","), space, Key(Kind.CHAR, "."), enter),
             )
+            // a phone-style pad: big digits in three columns, the field's few other characters at the
+            // sides, and ABC for anything else
+            Page.PAD -> {
+                val x = padExtras(pad ?: Pad.NUMBER).map { it.toString() }
+                fun d(c: Char) = Key(Kind.CHAR, c.toString(), flex = PAD_DIGIT_FLEX)
+                fun e(i: Int, flex: Float = 1f) = Key(Kind.CHAR, x[i], flex = flex)
+                val side = PAD_SIDE_FLEX
+                listOf(
+                    listOf(e(0), d('1'), d('2'), d('3'), Key(Kind.BACK, "⌫", flex = side)),
+                    listOf(e(1), d('4'), d('5'), d('6'), Key(Kind.SPACE, " ", flex = side)),
+                    listOf(e(2), d('7'), d('8'), d('9'), e(3, side)),
+                    listOf(Key(Kind.PAGE, "ABC", flex = 1f, to = Page.LETTERS), e(4, PAD_DIGIT_FLEX), d('0'), e(5, PAD_DIGIT_FLEX), Key(Kind.ENTER, "↵", flex = side)),
+                )
+            }
             Page.NUMBERS -> listOf(
                 chars("1234567890"),
                 chars("@#\$_&-+()/"),
@@ -623,7 +646,7 @@ class PopKeys(private val host: Host) {
         val k = keyAt(x, y) ?: return
         if (k.kind != Kind.CHAR && k.kind != Kind.SPACE) return
         commit(k)
-        page = if (k.kind == Kind.CHAR && k.label.any { !it.isDigit() }) Page.LETTERS else from
+        page = if (k.kind == Kind.CHAR && k.label.any { !it.isDigit() } && from != Page.PAD) Page.LETTERS else from
         build()
     }
 
@@ -745,7 +768,7 @@ class PopKeys(private val host: Host) {
     private fun typeChar(s: String) {
         host.type(s)
         if (shift == Shift.ONCE) shift = Shift.OFF
-        if (page != Page.LETTERS && s.any { !it.isDigit() }) {
+        if (page != Page.LETTERS && page != Page.PAD && s.any { !it.isDigit() }) {
             page = Page.LETTERS
             build()
         }
@@ -998,7 +1021,14 @@ class PopKeys(private val host: Host) {
                 canvas.drawText(k.label, r.centerX(), r.centerY() - (label.ascent() + label.descent()) / 2, label)
                 label.typeface = Typeface.DEFAULT
             }
-            Kind.SPACE -> Unit
+            // on the number pad space is a key among keys, so it says what it is: ␣
+            Kind.SPACE -> if (page == Page.PAD) {
+                fill.color = c
+                val w = host.dp(11f); val h = host.dp(5f); val t = host.dp(2f); val y = r.centerY() + host.dp(3f)
+                canvas.drawRect(r.centerX() - w, y - t, r.centerX() + w, y, fill)
+                canvas.drawRect(r.centerX() - w, y - h, r.centerX() - w + t, y, fill)
+                canvas.drawRect(r.centerX() + w - t, y - h, r.centerX() + w, y, fill)
+            }
             Kind.SHIFT -> drawShift(canvas, r.centerX(), r.centerY(), c)
             Kind.BACK -> { fill.color = c; Icons.draw(canvas, Icons.Glyph.BACKSPACE, r.centerX(), r.centerY(), host.dp(24f), fill) }
             Kind.ENTER -> drawEnter(canvas, r.centerX(), r.centerY(), c)
@@ -1166,6 +1196,29 @@ class PopKeys(private val host: Host) {
     @androidx.annotation.VisibleForTesting internal fun testChoices(id: Int): List<RectF>? = touches[id]?.choiceRects?.takeIf { touches[id]?.choices != null }
 
     companion object {
+        /** The number pad's digit keys, against the side columns' 1 (and ⌫, ␣, ↵'s [PAD_SIDE_FLEX]), so the columns line up. */
+        const val PAD_DIGIT_FLEX = 1.5f
+        const val PAD_SIDE_FLEX = 1.3f
+
+        /**
+         * The six characters around a number pad's digits, in order: left of 1, 4, 7; right of 7..9;
+         * either side of 0. A number gets signs and separators, a phone number its dialing marks, a
+         * date or time its separators.
+         */
+        fun padExtras(pad: Pad): String = when (pad) {
+            Pad.NUMBER -> "-+,.%="
+            Pad.PHONE -> "+*#-()"
+            Pad.DATETIME -> "/-:.,+"
+        }
+
+        /** The number pad a field wants, from its input type (null: a text field, letters first). */
+        fun padFor(inputType: Int): Pad? = when (inputType and android.text.InputType.TYPE_MASK_CLASS) {
+            android.text.InputType.TYPE_CLASS_NUMBER -> Pad.NUMBER
+            android.text.InputType.TYPE_CLASS_PHONE -> Pad.PHONE
+            android.text.InputType.TYPE_CLASS_DATETIME -> Pad.DATETIME
+            else -> null
+        }
+
         /** The keyboard's height above the bar (the handle, suggestions and three rows), and the grip's range. */
         const val DEFAULT_HEIGHT_DP = 234f
         const val MIN_HEIGHT_DP = 170f

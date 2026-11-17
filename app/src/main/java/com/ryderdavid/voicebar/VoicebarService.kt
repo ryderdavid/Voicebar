@@ -2188,6 +2188,9 @@ class VoicebarService : InputMethodService(), Bar.Listener {
         // the keyboard's ↵ shows what this field's Enter does (send, search, go…), unless Enter is a new line here
         bar?.enterAction = if (info == null || (info.imeOptions and EditorInfo.IME_FLAG_NO_ENTER_ACTION) != 0) EditorInfo.IME_ACTION_UNSPECIFIED
             else info.imeOptions and EditorInfo.IME_MASK_ACTION
+        // a box for numbers: Voicebar's keyboard opens on its number pad (before reset, which picks the page)
+        val pad = info?.let { PopKeys.padFor(it.inputType) }
+        bar?.numberPad = pad
         lastFix = null
         suggestionSpace = false
         swipeAdded = null
@@ -2209,14 +2212,14 @@ class VoicebarService : InputMethodService(), Bar.Listener {
         val prefs = Prefs.get(this)
         val mode = AppModes.of(prefs, info?.packageName, info?.packageName in homeApps())
         val opening = AppModes.opening(mode, prefs.getBoolean(Prefs.AUTO_LISTEN, Prefs.DEFAULT_AUTO_LISTEN),
-            prefs.getBoolean(Prefs.LAST_MODE_KEYS, false), restarting, fromGboard, keyboard, fieldTakesLiveText(info))
+            prefs.getBoolean(Prefs.LAST_MODE_KEYS, false), restarting, fromGboard, keyboard, fieldTakesLiveText(info), numbers = pad != null)
         val keysFirst = opening.keys
         val skip = opening.skip
         val autoListen = skip == null
-        // an app's rule opening the keyboard isn't a choice of mode: the next unset app still opens in the last one chosen
-        if (keysFirst) (bar as? android.view.View)?.post { if (inputShown && !dictation.dictating) bar?.openKeys(remember = mode == AppModes.Mode.USUAL) }
+        // an app's rule, or a box for numbers, opening the keyboard isn't a choice of mode: the next unset app still opens in the last one chosen
+        if (keysFirst) (bar as? android.view.View)?.post { if (inputShown && !dictation.dictating) bar?.openKeys(remember = mode == AppModes.Mode.USUAL && pad == null) }
         inputShown = true
-        AppLog.log("field", "opened ${info?.packageName} type=0x${Integer.toHexString(info?.inputType ?: 0)} restarting=$restarting mode=${mode.key} auto=$autoListen fromGboard=$fromGboard" +
+        AppLog.log("field", "opened ${info?.packageName} type=0x${Integer.toHexString(info?.inputType ?: 0)} restarting=$restarting mode=${mode.key}${pad?.let { " pad=" + it.name.lowercase() } ?: ""} auto=$autoListen fromGboard=$fromGboard" +
             (skip?.let { " (not listening by itself: $it" + (if (keyboard) ", keyboard=${config.keyboard} hidden=${config.hardKeyboardHidden}" else "") + ")" } ?: ""))
         if (!keyboard) keyboardNoted = false
         // a keyboard connected: lying still (at a desk with it) you're about to type, but in your hand

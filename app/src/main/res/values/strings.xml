@@ -631,5 +631,5 @@
     <string name="apps_done">Done</string>
     <string name="apps_reset">Back to the suggestions</string>
     <string name="apps_reset_summary">Forget every choice you\'ve made here</string>
-    <string name="apps_footnote">Home screens (launchers) count as search. Listening never starts by itself in a password box, and a switch back from Gboard\'s Voicebar button always listens. With a physical keyboard connected, the keyboard doesn\'t open.</string>
+    <string name="apps_footnote">Home screens (launchers) count as search. Listening never starts by itself in a password box, and a switch back from Gboard\'s Voicebar button always listens. A box for numbers (a phone number, a code, a date) opens the number pad in every app, and never listens by itself. With a physical keyboard connected, the keyboard doesn\'t open.</string>
 </resources>

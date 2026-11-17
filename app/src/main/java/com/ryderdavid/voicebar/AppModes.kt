@@ -110,6 +110,7 @@ object AppModes {
     const val SKIP_KEYS_APP = "this app opens the keyboard"
     const val SKIP_LISTEN_APP = "this app opens listening mode without listening at once"
     const val SKIP_LAST_KEYS = "typing on the keyboard last"
+    const val SKIP_NUMBERS = "a box for numbers opens the number pad"
 
     /**
      * What a text box opening does, in [mode]. Input restarting on the same box, a switch back from
@@ -117,11 +118,16 @@ object AppModes {
      * never open the keys; otherwise [Mode.KEYS] always does, the listening modes never do, and
      * [Mode.USUAL] does when typing was last. Listening by itself then follows the mode (the global
      * setting for [Mode.USUAL]) and [AutoListenGuard.skipReason]'s checks.
+     *
+     * A box for [numbers] (a quantity, a phone number, a code, a date) opens the number pad in every
+     * mode, and never listens by itself: a code or a phone number is quicker tapped than said.
      */
     fun opening(
         mode: Mode, autoListenSetting: Boolean, lastKeys: Boolean,
         restarting: Boolean, fromGboard: Boolean, keyboard: Boolean, takesText: Boolean,
+        numbers: Boolean = false,
     ): Opening {
+        if (numbers && !fromGboard) return Opening(!restarting && !keyboard, SKIP_NUMBERS)
         val wantsKeys = when (mode) { Mode.KEYS -> true; Mode.USUAL -> lastKeys; else -> false }
         val keys = wantsKeys && !restarting && !fromGboard && !keyboard
         if (keys) return Opening(true, if (mode == Mode.KEYS) SKIP_KEYS_APP else SKIP_LAST_KEYS)

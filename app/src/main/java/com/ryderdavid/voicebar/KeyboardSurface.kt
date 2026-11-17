@@ -26,6 +26,10 @@ interface KeyboardSurface {
     var keyAutoCap: Boolean
     /** The field's action (EditorInfo.IME_ACTION_*), for the keyboard's ↵. */
     var enterAction: Int
+    /** The field takes numbers: Voicebar's keyboard opens on this number pad (null: letters). */
+    var numberPad: PopKeys.Pad?
+        get() = null
+        set(@Suppress("UNUSED_PARAMETER") v) {}
     /** The dictation (by its time) being cleaned again from the ⋮ menu, or null. */
     var recleaning: Long?
     /** "Title case" was said and not yet ended: the recording pill says so. */

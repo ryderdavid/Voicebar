@@ -17,8 +17,8 @@ import kotlin.test.assertTrue
 @RunWith(RobolectricTestRunner::class)
 class AppModesTest {
     private fun open(mode: Mode, auto: Boolean = false, lastKeys: Boolean = false, restarting: Boolean = false,
-                     fromGboard: Boolean = false, keyboard: Boolean = false, takesText: Boolean = true) =
-        AppModes.opening(mode, auto, lastKeys, restarting, fromGboard, keyboard, takesText)
+                     fromGboard: Boolean = false, keyboard: Boolean = false, takesText: Boolean = true, numbers: Boolean = false) =
+        AppModes.opening(mode, auto, lastKeys, restarting, fromGboard, keyboard, takesText, numbers)
 
     @Test fun searchSurfacesTypeAndMessagingNotesAndAssistantsTalk() {
         assertEquals(Mode.KEYS, AppModes.suggested("com.google.android.googlequicksearchbox", home = false))
@@ -69,5 +69,15 @@ class AppModesTest {
         assertTrue(open(Mode.LISTEN_NOW, takesText = false).skip != null, "never in a password box")
         assertEquals(AutoListenGuard.SKIP_KEYBOARD, open(Mode.LISTEN_NOW, keyboard = true).skip)
         assertTrue(open(Mode.LISTEN_NOW, restarting = true).skip != null)
+    }
+
+    @Test fun aBoxForNumbersOpensTheNumberPadInEveryModeAndNeverListens() {
+        for (mode in Mode.entries) {
+            assertEquals(AppModes.Opening(true, AppModes.SKIP_NUMBERS), open(mode, auto = true, numbers = true), "$mode")
+        }
+        assertEquals(AppModes.Opening(false, AppModes.SKIP_NUMBERS), open(Mode.LISTEN_NOW, keyboard = true, numbers = true))
+        assertFalse(open(Mode.USUAL, restarting = true, numbers = true).keys)
+        // back from Gboard's Voicebar button is a tap on Voice, numbers or not
+        assertEquals(AppModes.Opening(false, AppModes.SKIP_LISTEN_APP), open(Mode.LISTEN, fromGboard = true, numbers = true))
     }
 }

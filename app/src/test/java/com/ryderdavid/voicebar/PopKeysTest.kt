@@ -617,6 +617,38 @@ class PopKeysTest {
         assertEquals(PopKeys.Page.NUMBERS, keys.page)
     }
 
+    @Test fun aFieldForNumbersOpensOnANumberPadThatStaysPut() {
+        keys.pad = PopKeys.Pad.NUMBER
+        keys.reset()
+        assertEquals(PopKeys.Page.PAD, keys.page)
+        tap("1"); tap("-"); tap("."); tap("0")
+        tapKind(PopKeys.Kind.SPACE)
+        assertEquals(listOf("1", "-", ".", "0", " "), out)
+        assertEquals(PopKeys.Page.PAD, keys.page, "a sign or a point doesn't leave the pad")
+        // the digits sit in three lined-up columns
+        assertEquals(keys.testKey("1")!!.left, keys.testKey("7")!!.left, 0.01f)
+        assertEquals(keys.testKey("8")!!.left, keys.testKey("0")!!.left, 0.01f)
+        // ABC for letters, and ?123 there comes back to the pad
+        tap("ABC")
+        assertEquals(PopKeys.Page.LETTERS, keys.page)
+        tap("?123")
+        assertEquals(PopKeys.Page.PAD, keys.page)
+    }
+
+    @Test fun aPhoneFieldsPadHasItsDialingMarksAndATextFieldOpensOnLetters() {
+        keys.pad = PopKeys.Pad.PHONE
+        keys.reset()
+        tap("+"); tap("5"); tap("#"); tap("*")
+        assertEquals(listOf("+", "5", "#", "*"), out)
+        keys.pad = null
+        keys.reset()
+        assertEquals(PopKeys.Page.LETTERS, keys.page)
+        assertEquals(PopKeys.Pad.NUMBER, PopKeys.padFor(android.text.InputType.TYPE_CLASS_NUMBER or android.text.InputType.TYPE_NUMBER_FLAG_DECIMAL))
+        assertEquals(PopKeys.Pad.PHONE, PopKeys.padFor(android.text.InputType.TYPE_CLASS_PHONE))
+        assertEquals(PopKeys.Pad.DATETIME, PopKeys.padFor(android.text.InputType.TYPE_CLASS_DATETIME))
+        assertEquals(null, PopKeys.padFor(android.text.InputType.TYPE_CLASS_TEXT))
+    }
+
     @Test fun holdingEnterJustPressesIt() {
         // nothing rewrites the message: a long press on ↵ is ↵
         val (x, y) = center(keys.testKind(PopKeys.Kind.ENTER)!!)
