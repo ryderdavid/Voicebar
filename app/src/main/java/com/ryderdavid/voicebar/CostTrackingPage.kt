@@ -38,8 +38,8 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.input.pointer.pointerInput
-import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalLocale
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.CustomAccessibilityAction
 import androidx.compose.ui.semantics.contentDescription
@@ -47,13 +47,11 @@ import androidx.compose.ui.semantics.customActions
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.unit.dp
-import androidx.core.os.ConfigurationCompat
 import androidx.lifecycle.compose.LifecycleResumeEffect
 import com.ryderdavid.voicebar.voice.Pricing
 import com.ryderdavid.voicebar.voice.UsageLog
 import java.time.ZoneId
 import java.time.format.DateTimeFormatter
-import java.util.Locale
 
 private enum class SpendRange(val hours: Int, val label: Int) {
     DAY(24, R.string.usage_day), WEEK(7 * 24, R.string.usage_week), MONTH(30 * 24, R.string.usage_month),
@@ -194,8 +192,7 @@ private fun SpendCategory(color: Color, title: String, detail: String, usd: Doub
 @Composable
 private fun SpendChart(buckets: List<UsageLog.Hour>, hourly: Boolean, zone: ZoneId, speechColor: Color, modelColor: Color) {
     val cs = MaterialTheme.colorScheme
-    val configuration = LocalConfiguration.current
-    val locale = ConfigurationCompat.getLocales(configuration)[0] ?: Locale.getDefault()
+    val locale = LocalLocale.current.platformLocale
     val clockPattern = if (DateFormat.is24HourFormat(LocalContext.current)) "Hm" else "hm"
     val format = remember(zone, locale, clockPattern) {
         DateTimeFormatter.ofPattern(DateFormat.getBestDateTimePattern(locale, clockPattern), locale).withZone(zone)
