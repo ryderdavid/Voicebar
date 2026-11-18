@@ -3,7 +3,6 @@ package com.ryderdavid.voicebar
 import android.content.Context
 import com.ryderdavid.voicebar.voice.ClaudeCleanupRequest
 import com.ryderdavid.voicebar.voice.OpenAICleanupRequest
-import com.ryderdavid.voicebar.voice.Pricing
 import com.ryderdavid.voicebar.voice.Secrets
 
 /**
@@ -41,11 +40,6 @@ object CleanupModels {
 
     fun label(context: Context, id: String): String = context.getString(if (id == LUNA) R.string.model_luna else R.string.model_haiku)
 
-    fun detail(context: Context, id: String): String {
-        val what = context.getString(if (id == LUNA) R.string.model_luna_detail else R.string.model_haiku_detail)
-        val price = Pricing.claude(id)?.let { p -> context.getString(R.string.model_price, fmt(p.input), fmt(p.output)) }
-        return listOfNotNull(what, price).joinToString(" · ")
-    }
-
-    private fun fmt(v: Double) = if (v < 1) "%.2f".format(v) else "%.0f".format(v)
+    fun detail(context: Context, id: String): String =
+        context.getString(if (id == LUNA) R.string.model_luna_detail else R.string.model_haiku_detail)
 }

@@ -6,6 +6,7 @@ import android.graphics.Canvas
 import android.os.Looper
 import androidx.core.content.edit
 import androidx.test.core.app.ApplicationProvider
+import com.ryderdavid.voicebar.voice.UsageLog
 import org.junit.runner.RunWith
 import org.robolectric.Robolectric
 import org.robolectric.RobolectricTestRunner
@@ -28,22 +29,23 @@ class RenderSettingsTest {
     @Config(qualifiers = "+night")
     @Test fun dark() = renderAll("dark")
 
-    /** The voice page whole (a tall screen), with some dictation logged so the cost rows show. */
-    @Config(qualifiers = "w411dp-h1500dp")
-    @Test fun voiceUsage() {
+    /** A populated cost page with sample traffic spread across the week. */
+    @Config(qualifiers = "w411dp-h1200dp")
+    @Test fun costTracking() {
         val ctx = ApplicationProvider.getApplicationContext<android.content.Context>()
-        val log = com.ryderdavid.voicebar.voice.UsageLog.of(ctx)
+        val prefs = ctx.getSharedPreferences("usage", android.content.Context.MODE_PRIVATE)
+        var now = System.currentTimeMillis() - 6 * 24 * UsageLog.HOUR_MS
+        val log = UsageLog(object : UsageLog.Store {
+            override fun read() = prefs.getString("hours", null)
+            override fun write(json: String) = prefs.edit { putString("hours", json) }
+        }) { now }
         log.clear()
-        repeat(40) { log.addAudio(25_000); log.addClaude("claude-haiku-5-5", 420, 60) }
-        val out = File("build/previews/settings").apply { mkdirs() }
-        val intent = Intent(ctx, SettingsActivity::class.java).putExtra(SettingsActivity.EXTRA_PAGE, Page.VOICE.name)
-        val controller = Robolectric.buildActivity(SettingsActivity::class.java, intent).setup()
-        repeat(10) { shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMillis(100)) }
-        val root = controller.get().window.decorView
-        val bmp = Bitmap.createBitmap(root.width, root.height, Bitmap.Config.ARGB_8888)
-        root.draw(Canvas(bmp))
-        File(out, "voice-usage.png").outputStream().use { bmp.compress(Bitmap.CompressFormat.PNG, 100, it) }
-        controller.pause().stop().destroy()
+        for (minutes in listOf(26, 48, 33, 72, 52, 16, 42)) {
+            log.addAudio(minutes * 60_000L)
+            log.addClaude("claude-haiku-5-5", minutes * 21_000L, minutes * 800L)
+            now += 24 * UsageLog.HOUR_MS
+        }
+        renderPage("cost-tracking", Page.COST_TRACKING) { }
     }
 
     /** Home with the old (pre-1.0) app still installed: the moving card, then setup and the rest. */

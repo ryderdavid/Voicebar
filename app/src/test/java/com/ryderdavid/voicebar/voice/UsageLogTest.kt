@@ -2,6 +2,7 @@ package com.ryderdavid.voicebar.voice
 
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
+import java.time.Instant
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertNull
@@ -49,6 +50,16 @@ class UsageLogTest {
         assertEquals(550L, t.unpricedTokens)
         assertEquals(0.0, t.claudeUsd)
         assertEquals(500L, t.inputTokens)
+    }
+
+    @Test fun recentHistoryReadsExistingBucketsAndFillsEmptyHours() {
+        saved = """{"997":{"a":9000},"998":{"a":60000,"s":0.0065},"1000":{"i":20000,"o":10000,"c":0.007}}"""
+        val hours = log.recent(3)
+        assertEquals((998L..1000L).map { Instant.ofEpochMilli(it * UsageLog.HOUR_MS) }, hours.map { it.start })
+        assertEquals(60_000L, hours[0].totals.audioMs)
+        assertEquals(UsageLog.Totals(), hours[1].totals)
+        assertEquals(30_000L, hours[2].totals.inputTokens + hours[2].totals.outputTokens)
+        assertEquals(0.0135, log.last(3).totalUsd, 1e-9)
     }
 
     @Test fun oldHoursAreDroppedAndClearEmptiesIt() {

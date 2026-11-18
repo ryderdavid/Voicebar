@@ -2,6 +2,7 @@ package com.ryderdavid.voicebar.voice
 
 import android.content.Context
 import org.json.JSONObject
+import java.time.Instant
 import java.util.Locale
 
 /**
@@ -79,7 +80,7 @@ class UsageLog(private val store: Store, private val clock: () -> Long = System:
         )
     }
 
-    private val lock = Any()
+    data class Hour(val start: Instant, val totals: Totals)
 
     fun addAudio(ms: Long) {
         if (ms <= 0) return
@@ -92,17 +93,17 @@ class UsageLog(private val store: Store, private val clock: () -> Long = System:
         add(Totals(inputTokens = input, outputTokens = output, claudeUsd = cost ?: 0.0, unpricedTokens = if (cost == null) input + output else 0))
     }
 
-    /** Everything in the last [hours] hours (the current hour included). */
-    fun last(hours: Int): Totals = synchronized(lock) {
+    /** A chronological snapshot including the current hour and any hours with no recorded usage. */
+    fun recent(hours: Int): List<Hour> = synchronized(lock) {
         val now = clock() / HOUR_MS
         val all = load()
-        var t = Totals()
-        for (k in all.keys()) {
-            val h = k.toLongOrNull() ?: continue
-            if (h > now - hours) t += decode(all.getJSONObject(k))
+        (now - hours + 1..now).map { hour ->
+            Hour(Instant.ofEpochMilli(hour * HOUR_MS), all.optJSONObject(hour.toString())?.let(::decode) ?: Totals())
         }
-        t
     }
+
+    /** Everything in the last [hours] hours (the current hour included). */
+    fun last(hours: Int): Totals = recent(hours).fold(Totals()) { total, hour -> total + hour.totals }
 
     fun clear() = synchronized(lock) { store.write("{}") }
 
@@ -133,6 +134,8 @@ class UsageLog(private val store: Store, private val clock: () -> Long = System:
 
         private const val PREFS = "usage"
         private const val KEY = "hours"
+        // Settings and the IME use separate instances backed by the same preferences.
+        private val lock = Any()
 
         fun of(context: Context): UsageLog {
             val p = context.applicationContext.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
