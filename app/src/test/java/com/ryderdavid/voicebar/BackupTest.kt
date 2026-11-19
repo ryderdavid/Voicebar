@@ -41,6 +41,21 @@ class BackupTest {
         assertTrue(s.voiceprint && File(ctx.filesDir, "voiceprint.bin").readBytes().contentEquals(byteArrayOf(1, 2, 3, 4)))
     }
 
+    @Test fun tapOnlySurvivesBackupAndAnOlderBackupCanRestoreTheOldSwitch() {
+        val prefs = Prefs.get(ctx)
+        assertEquals(Prefs.InstantListen.OFF, Prefs.instantListen(prefs))
+        prefs.edit { putBoolean(Prefs.AUTO_LISTEN, true) }
+        val oldBackup = Backup.export(ctx)
+        assertEquals(Prefs.InstantListen.FOCUS, Prefs.instantListen(prefs))
+
+        Prefs.setInstantListen(prefs, Prefs.InstantListen.TAP)
+        val tapBackup = Backup.export(ctx)
+        Backup.import(ctx, oldBackup)
+        assertEquals(Prefs.InstantListen.FOCUS, Prefs.instantListen(prefs))
+        Backup.import(ctx, tapBackup)
+        assertEquals(Prefs.InstantListen.TAP, Prefs.instantListen(prefs))
+    }
+
     @Test fun anythingElseIsRefusedPlainly() {
         assertFailsWith<IllegalArgumentException> { Backup.import(ctx, "hello") }
         assertFailsWith<IllegalArgumentException> { Backup.import(ctx, """{"format":"something-else"}""") }

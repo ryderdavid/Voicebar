@@ -91,6 +91,7 @@ private fun modeLabel(mode: AppModes.Mode): String = stringResource(when (mode) 
 fun AppsPage(onBack: () -> Unit) {
     val context = LocalContext.current
     val prefs = remember { Prefs.get(context) }
+    val instantListen = Prefs.instantListen(prefs)
     val apps by produceState<List<AppEntry>?>(null) { value = withContext(Dispatchers.IO) { loadApps(context) } }
     var version by remember { mutableIntStateOf(0) } // re-reads the choices after one changes
     var query by remember { mutableStateOf("") }
@@ -99,7 +100,7 @@ fun AppsPage(onBack: () -> Unit) {
 
     // the suggestion picked again stays a suggestion; anything else is the user's own choice
     fun pickMode(app: AppEntry, mode: AppModes.Mode) {
-        if (mode == (AppModes.suggested(app.pkg, app.home) ?: AppModes.Mode.USUAL)) AppModes.clear(prefs, app.pkg)
+        if (mode == (AppModes.suggested(app.pkg, app.home, instantListen) ?: AppModes.Mode.USUAL)) AppModes.clear(prefs, app.pkg)
         else AppModes.set(prefs, app.pkg, mode)
         version++
     }
@@ -197,7 +198,8 @@ fun AppsPage(onBack: () -> Unit) {
         AppModeDialog(
             label = app.label,
             current = AppModes.of(prefs, app.pkg, app.home),
-            suggestion = AppModes.suggested(app.pkg, app.home),
+            suggestion = AppModes.suggested(app.pkg, app.home, instantListen),
+            tapToListen = instantListen == Prefs.InstantListen.TAP,
             onPick = { mode -> pickMode(app, mode) },
             onDismiss = { editing = null },
         )
@@ -210,6 +212,7 @@ private fun AppModeDialog(
     label: String,
     current: AppModes.Mode,
     suggestion: AppModes.Mode?,
+    tapToListen: Boolean,
     onPick: (AppModes.Mode) -> Unit,
     onDismiss: () -> Unit,
 ) {
@@ -241,7 +244,7 @@ private fun AppModeDialog(
                     Spacer(Modifier.width(12.dp))
                     Column(Modifier.weight(1f)) {
                         Text(stringResource(R.string.apps_listen_now), style = MaterialTheme.typography.bodyLarge)
-                        Text(stringResource(R.string.apps_listen_now_summary), style = MaterialTheme.typography.bodySmall,
+                        Text(stringResource(if (tapToListen) R.string.apps_listen_tap_summary else R.string.apps_listen_now_summary), style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant)
                     }
                 }

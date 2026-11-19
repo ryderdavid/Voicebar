@@ -3,6 +3,7 @@ package com.ryderdavid.voicebar
 import android.app.Activity
 import androidx.core.content.edit
 import com.ryderdavid.voicebar.AppModes.Mode
+import com.ryderdavid.voicebar.Prefs.InstantListen
 import com.ryderdavid.voicebar.voice.AutoListenGuard
 import org.junit.runner.RunWith
 import org.robolectric.Robolectric
@@ -17,8 +18,9 @@ import kotlin.test.assertTrue
 @RunWith(RobolectricTestRunner::class)
 class AppModesTest {
     private fun open(mode: Mode, auto: Boolean = false, lastKeys: Boolean = false, restarting: Boolean = false,
-                     fromGboard: Boolean = false, keyboard: Boolean = false, takesText: Boolean = true, numbers: Boolean = false) =
-        AppModes.opening(mode, auto, lastKeys, restarting, fromGboard, keyboard, takesText, numbers)
+                     fromGboard: Boolean = false, keyboard: Boolean = false, takesText: Boolean = true, numbers: Boolean = false,
+                     instantListen: InstantListen = if (auto) InstantListen.FOCUS else InstantListen.OFF, tapped: Boolean = false) =
+        AppModes.opening(mode, instantListen, lastKeys, restarting, fromGboard, keyboard, takesText, numbers, tapped)
 
     @Test fun searchSurfacesTypeAndMessagingNotesAndAssistantsTalk() {
         assertEquals(Mode.KEYS, AppModes.suggested("com.google.android.googlequicksearchbox", home = false))
@@ -52,6 +54,28 @@ class AppModesTest {
         assertEquals(AppModes.Opening(true, AppModes.SKIP_LAST_KEYS), open(Mode.USUAL, auto = true, lastKeys = true))
         assertEquals(AppModes.Opening(false, null), open(Mode.USUAL, auto = true))
         assertEquals(AppModes.Opening(false, "the setting is off"), open(Mode.USUAL))
+    }
+
+    @Test fun tapOnlyRequiresAnEditorTapEvenInAnAppSetToListenImmediately() {
+        for (mode in listOf(Mode.USUAL, Mode.LISTEN_NOW)) {
+            assertEquals(AppModes.SKIP_WAITING_FOR_TAP, open(mode, instantListen = InstantListen.TAP).skip)
+            assertNull(open(mode, instantListen = InstantListen.TAP, tapped = true).skip)
+            assertTrue(open(mode, instantListen = InstantListen.TAP, tapped = true, takesText = false).skip != null)
+            assertEquals(AppModes.SKIP_NUMBERS, open(mode, instantListen = InstantListen.TAP, tapped = true, numbers = true).skip)
+            assertEquals(AutoListenGuard.SKIP_KEYBOARD, open(mode, instantListen = InstantListen.TAP, tapped = true, keyboard = true).skip)
+        }
+        assertEquals(AppModes.SKIP_KEYS_APP, open(Mode.KEYS, instantListen = InstantListen.TAP, tapped = true).skip)
+        assertEquals(AppModes.SKIP_LISTEN_APP, open(Mode.LISTEN, instantListen = InstantListen.TAP, tapped = true).skip)
+    }
+
+    @Test fun tapOnlyIncludesSuggestedListeningAppsAndHonorsExplicitChoices() {
+        val prefs = Prefs.get(Robolectric.buildActivity(Activity::class.java).setup().get())
+        prefs.edit { clear() }
+        Prefs.setInstantListen(prefs, InstantListen.TAP)
+        assertEquals(Mode.LISTEN_NOW, AppModes.of(prefs, "com.whatsapp", false))
+        assertEquals(Mode.KEYS, AppModes.of(prefs, "com.android.settings", false))
+        AppModes.set(prefs, "com.whatsapp", Mode.LISTEN)
+        assertEquals(Mode.LISTEN, AppModes.of(prefs, "com.whatsapp", false))
     }
 
     @Test fun aKeyboardAppOpensTheKeysAndNeverListensEvenWithAutoListenOn() {

@@ -610,6 +610,40 @@ private fun StyleRow(title: String, summary: String, selected: Boolean, onSelect
         role = androidx.compose.ui.semantics.Role.RadioButton,
     )
 
+@OptIn(androidx.compose.material3.ExperimentalMaterial3Api::class)
+@Composable
+private fun InstantListenRow(current: Prefs.InstantListen, onPick: (Prefs.InstantListen) -> Unit) {
+    val cs = MaterialTheme.colorScheme
+    var open by remember { mutableStateOf(false) }
+    val choices = listOf(
+        Prefs.InstantListen.OFF to (R.string.instant_listen_off to R.string.instant_listen_off_summary),
+        Prefs.InstantListen.TAP to (R.string.instant_listen_tap to R.string.instant_listen_tap_summary),
+        Prefs.InstantListen.FOCUS to (R.string.instant_listen_focus to R.string.instant_listen_focus_summary),
+    )
+    androidx.compose.material3.ExposedDropdownMenuBox(expanded = open, onExpandedChange = { open = it }) {
+        Box(Modifier.menuAnchor(androidx.compose.material3.ExposedDropdownMenuAnchorType.PrimaryNotEditable)) {
+            SettingRow(
+                stringResource(R.string.instant_listen), stringResource(choices.first { it.first == current }.second.first),
+                trailing = { androidx.compose.material3.ExposedDropdownMenuDefaults.TrailingIcon(expanded = open) },
+            )
+        }
+        ExposedDropdownMenu(expanded = open, onDismissRequest = { open = false }) {
+            for ((mode, labels) in choices) {
+                androidx.compose.material3.DropdownMenuItem(
+                    text = {
+                        Column {
+                            Text(stringResource(labels.first), style = MaterialTheme.typography.bodyLarge)
+                            Text(stringResource(labels.second), style = MaterialTheme.typography.bodySmall, color = cs.onSurfaceVariant)
+                        }
+                    },
+                    trailingIcon = { if (mode == current) Icon(Icons.Rounded.CheckCircle, null, tint = cs.primary) },
+                    onClick = { open = false; onPick(mode) },
+                )
+            }
+        }
+    }
+}
+
 /** The folded bubble and the open ring side by side, at their real sizes. */
 /* ---------------------------------------------------------------- voice */
 
@@ -619,7 +653,8 @@ private fun VoicePage(setup: SettingsActivity.Setup, refresh: () -> Unit, onBack
     val activity = context as? ComponentActivity
     val cs = MaterialTheme.colorScheme
     val (live, setLive) = boolPref(Prefs.VOICE_LIVE, Prefs.DEFAULT_VOICE_LIVE)
-    val (autoListen, setAutoListen) = boolPref(Prefs.AUTO_LISTEN, Prefs.DEFAULT_AUTO_LISTEN)
+    val prefs = remember { Prefs.get(context) }
+    var instantListen by remember(prefs) { mutableStateOf(Prefs.instantListen(prefs)) }
     val (chatCare, setChatCare) = boolPref(Prefs.CHAT_CARE, Prefs.DEFAULT_CHAT_CARE)
     val (screenContext, setScreenContext) = boolPref(Prefs.SCREEN_CONTEXT, Prefs.DEFAULT_SCREEN_CONTEXT)
     val (commands, setCommands) = boolPref(Prefs.VOICE_COMMANDS, Prefs.DEFAULT_VOICE_COMMANDS)
@@ -663,8 +698,8 @@ private fun VoicePage(setup: SettingsActivity.Setup, refresh: () -> Unit, onBack
                     onClick = { editing = Secrets.ELEVENLABS },
                 )
             },
-            { SwitchRow(stringResource(R.string.auto_listen), stringResource(R.string.auto_listen_summary), autoListen, onChange = setAutoListen) },
-            { SwitchRow(stringResource(R.string.chat_care), stringResource(R.string.chat_care_summary), chatCare, enabled = autoListen, onChange = setChatCare) },
+            { InstantListenRow(instantListen) { mode -> Prefs.setInstantListen(prefs, mode); instantListen = mode } },
+            { SwitchRow(stringResource(R.string.chat_care), stringResource(R.string.chat_care_summary), chatCare, enabled = instantListen != Prefs.InstantListen.OFF, onChange = setChatCare) },
             { NavRow(stringResource(R.string.page_apps), stringResource(R.string.voice_apps_summary), Icons.Rounded.Apps, cs.surfaceContainerHighest, cs.onSurfaceVariant, openApps) },
             { SwitchRow(stringResource(R.string.voice_live), stringResource(R.string.voice_live_summary), live, onChange = setLive) },
             { SwitchRow(stringResource(R.string.screen_context), stringResource(R.string.screen_context_summary), screenContext, onChange = setScreenContext) },

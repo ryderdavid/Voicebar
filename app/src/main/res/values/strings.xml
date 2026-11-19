@@ -240,8 +240,13 @@
     <string name="usage_month">30 days</string>
     <string name="screen_context">Use what\'s on screen</string>
     <string name="screen_context_summary">When you start talking, the app\'s name and its latest text (the chat you\'re replying to, say) go to Claude\'s final cleanup, so names are spelled as they appear there and sound-alikes are read in context. Speech recognition never sees it, and the text doesn\'t change while you talk. The whole screen needs the Gboard button (accessibility) on; without it, only the text box is used. Password fields are never read.</string>
-    <string name="auto_listen">Listen as soon as a text box opens</string>
-    <string name="auto_listen_summary">Dictation starts by itself whenever you tap into a text field, as if you\'d tapped Voice. If nobody talks at the phone in the first few seconds, it stops. Not in password fields, and not while a physical keyboard is connected.</string>
+    <string name="instant_listen">Instant Listen</string>
+    <string name="instant_listen_off">Off</string>
+    <string name="instant_listen_off_summary">Start with the Voice button or an app\'s Listen immediately setting.</string>
+    <string name="instant_listen_tap">When I tap a text field</string>
+    <string name="instant_listen_tap_summary">Wait for an editor tap reported by Android. Use the Voice button in apps that don\'t report taps.</string>
+    <string name="instant_listen_focus">When a text field opens</string>
+    <string name="instant_listen_focus_summary">Start as the keyboard opens for a text field, including when an app focuses it for you.</string>
     <string name="way_back_off">Way back from Gboard is off. Tap to turn it on</string>
     <string name="dock_tap_to_finish">Tap to finish</string>
     <string name="dock_swipe_hint">← Cancel · Send →</string>
@@ -643,6 +648,7 @@
     <string name="apps_listen_now">Listen immediately</string>
     <string name="apps_listen_now_short">Listen now</string>
     <string name="apps_listen_now_summary">Starts listening as the box opens, with the same safeguards as auto-listen</string>
+    <string name="apps_listen_tap_summary">Starts listening when you tap the text box, with the Instant Listen safeguards</string>
     <string name="apps_suggested">%1$s · suggested</string>
     <string name="apps_suggestion_is">Suggested for this app: %1$s</string>
     <string name="apps_done">Done</string>

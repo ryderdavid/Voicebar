@@ -3,6 +3,7 @@ package com.ryderdavid.voicebar
 import android.content.Context
 import android.content.Intent
 import android.content.SharedPreferences
+import com.ryderdavid.voicebar.Prefs.InstantListen
 import com.ryderdavid.voicebar.voice.AutoListenGuard
 import com.ryderdavid.voicebar.voice.ChatApps
 
@@ -10,7 +11,7 @@ import com.ryderdavid.voicebar.voice.ChatApps
  * How a text box opens, app by app: Voicebar's tap keyboard, listening mode (the voice bar), or
  * listening mode that starts listening at once. An app the user hasn't set gets a suggestion if
  * it has one (search surfaces type, messaging and notes talk), and otherwise does what it always
- * did: the mode last chosen, and "Listen as soon as a text box opens".
+ * did: the mode last chosen and the global Instant Listen setting.
  *
  * Each choice is a pref, [PREFIX] + package, so backups carry it. [Mode.USUAL] is stored too, so
  * "follow my usual" can override a suggestion.
@@ -74,20 +75,20 @@ object AppModes {
     private val NOT_TALK = setOf("com.instagram.android", "com.snapchat.android")
 
     /** What an app opens in before the user sets it (null: nothing suggested, so [Mode.USUAL]). */
-    fun suggested(pkg: String, home: Boolean): Mode? = when {
+    fun suggested(pkg: String, home: Boolean, instantListen: InstantListen = InstantListen.OFF): Mode? = when {
         home || pkg in SEARCH_PACKAGES -> Mode.KEYS
-        pkg in TALK_PACKAGES -> Mode.LISTEN
         pkg in NOT_TALK -> null
-        pkg in ChatApps.PACKAGES || pkg in AutoListenGuard.EMAIL_PACKAGES -> Mode.LISTEN
+        pkg in TALK_PACKAGES || pkg in ChatApps.PACKAGES || pkg in AutoListenGuard.EMAIL_PACKAGES ->
+            if (instantListen == InstantListen.TAP) Mode.LISTEN_NOW else Mode.LISTEN
         else -> null
     }
 
     /** The user's own choice for [pkg], if they made one. */
     fun chosen(prefs: SharedPreferences, pkg: String): Mode? = Mode.of(prefs.getString(PREFIX + pkg, null))
 
-    fun of(prefs: SharedPreferences, pkg: String?, home: Boolean): Mode {
+    fun of(prefs: SharedPreferences, pkg: String?, home: Boolean, instantListen: InstantListen = Prefs.instantListen(prefs)): Mode {
         if (pkg == null) return Mode.USUAL
-        return chosen(prefs, pkg) ?: suggested(pkg, home) ?: Mode.USUAL
+        return chosen(prefs, pkg) ?: suggested(pkg, home, instantListen) ?: Mode.USUAL
     }
 
     fun set(prefs: SharedPreferences, pkg: String, mode: Mode) = prefs.edit().putString(PREFIX + pkg, mode.key).apply()
@@ -111,6 +112,7 @@ object AppModes {
     const val SKIP_LISTEN_APP = "this app opens listening mode without listening at once"
     const val SKIP_LAST_KEYS = "typing on the keyboard last"
     const val SKIP_NUMBERS = "a box for numbers opens the number pad"
+    const val SKIP_WAITING_FOR_TAP = "waiting for a tap on the text box"
 
     /**
      * What a text box opening does, in [mode]. Input restarting on the same box, a switch back from
@@ -123,9 +125,9 @@ object AppModes {
      * mode, and never listens by itself: a code or a phone number is quicker tapped than said.
      */
     fun opening(
-        mode: Mode, autoListenSetting: Boolean, lastKeys: Boolean,
+        mode: Mode, instantListen: InstantListen, lastKeys: Boolean,
         restarting: Boolean, fromGboard: Boolean, keyboard: Boolean, takesText: Boolean,
-        numbers: Boolean = false,
+        numbers: Boolean = false, editorTapped: Boolean = false,
     ): Opening {
         if (numbers && !fromGboard) return Opening(!restarting && !keyboard, SKIP_NUMBERS)
         val wantsKeys = when (mode) { Mode.KEYS -> true; Mode.USUAL -> lastKeys; else -> false }
@@ -134,8 +136,11 @@ object AppModes {
         val skip = when (mode) {
             Mode.KEYS -> SKIP_KEYS_APP
             Mode.LISTEN -> SKIP_LISTEN_APP
-            Mode.LISTEN_NOW -> AutoListenGuard.skipReason(true, restarting, takesText, keyboard)
-            Mode.USUAL -> AutoListenGuard.skipReason(autoListenSetting, restarting, takesText, keyboard)
+            Mode.LISTEN_NOW, Mode.USUAL -> when {
+                instantListen == InstantListen.TAP && !editorTapped -> SKIP_WAITING_FOR_TAP
+                else -> AutoListenGuard.skipReason(mode == Mode.LISTEN_NOW || instantListen != InstantListen.OFF,
+                    restarting, takesText, keyboard)
+            }
         }
         return Opening(false, skip)
     }

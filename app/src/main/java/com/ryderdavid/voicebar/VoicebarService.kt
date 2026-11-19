@@ -401,6 +401,7 @@ class VoicebarService : InputMethodService(), Bar.Listener {
 
     /** The bar is up (between onStartInputView and onFinishInputView). */
     private var inputShown = false
+    private var inputViewSession = 0L
 
     override fun onCreate() {
         super.onCreate()
@@ -2124,6 +2125,10 @@ class VoicebarService : InputMethodService(), Bar.Listener {
      */
     override fun onStartInput(attribute: EditorInfo?, restarting: Boolean) {
         super.onStartInput(attribute, restarting)
+        editorConnectedAt = if (restarting) null else SystemClock.uptimeMillis()
+        editorTap = editorTap?.takeIf {
+            it.awaitingFocus && !restarting && it.packageName == attribute?.packageName && it.isRecent()
+        }?.copy(awaitingFocus = false)
         cancelSemanticCheck()
         semanticKeptChoices.clear()
         cleanedSegments.clear()
@@ -2201,8 +2206,7 @@ class VoicebarService : InputMethodService(), Bar.Listener {
         }
         getSystemService(ClipboardManager::class.java)?.let { it.removePrimaryClipChangedListener(clipListener); it.addPrimaryClipChangedListener(clipListener) }
         matchAppColor()
-        // just switched back from Gboard with the return button, or "listen as soon as a text box
-        // opens" is on (and this is a new field, not a password): go straight to listening
+        // Gboard's return button is an explicit Voice request.
         val fromGboard = SystemClock.uptimeMillis() < GboardReturn.voiceUntil
         // …but not with a physical keyboard attached: you're about to type, so the bar just opens
         val config = resources.configuration
@@ -2210,8 +2214,9 @@ class VoicebarService : InputMethodService(), Bar.Listener {
         // the app's own choice (Settings › Apps), or a suggestion; otherwise the mode last chosen opens
         // again: the keyboard if you were typing (then no listening by itself)
         val prefs = Prefs.get(this)
-        val mode = AppModes.of(prefs, info?.packageName, info?.packageName in homeApps())
-        val opening = AppModes.opening(mode, prefs.getBoolean(Prefs.AUTO_LISTEN, Prefs.DEFAULT_AUTO_LISTEN),
+        val instantListen = Prefs.instantListen(prefs)
+        val mode = AppModes.of(prefs, info?.packageName, info?.packageName in homeApps(), instantListen)
+        val opening = AppModes.opening(mode, instantListen,
             prefs.getBoolean(Prefs.LAST_MODE_KEYS, false), restarting, fromGboard, keyboard, fieldTakesLiveText(info), numbers = pad != null)
         val keysFirst = opening.keys
         val skip = opening.skip
@@ -2222,39 +2227,20 @@ class VoicebarService : InputMethodService(), Bar.Listener {
         AppLog.log("field", "opened ${info?.packageName} type=0x${Integer.toHexString(info?.inputType ?: 0)} restarting=$restarting mode=${mode.key}${pad?.let { " pad=" + it.name.lowercase() } ?: ""} auto=$autoListen fromGboard=$fromGboard" +
             (skip?.let { " (not listening by itself: $it" + (if (keyboard) ", keyboard=${config.keyboard} hidden=${config.hardKeyboardHidden}" else "") + ")" } ?: ""))
         if (!keyboard) keyboardNoted = false
-        // a keyboard connected: lying still (at a desk with it) you're about to type, but in your hand
-        // (walking around) you're not, so listen after all; a quiet stand-down says why, once per connection
-        if (skip == com.ryderdavid.voicebar.voice.AutoListenGuard.SKIP_KEYBOARD && !fromGboard) {
-            val field = fieldKey
-            heldProbe.check { held, motion, sensor ->
-                AppLog.log("field", "keyboard connected; phone ${when (held) { true -> "in hand"; false -> "still"; null -> "unknown" }} ($sensor motion ${"%.4f".format(motion)})")
-                if (!inputShown || fieldKey != field || dictation.dictating) return@check
-                if (held == true) {
-                    autoStartPending = true
-                    bar?.startVoice()
-                    autoStartPending = false
-                } else if (!keyboardNoted) {
-                    keyboardNoted = true
-                    bar?.showNote(getString(R.string.auto_listen_keyboard_note))
-                }
-            }
-        }
         // Parakeet takes a moment to load: start now, so it's ready when you talk
         com.ryderdavid.voicebar.voice.Parakeet.Engine.warm(this)
         warmSpeechService()
         // back in the field (from Gboard, say): see whether what we typed was corrected
         if (CorrectionWatch.pending?.field == fieldKey) CorrectionWatch.check(readField())
         (bar as? android.view.View)?.post { showLearnedNote() }
-        if (fromGboard || autoListen) {
+        if (fromGboard) {
             GboardReturn.voiceUntil = 0L
-            // the field opening started it, not a tap: the auto-listen safeguards apply
-            val auto = autoListen && !fromGboard
-            (bar as? android.view.View)?.post {
-                autoStartPending = auto
-                bar?.startVoice()
-                autoStartPending = false
-                if (!dictation.dictating) AppLog.log("field", "auto-listen didn't start (no mic permission, or the last dictation still finishing)")
-            }
+            editorTap = null
+            (bar as? View)?.post { bar?.startVoice() }
+        } else if (instantListen == Prefs.InstantListen.TAP) {
+            maybeStartInstantListenFromTap()
+        } else {
+            startAutomaticVoice(skip)
         }
         if (!restarting) {
             tipShownThisOpen = false
@@ -2264,11 +2250,86 @@ class VoicebarService : InputMethodService(), Bar.Listener {
         }
     }
 
+    private data class EditorTap(val packageName: String, val time: Long, val awaitingFocus: Boolean) {
+        fun isRecent() = SystemClock.uptimeMillis() - time <= 500L
+    }
+
+    private var editorTap: EditorTap? = null
+    private var editorConnectedAt: Long? = null
+
+    // This callback reports a click on the served editor. The tool type can also describe a
+    // previous touch elsewhere in the app window, so it cannot confirm a tap for microphone use.
+    @Suppress("OVERRIDE_DEPRECATION")
+    override fun onViewClicked(focusChanged: Boolean) {
+        if (Prefs.instantListen(Prefs.get(this)) != Prefs.InstantListen.TAP) return
+        val pkg = currentInputEditorInfo?.packageName ?: return
+        val tap = EditorTap(pkg, SystemClock.uptimeMillis(), awaitingFocus = focusChanged)
+        editorTap = tap
+        if (!focusChanged) {
+            maybeStartInstantListenFromTap()
+            return
+        }
+        // The click and the new connection can arrive in either order. Give a pending
+        // connection time to arrive before using an editor that was just connected.
+        if (editorConnectedAt?.let { tap.time - it <= EDITOR_CLICK_SETTLE_MS } == true) {
+            sendHandler.postDelayed({
+                if (editorTap === tap) {
+                    editorTap = tap.copy(awaitingFocus = false)
+                    maybeStartInstantListenFromTap()
+                }
+            }, EDITOR_CLICK_SETTLE_MS)
+        }
+    }
+
+    private fun maybeStartInstantListenFromTap() {
+        if (!inputShown) return
+        val tap = editorTap ?: return
+        if (tap.awaitingFocus) return
+        editorTap = null
+        if (!tap.isRecent() || dictation.dictating) return
+        val info = currentInputEditorInfo ?: return
+        val prefs = Prefs.get(this)
+        val mode = AppModes.of(prefs, info.packageName, info.packageName in homeApps(), Prefs.InstantListen.TAP)
+        val opening = AppModes.opening(mode, Prefs.InstantListen.TAP, prefs.getBoolean(Prefs.LAST_MODE_KEYS, false),
+            restarting = false, fromGboard = false, keyboard = HardKeyboard.attached(resources.configuration),
+            takesText = fieldTakesLiveText(info), numbers = PopKeys.padFor(info.inputType) != null, editorTapped = true)
+        AppLog.log("field", "editor tapped in ${info.packageName}; " + (opening.skip ?: "starting Instant Listen"))
+        startAutomaticVoice(opening.skip)
+    }
+
+    private fun startAutomaticVoice(skip: String?) {
+        val session = typingSession
+        val viewSession = inputViewSession
+        fun stillInField() = inputShown && typingSession == session && inputViewSession == viewSession &&
+            !dictation.dictating && hasTextField()
+        fun start() {
+            if (!stillInField()) return
+            autoStartPending = true
+            try { bar?.startVoice() } finally { autoStartPending = false }
+            if (!dictation.dictating) AppLog.log("field", "auto-listen didn't start (no mic permission, or the last dictation still finishing)")
+        }
+        when (skip) {
+            null -> sendHandler.post { start() }
+            // With a physical keyboard, permit automatic listening when the phone is being held.
+            com.ryderdavid.voicebar.voice.AutoListenGuard.SKIP_KEYBOARD -> heldProbe.check { held, motion, sensor ->
+                AppLog.log("field", "keyboard connected; phone ${when (held) { true -> "in hand"; false -> "still"; null -> "unknown" }} ($sensor motion ${"%.4f".format(motion)})")
+                if (!stillInField()) return@check
+                if (held == true) start()
+                else if (!keyboardNoted) {
+                    keyboardNoted = true
+                    bar?.showNote(getString(R.string.auto_listen_keyboard_note))
+                }
+            }
+        }
+    }
+
     override fun onFinishInputView(finishingInput: Boolean) {
         cancelSemanticCheck()
         keysOpen = false; spaceDecision = null; editorSnapshot = null; lastKeyState = null
         clearCorrectionPreview()
         inputShown = false
+        inputViewSession++
+        if (!finishingInput || editorTap?.awaitingFocus != true) editorTap = null
         (bar as? View)?.removeCallbacks(appColorRead)
         // held words were for this message box: leaving it throws them away
         if (heldShown) { heldShown = false; bar?.hideVoice() }
@@ -2278,6 +2339,11 @@ class VoicebarService : InputMethodService(), Bar.Listener {
         stopDictationKeepingText()
         bar?.reset()
         super.onFinishInputView(finishingInput)
+    }
+
+    override fun onUnbindInput() {
+        editorTap = null
+        super.onUnbindInput()
     }
 
     /**
@@ -2360,6 +2426,7 @@ class VoicebarService : InputMethodService(), Bar.Listener {
     }
 
     private companion object {
+        const val EDITOR_CLICK_SETTLE_MS = 120L
         /** How long recognition and cleanup wait for the screen's text before going without it. */
         const val SCREEN_WAIT_MS = 400L
         /** Cursor moves this soon after our own typing are ours, not the user's. */

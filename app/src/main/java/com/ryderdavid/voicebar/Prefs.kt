@@ -9,8 +9,23 @@ object Prefs {
     const val FILE = "voicebar"
 
     const val VOICE_LIVE = "voice_live"
-    /** Start dictating as soon as a text box opens the keyboard. */
+    /** Legacy switch, also present in older settings backups. */
     const val AUTO_LISTEN = "auto_listen"
+    internal const val INSTANT_LISTEN = "instant_listen"
+
+    enum class InstantListen(val key: String) {
+        OFF("off"), TAP("tap"), FOCUS("focus")
+    }
+
+    fun instantListen(prefs: SharedPreferences): InstantListen =
+        InstantListen.entries.firstOrNull { it.key == prefs.getString(INSTANT_LISTEN, null) }
+            ?: if (prefs.getBoolean(AUTO_LISTEN, false)) InstantListen.FOCUS else InstantListen.OFF
+
+    fun setInstantListen(prefs: SharedPreferences, mode: InstantListen) {
+        prefs.edit().putString(INSTANT_LISTEN, mode.key)
+            .putBoolean(AUTO_LISTEN, mode == InstantListen.FOCUS).apply()
+    }
+
     /** How loud the user's own dictation usually is (0..1 mic level), learned: auto-listen starts only at about this level. */
     const val NEAR_LEVEL = "near_level"
     /** Auto-listen in messaging and email apps: preview in the pill, hold what ends by itself, stop after a minute. */
@@ -30,7 +45,6 @@ object Prefs {
     const val DEFAULT_SEND_FINDER = false
     /** The Send button the finder found for an app, by package ([SendFinder.spot]); dropped when it stops sending. */
     const val SEND_SPOT_PREFIX = "send_spot."
-    const val DEFAULT_AUTO_LISTEN = false
     /** The old on/off switch for millennial mode; read once to carry it over to [MILLENNIAL_WHERE]. */
     const val MILLENNIAL = "millennial_mode"
     /** Where millennial mode applied before it had a check for each place: "off", "chats" or "everywhere". Read once to carry it over. */

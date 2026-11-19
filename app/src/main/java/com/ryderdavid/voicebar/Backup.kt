@@ -47,7 +47,9 @@ object Backup {
         require(root.optInt("version") <= VERSION) { "That file is from a newer Voicebar. Update this one first." }
         var settings = 0
         root.optJSONObject("prefs")?.let { prefs ->
-            for ((role, name) in PREF_FILES) prefs.optJSONObject(role)?.let { settings += jsonToPrefs(it, context.getSharedPreferences(name, Context.MODE_PRIVATE)) }
+            for ((role, name) in PREF_FILES) prefs.optJSONObject(role)?.let {
+                settings += jsonToPrefs(it, context.getSharedPreferences(name, Context.MODE_PRIVATE), name == Prefs.FILE)
+            }
         }
         var words = 0
         root.optJSONArray("dictionary")?.let { arr ->
@@ -80,7 +82,7 @@ object Backup {
         return o
     }
 
-    private fun jsonToPrefs(o: JSONObject, p: SharedPreferences): Int {
+    private fun jsonToPrefs(o: JSONObject, p: SharedPreferences, isSettings: Boolean): Int {
         val e = p.edit()
         var n = 0
         for (k in o.keys()) {
@@ -95,6 +97,10 @@ object Backup {
                 else -> continue
             }
             n++
+        }
+        // Restoring the old switch should replace a previously saved three-way choice too.
+        if (isSettings && !o.has(Prefs.INSTANT_LISTEN) && o.optJSONObject(Prefs.AUTO_LISTEN)?.optString("t") == "b") {
+            e.remove(Prefs.INSTANT_LISTEN)
         }
         e.commit()
         return n
