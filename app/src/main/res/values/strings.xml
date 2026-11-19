@@ -220,7 +220,7 @@
     <string name="gboard_return_bar">Bar on top of Gboard</string>
     <string name="gboard_return_bar_summary">A strip in Gboard\'s own color, joined to its top edge, that says Tap to return</string>
     <string name="gboard_return_mic_key">In Gboard\'s voice-key spot</string>
-    <string name="gboard_return_mic_key_summary">Uses Gboard\'s initial voice-key position and stays there until the keyboard closes or the screen rotates. With its voice key off, it starts in a free spot on the top row.</string>
+    <string name="gboard_return_mic_key_summary">Stays put through toolbar changes. After you move or resize Gboard, it reappears at the voice key, or in a free spot on the top row.</string>
     <string name="gboard_return_bubble">Floating mic bubble</string>
     <string name="gboard_return_bubble_summary">A mic bubble above Gboard; drag it anywhere</string>
     <string name="gboard_ready">Turned on. Hold ABC to switch to it for typing.</string>
