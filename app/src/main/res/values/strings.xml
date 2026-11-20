@@ -1,7 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="cloud_typing">Clean up typing</string>
-    <string name="cloud_typing_summary">Check likely phrase slips after a brief pause and sentences at punctuation or after two seconds. Uses Luna and Sol with an OpenAI key, or Haiku and Opus with only an Anthropic key. Backspace undoes. Private and sensitive fields stay local.</string>
+    <string name="cloud_typing_summary">Check likely phrase slips after a brief pause and sentences at punctuation or after two seconds. Uses Terra with an OpenAI key, or Haiku and Opus with only an Anthropic key. Backspace undoes. Private and sensitive fields stay local.</string>
     <string name="app_name">Voicebar</string>
     <string name="ime_name">Voicebar</string>
     <string name="subtype_en_us">English (US)</string>

@@ -98,12 +98,12 @@ class CloudTypingSentenceModelTest {
         assertEquals(TypingCleanup.SYSTEM, body.getString("system"))
 
     }
-    @Test fun productionPrefersSolForTypingEvenWhenDictationUsesClaude() {
+    @Test fun productionUsesTerraForPhraseAndSentenceTypingEvenWhenDictationUsesClaude() {
         Secrets.allowPlaintextForTests = true
         try {
             assertTrue(Secrets.put(context, Secrets.ANTHROPIC, "test-anthropic"))
             assertTrue(Secrets.put(context, Secrets.OPENAI, "test-openai"))
-            assertEquals("gpt-6-luna", CloudTypingSentenceModel.configuredModel(context, phrase = true)?.model)
+            assertEquals("gpt-6.1-terra", CloudTypingSentenceModel.configuredModel(context, phrase = true)?.model)
             Prefs.get(context).edit().putString(Prefs.CLEANUP_MODEL, CleanupModels.HAIKU).commit()
             assertEquals(CleanupModels.Provider.ANTHROPIC, CleanupModels.resolve(context)?.provider)
             server.enqueue(MockResponse().setBody(openai()))
@@ -113,9 +113,17 @@ class CloudTypingSentenceModelTest {
             val request = assertNotNull(server.takeRequest(2, TimeUnit.SECONDS))
             assertEquals("Bearer test-openai", request.getHeader("Authorization"))
             val body = JSONObject(request.body.readUtf8())
-            assertEquals("gpt-6.2-sol", body.getString("model"))
+            assertEquals("gpt-6.1-terra", body.getString("model"))
             assertEquals("medium", body.getJSONObject("reasoning").getString("effort"))
             assertFalse(body.getBoolean("store"))
+            server.enqueue(MockResponse().setBody(openai(text = "keep")))
+            assertEquals("keep", CloudTypingSentenceModel(phrase = true,
+                endpoint = { server.url("/v1/responses").toString() })
+                .check(context, "your should try", emptyList()) { true }.text)
+            val phraseBody = JSONObject(assertNotNull(server.takeRequest(2, TimeUnit.SECONDS)).body.readUtf8())
+            assertEquals("gpt-6.1-terra", phraseBody.getString("model"))
+            assertEquals("none", phraseBody.getJSONObject("reasoning").getString("effort"))
+            assertFalse(phraseBody.getBoolean("store"))
         } finally {
             Secrets.put(context, Secrets.ANTHROPIC, null); Secrets.put(context, Secrets.OPENAI, null)
             Secrets.allowPlaintextForTests = false

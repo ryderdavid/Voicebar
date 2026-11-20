@@ -758,16 +758,7 @@ class VoicebarService : InputMethodService(), Bar.Listener {
     private var lastBreak: String? = null
     private var correctionPreview: CorrectionPreview? = null
     @Volatile private var previewGeneration = 0L
-    private var highlightedRange: Pair<Int, Int>? = null
     private var previewCheck: Runnable? = null
-
-    /** Clear our composing decoration without replacing or deleting the user's word. */
-    private fun finishCorrectionHighlight() {
-        if (highlightedRange != null) {
-            highlightedRange = null
-            currentInputConnection?.finishComposingText()
-        }
-    }
 
     private fun clearCorrectionPreview() {
         previewGeneration++
@@ -775,7 +766,6 @@ class VoicebarService : InputMethodService(), Bar.Listener {
         previewCheck = null
         correctionPreview = null
         contextWork.cancelPending()
-        finishCorrectionHighlight()
         bar?.keyCorrectionPending = false
     }
 
@@ -834,36 +824,6 @@ class VoicebarService : InputMethodService(), Bar.Listener {
                 scheduleSemanticCheck(continuation = true)
             }
         }
-    }
-
-    /** Mark the typo in editors that support composing spans; the strip also marks its replacement. */
-    private fun highlightCorrection(word: String?) {
-        if (typingCheckHighlight.active) return
-        val ic = currentInputConnection ?: return
-        if (word == null) { finishCorrectionHighlight(); return }
-        val state = editorSnapshot ?: return
-        if (state.selected || state.start < 0 || !state.before.endsWith(word)) { finishCorrectionHighlight(); return }
-        val range = state.start - word.length to state.start
-        if (range.first < 0 || highlightedRange == range) return
-        // Validate an optimistic snapshot before a composing write can replace any app text.
-        val extracted = ic.getExtractedText(android.view.inputmethod.ExtractedTextRequest(), 0) ?: return
-        val contents = extracted.text ?: return
-        val end = extracted.selectionEnd
-        if (extracted.selectionStart != end || extracted.startOffset + end != range.second ||
-            end !in word.length..contents.length || contents.subSequence(end - word.length, end).toString() != word) return
-        finishCorrectionHighlight()
-        val marked = android.text.SpannableString(word).apply {
-            setSpan(android.text.style.BackgroundColorSpan(0x403F8CFF), 0, length, android.text.Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
-            setSpan(android.text.style.UnderlineSpan(), 0, length, android.text.Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
-        }
-        // Set state before the editor reports its selection, which may happen synchronously.
-        highlightedRange = range
-        ic.beginBatchEdit()
-        try {
-            if (!ic.setComposingRegion(range.first, range.second) || !ic.setComposingText(marked, 1)) {
-                highlightedRange = null; ic.finishComposingText()
-            }
-        } finally { ic.endBatchEdit() }
     }
 
     /** Preview first, then Space accepts exactly that word. Model work never holds up a key tap. */
@@ -1113,7 +1073,6 @@ class VoicebarService : InputMethodService(), Bar.Listener {
     private val clearTypingHighlight = Runnable { typingCheckHighlight.clear() }
     private fun showTypingHighlight(state: EditorSnapshot, ranges: List<IntRange>, corrected: Boolean = false) {
         val ic = currentInputConnection ?: return
-        finishCorrectionHighlight()
         typingEdit = true
         try { typingCheckHighlight.show(ic, state.before, state.start, ranges, corrected) }
         finally { typingEdit = false }
@@ -1610,7 +1569,6 @@ class VoicebarService : InputMethodService(), Bar.Listener {
         typingDiagnostics.end(lookupStart, "prefix")
         b.keySuggestions = if (fixed != null) (listOf(fixed, word) + suggestions).distinct().take(3) else suggestions
         b.keyCorrectionPending = fixed != null
-        highlightCorrection(word.takeIf { fixed != null })
         if (!policy.suggestions) clearOffer()
         b.keyOdds = odds
         b.keySpaceOdds = if (policy.suggestions && swiped == null && !state.selected) suggester.endOdds(word) else null
@@ -1628,7 +1586,6 @@ class VoicebarService : InputMethodService(), Bar.Listener {
     private fun typeText(text: String) {
         val press = spaceDecision
         val displayedCenter = if (press != null) press.center else bar?.keySuggestions?.firstOrNull().takeIf { bar?.keyOffer == null }
-        finishCorrectionHighlight()
         val ic = currentInputConnection ?: return
         ownEdit()
         keyDuringDictation()
@@ -2027,9 +1984,6 @@ class VoicebarService : InputMethodService(), Bar.Listener {
     private var lastOwnEditAt = 0L
 
     private fun ownEdit() {
-        // Surrounding-text edits (including delayed sentence fixes) must include the whole word,
-        // rather than deleting around the composing region used only for the typo highlight.
-        finishCorrectionHighlight()
         finishedWordWork.cancelPending()
         if (!typingEdit) { cancelSemanticCheck(); editorSnapshot = null; lastKeyState = null; editorRevision++; clearCorrectionPreview() }
         lastOwnEditAt = SystemClock.uptimeMillis()
@@ -2252,7 +2206,6 @@ class VoicebarService : InputMethodService(), Bar.Listener {
         sentenceFailures = 0
         editorSnapshot = null; lastKeyState = null; spaceDecision = null; lastBreak = null; editorRevision++
         selStart = attribute?.initialSelStart ?: -1; selEnd = attribute?.initialSelEnd ?: -1
-        highlightedRange = null // the old editor owns any old composing region
         clearCorrectionPreview()
         tapTrail.clear()
         predictedFor = null

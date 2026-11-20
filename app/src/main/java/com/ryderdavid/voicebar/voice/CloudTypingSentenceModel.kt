@@ -1,6 +1,7 @@
 package com.ryderdavid.voicebar.voice
 
 import android.content.Context
+import com.ryderdavid.voicebar.AppLog
 import com.ryderdavid.voicebar.CleanupModels
 import com.ryderdavid.voicebar.CleanupModels.Provider
 import com.ryderdavid.voicebar.Prefs
@@ -18,7 +19,7 @@ class CloudTypingSentenceModel(
     private val phrase: Boolean = false,
     private val choice: (Context) -> CleanupModels.Choice? = { configuredModel(it, phrase) },
     private val client: OkHttpClient = OkHttpClient.Builder()
-        .callTimeout(if (phrase) 1_450 else 12_000, TimeUnit.MILLISECONDS).build(),
+        .callTimeout(if (phrase) 3_000 else 12_000, TimeUnit.MILLISECONDS).build(),
     private val endpoint: ((CleanupModels.Provider) -> String)? = null,
     /** Claude's effort for the check (how long it thinks): chosen by measured speed and catches (openspec space-slips, model-eval.md). */
     private val effort: String = ANTHROPIC_EFFORT,
@@ -32,6 +33,7 @@ class CloudTypingSentenceModel(
         if (!enabled() || text.length > TypingCleanup.MAX_INPUT || android.os.SystemClock.uptimeMillis() < retryAt)
             return TypingSentenceModel.Reply(null, false)
         val selected = choice(context) ?: return TypingSentenceModel.Reply(null, false)
+        val started = android.os.SystemClock.uptimeMillis()
         val openai = selected.provider == CleanupModels.Provider.OPENAI
         val system = if (phrase) TypingPhrase.SYSTEM else TypingCleanup.SYSTEM
         val input = TypingCleanup.user(text, preserved, if (phrase) "" else before)
@@ -74,8 +76,10 @@ class CloudTypingSentenceModel(
             while (!done.await(50, TimeUnit.MILLISECONDS)) if (!enabled()) return TypingSentenceModel.Reply(null, false)
             if (!enabled()) return TypingSentenceModel.Reply(null, false)
             val raw = responseText
+            val elapsed = android.os.SystemClock.uptimeMillis() - started
             if (status !in 200..299 || raw == null) {
-                android.util.Log.i("VoicebarSemantic", "model=${selected.model} http=$status completed=false")
+                android.util.Log.i("VoicebarSemantic", "kind=${if (phrase) "phrase" else "sentence"} model=${selected.model} ms=$elapsed http=$status completed=false")
+                AppLog.log("keys", "typing ${if (phrase) "phrase" else "sentence"} (${selected.model}) failed after $elapsed ms (HTTP $status)")
                 retryAt = android.os.SystemClock.uptimeMillis() + if (status == 429) 30_000L else 5000L
                 return TypingSentenceModel.Reply(null, false)
             }
@@ -89,7 +93,8 @@ class CloudTypingSentenceModel(
                     }.joinToString("") }
                 }
             }.getOrNull()
-            android.util.Log.i("VoicebarSemantic", "model=${selected.model} http=$status completed=${!parsed.isNullOrBlank()}")
+            android.util.Log.i("VoicebarSemantic", "kind=${if (phrase) "phrase" else "sentence"} model=${selected.model} ms=$elapsed http=$status completed=${!parsed.isNullOrBlank()}")
+            AppLog.log("keys", "typing ${if (phrase) "phrase" else "sentence"} (${selected.model}) answered in $elapsed ms")
             return TypingSentenceModel.Reply(parsed, !parsed.isNullOrBlank())
         } finally { call.cancel() }
     }
@@ -97,12 +102,12 @@ class CloudTypingSentenceModel(
     companion object {
         const val ANTHROPIC_MODEL = "claude-opus-5-5"
         const val ANTHROPIC_EFFORT = "high"
-        const val OPENAI_MODEL = "gpt-6.2-sol"
+        const val OPENAI_MODEL = "gpt-6.1-terra"
 
-        /** Typing prefers Sol independently of the user's dictation cleanup model. */
+        /** Typing uses Terra independently of the user's dictation cleanup model. */
         internal fun configuredModel(context: Context, phrase: Boolean = false): CleanupModels.Choice? =
             Secrets.get(context, Secrets.OPENAI)?.takeIf { it.isNotBlank() }
-                ?.let { CleanupModels.Choice(if (phrase) CleanupModels.LUNA else OPENAI_MODEL, Provider.OPENAI, it) }
+                ?.let { CleanupModels.Choice(OPENAI_MODEL, Provider.OPENAI, it) }
                 ?: Secrets.get(context, Secrets.ANTHROPIC)?.takeIf { it.isNotBlank() }
                     ?.let { CleanupModels.Choice(if (phrase) CleanupModels.HAIKU else ANTHROPIC_MODEL, Provider.ANTHROPIC, it) }
     }

@@ -131,12 +131,12 @@ class SpaceTypingFlowTest {
         assertTrue(dock.keySuggestions.isEmpty(), "new blank editor clears old predictions")
     }
 
-    @Test fun typoIsHighlightedAndSpaceAcceptsTheDisplayedCenterThenBackspaceUndoes() {
+    @Test fun typoStaysPlainAndSpaceAcceptsTheDisplayedCenterThenBackspaceUndoes() {
         type("teh"); settle()
         assertEquals("teh", edit.text.toString())
         assertEquals("the", dock.keySuggestions.first())
         assertTrue(dock.keyCorrectionPending)
-        assertTrue(highlighted())
+        assertFalse(highlighted(), "the word under the fingers stays ordinary editor text")
         type(" ")
         assertEquals("the ", edit.text.toString())
         assertFalse(highlighted())
@@ -146,17 +146,17 @@ class SpaceTypingFlowTest {
         assertFalse(dock.keyCorrectionPending, "undo teaches the detector to keep the original")
     }
 
-    @Test fun completingAnotherLetterDoesNotReplaceTheComposingWord() {
+    @Test fun completingAnotherLetterDoesNotReplaceThePreviewedWord() {
         type("teh")
-        assertTrue(highlighted())
+        assertFalse(highlighted())
         type("x")
         assertEquals("tehx", edit.text.toString())
     }
 
-    @Test fun contractionsUseTheSameVisibleCenterAndHighlight() {
+    @Test fun contractionsUseTheSameVisibleCenterWithoutHighlightingTheLiveWord() {
         type("dont")
         assertEquals("don't", dock.keySuggestions.first())
-        assertTrue(highlighted())
+        assertFalse(highlighted())
         type(" ")
         assertEquals("don't ", edit.text.toString())
     }
@@ -246,7 +246,7 @@ class SpaceTypingFlowTest {
     }
 
     @Test fun movingIntoAWordOrSelectingTextClearsPreviewWithoutEditing() {
-        type("teh"); assertTrue(highlighted())
+        type("teh"); assertFalse(highlighted())
         edit.setSelection(1); service.onUpdateSelection(3, 3, 1, 1, -1, -1); update()
         assertFalse(dock.keyCorrectionPending)
         assertFalse(highlighted())
@@ -300,7 +300,7 @@ class SpaceTypingFlowTest {
 
     @Test fun obsoleteSingleWordCheckCannotCompeteWithSentenceChecking() {
         type("were teh")
-        assertTrue(highlighted())
+        assertFalse(highlighted())
         val pending = com.ryderdavid.voicebar.voice.NextWordCheck.Pending("were", "")
         ReflectionHelpers.callInstanceMethod<Unit>(service, "changeForNext",
             ReflectionHelpers.ClassParameter.from(com.ryderdavid.voicebar.voice.NextWordCheck.Pending::class.java, pending),
@@ -309,7 +309,7 @@ class SpaceTypingFlowTest {
             ReflectionHelpers.ClassParameter.from(Long::class.javaPrimitiveType, ReflectionHelpers.getField<Long>(service, "typingSession")),
             ReflectionHelpers.ClassParameter.from(Boolean::class.javaPrimitiveType, false))
         assertEquals("were teh", edit.text.toString())
-        assertTrue(highlighted())
+        assertFalse(highlighted())
     }
 
     @Test fun aSlowPreviewCannotOverwriteNewTypingOrTheWordAlreadyAccepted() {
