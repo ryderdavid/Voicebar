@@ -2,7 +2,6 @@ package com.ryderdavid.voicebar.voice
 
 import android.content.Context
 import android.os.Process
-import com.ryderdavid.voicebar.CleanupModels
 import com.ryderdavid.voicebar.Prefs
 import java.util.concurrent.atomic.AtomicBoolean
 
@@ -13,7 +12,7 @@ object SemanticSelfTest {
     @Volatile private var failures = ""
     fun status() = report + failures
 
-    fun start(context: Context) {
+    fun start(context: Context, smoke: Boolean = false) {
         if (!running.compareAndSet(false, true)) return
         report = "running"
         failures = ""
@@ -24,10 +23,14 @@ object SemanticSelfTest {
                 if (!Prefs.get(app).getBoolean(Prefs.CLOUD_TYPING, Prefs.DEFAULT_CLOUD_TYPING)) {
                     report = "disabled"; return@Thread
                 }
-                val selected = CleanupModels.resolve(app) ?: run { report = "missing credential"; return@Thread }
+                val selected = CloudTypingSentenceModel.configuredModel(app) ?: run { report = "missing credential"; return@Thread }
+                if (smoke && selected.model != CloudTypingSentenceModel.OPENAI_MODEL) {
+                    report = "GPT-6.2 Sol requires an OpenAI key"; return@Thread
+                }
                 val provider = selected.provider.name
                 val checker = CloudTypingSentenceModel()
-                val cases = app.assets.open("semantic_typing.tsv").bufferedReader().use { it.readLines() }
+                val cases = if (smoke) listOf("initial_work\tWorm until this is solved\tWork until this is solved")
+                else app.assets.open("semantic_typing.tsv").bufferedReader().use { it.readLines() }
                 val failed = mutableListOf<String>()
                 var completed = 0
                 for (line in cases) {

@@ -1,7 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="cloud_typing">Clean up typing</string>
-    <string name="cloud_typing_summary">Lightly clean up each sentence or clause, or after a two-second pause. Uses Opus or GPT Sol through your cleanup provider. Highlight while checking; flash corrected words. Backspace undoes. Private and sensitive fields stay local.</string>
+    <string name="cloud_typing_summary">Lightly clean up each sentence or clause, or after a two-second pause. Uses GPT-6.2 Sol with an OpenAI key, or Claude Opus with only an Anthropic key. Highlight while checking; flash corrected words. Backspace undoes. Private and sensitive fields stay local.</string>
     <string name="app_name">Voicebar</string>
     <string name="ime_name">Voicebar</string>
     <string name="subtype_en_us">English (US)</string>

@@ -2,6 +2,7 @@ package com.ryderdavid.voicebar.voice
 
 import android.content.Context
 import com.ryderdavid.voicebar.CleanupModels
+import com.ryderdavid.voicebar.CleanupModels.Provider
 import com.ryderdavid.voicebar.Prefs
 import okhttp3.*
 import okhttp3.MediaType.Companion.toMediaType
@@ -14,10 +15,7 @@ import java.util.concurrent.TimeUnit
 
 /** Uses the user's existing provider credentials; never sends screen context or logs typed text. */
 class CloudTypingSentenceModel(
-    private val choice: (Context) -> CleanupModels.Choice? = { context ->
-        CleanupModels.resolve(context)?.let { selected -> selected.copy(model =
-            if (selected.provider == CleanupModels.Provider.ANTHROPIC) ANTHROPIC_MODEL else OPENAI_MODEL) }
-    },
+    private val choice: (Context) -> CleanupModels.Choice? = { configuredModel(it) },
     private val client: OkHttpClient = OkHttpClient.Builder().callTimeout(12, TimeUnit.SECONDS).build(),
     private val endpoint: ((CleanupModels.Provider) -> String)? = null,
     /** Claude's effort for the check (how long it thinks): chosen by measured speed and catches (openspec space-slips, model-eval.md). */
@@ -94,6 +92,13 @@ class CloudTypingSentenceModel(
     companion object {
         const val ANTHROPIC_MODEL = "claude-opus-5-5"
         const val ANTHROPIC_EFFORT = "high"
-        const val OPENAI_MODEL = "gpt-6.1-sol"
+        const val OPENAI_MODEL = "gpt-6.2-sol"
+
+        /** Typing prefers Sol independently of the user's dictation cleanup model. */
+        internal fun configuredModel(context: Context): CleanupModels.Choice? =
+            Secrets.get(context, Secrets.OPENAI)?.takeIf { it.isNotBlank() }
+                ?.let { CleanupModels.Choice(OPENAI_MODEL, Provider.OPENAI, it) }
+                ?: Secrets.get(context, Secrets.ANTHROPIC)?.takeIf { it.isNotBlank() }
+                    ?.let { CleanupModels.Choice(ANTHROPIC_MODEL, Provider.ANTHROPIC, it) }
     }
 }

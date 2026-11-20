@@ -59,23 +59,37 @@ class CloudTypingSentenceModelTest {
         assertEquals(TypingCleanup.SYSTEM, body.getString("system"))
 
     }
-    @Test fun productionUsesTheConfiguredProviderCredentialAndSentenceCapableModel() {
+    @Test fun productionPrefersSolForTypingEvenWhenDictationUsesClaude() {
         Secrets.allowPlaintextForTests = true
         try {
             assertTrue(Secrets.put(context, Secrets.ANTHROPIC, "test-anthropic"))
             assertTrue(Secrets.put(context, Secrets.OPENAI, "test-openai"))
-            for ((configured, wanted) in listOf(CleanupModels.HAIKU to "claude-opus-5-5", CleanupModels.LUNA to "gpt-6.1-sol")) {
-                Prefs.get(context).edit().putString(Prefs.CLEANUP_MODEL, configured).commit()
-                server.enqueue(MockResponse().setResponseCode(400))
-                CloudTypingSentenceModel(endpoint = { server.url("/check").toString() })
-                    .check(context, "Some typed text", emptyList()) { true }
-                val request = server.takeRequest()
-                assertEquals(wanted, JSONObject(request.body.readUtf8()).getString("model"))
-                if (configured == CleanupModels.HAIKU) assertEquals("test-anthropic", request.getHeader("x-api-key"))
-                else assertEquals("Bearer test-openai", request.getHeader("Authorization"))
-            }
+            Prefs.get(context).edit().putString(Prefs.CLEANUP_MODEL, CleanupModels.HAIKU).commit()
+            assertEquals(CleanupModels.Provider.ANTHROPIC, CleanupModels.resolve(context)?.provider)
+            server.enqueue(MockResponse().setBody(openai()))
+            val reply = CloudTypingSentenceModel(endpoint = { server.url("/v1/responses").toString() })
+                .check(context, "Worm until this is solved", emptyList()) { true }
+            assertEquals(edits, reply.text)
+            val request = assertNotNull(server.takeRequest(2, TimeUnit.SECONDS))
+            assertEquals("Bearer test-openai", request.getHeader("Authorization"))
+            val body = JSONObject(request.body.readUtf8())
+            assertEquals("gpt-6.2-sol", body.getString("model"))
+            assertEquals("medium", body.getJSONObject("reasoning").getString("effort"))
+            assertFalse(body.getBoolean("store"))
         } finally {
             Secrets.put(context, Secrets.ANTHROPIC, null); Secrets.put(context, Secrets.OPENAI, null)
+            Secrets.allowPlaintextForTests = false
+        }
+    }
+    @Test fun productionKeepsOpusAvailableWithOnlyAnAnthropicKey() {
+        Secrets.allowPlaintextForTests = true
+        try {
+            assertTrue(Secrets.put(context, Secrets.ANTHROPIC, "test-anthropic"))
+            val choice = assertNotNull(CloudTypingSentenceModel.configuredModel(context))
+            assertEquals("claude-opus-5-5", choice.model)
+            assertEquals(CleanupModels.Provider.ANTHROPIC, choice.provider)
+        } finally {
+            Secrets.put(context, Secrets.ANTHROPIC, null)
             Secrets.allowPlaintextForTests = false
         }
     }

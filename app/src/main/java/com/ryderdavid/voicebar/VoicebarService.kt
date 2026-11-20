@@ -47,7 +47,10 @@ class VoicebarService : InputMethodService(), Bar.Listener {
     // requests can be started here; this path never reads or writes the active editor.
     override fun dump(fd: java.io.FileDescriptor, writer: java.io.PrintWriter, args: Array<out String>?) {
         if (args?.firstOrNull() == "semantic-self-test") {
-            if (args.getOrNull(1) == "start") com.ryderdavid.voicebar.voice.SemanticSelfTest.start(applicationContext)
+            when (args.getOrNull(1)) {
+                "start" -> com.ryderdavid.voicebar.voice.SemanticSelfTest.start(applicationContext)
+                "smoke" -> com.ryderdavid.voicebar.voice.SemanticSelfTest.start(applicationContext, smoke = true)
+            }
             writer.println(com.ryderdavid.voicebar.voice.SemanticSelfTest.status())
             return
         }
