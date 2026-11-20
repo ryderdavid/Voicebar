@@ -24,13 +24,14 @@ class CloudTypingSentenceModelTest {
     private lateinit var server: MockWebServer
     @Before fun setup() { server = MockWebServer(); server.start(); Prefs.get(context).edit().putBoolean(Prefs.CLOUD_TYPING, true).commit() }
     @After fun finish() { server.shutdown() }
-    private fun model(provider: CleanupModels.Provider = CleanupModels.Provider.OPENAI) = CloudTypingSentenceModel(
+    private fun model(provider: CleanupModels.Provider = CleanupModels.Provider.OPENAI, phrase: Boolean = false) = CloudTypingSentenceModel(
+        phrase = phrase,
         choice = { CleanupModels.Choice(if (provider == CleanupModels.Provider.OPENAI) "gpt-6-luna" else "claude-haiku-5-5", provider, "test-only") },
         client = OkHttpClient.Builder().callTimeout(2, TimeUnit.SECONDS).build(), endpoint = { server.url("/check").toString() })
     private val edits = "<text>Work until this is solved</text>"
-    private fun openai(status: String = "completed") = JSONObject().put("status", status)
+    private fun openai(status: String = "completed", text: String = edits) = JSONObject().put("status", status)
         .put("output", org.json.JSONArray().put(JSONObject().put("type", "message")
-            .put("content", org.json.JSONArray().put(JSONObject().put("type", "output_text").put("text", edits))))).toString()
+            .put("content", org.json.JSONArray().put(JSONObject().put("type", "output_text").put("text", text))))).toString()
 
     @Test fun usesSeparateMinimalPromptAndDisablesProviderStorage() {
         server.enqueue(MockResponse().setBody(openai()))
@@ -41,6 +42,44 @@ class CloudTypingSentenceModelTest {
         assertFalse(body.getBoolean("store")); assertEquals(TypingCleanup.SYSTEM, body.getString("instructions"))
         assertEquals(TypingCleanup.user("Worm until this is solved", listOf("VoiceBar")), body.getString("input"))
         assertFalse(body.toString().contains("screen")); assertEquals("Bearer test-only", request.getHeader("Authorization"))
+    }
+
+    @Test fun phraseUsesTheCheapModelsWithoutReasoningOrEarlierContext() {
+        for (provider in CleanupModels.Provider.entries) {
+            val isOpenAI = provider == CleanupModels.Provider.OPENAI
+            val response = if (isOpenAI) openai(text = "keep")
+            else """{"stop_reason":"end_turn","content":[{"type":"text","text":"keep"}]}"""
+            server.enqueue(MockResponse().setBody(response))
+            assertEquals("keep", model(provider, phrase = true)
+                .check(context, "your should try", emptyList(), before = "Don't send this") { true }.text)
+            val body = JSONObject(assertNotNull(server.takeRequest(2, TimeUnit.SECONDS)).body.readUtf8())
+            assertFalse(body.toString().contains("Don't send this"))
+            if (isOpenAI) {
+                assertEquals("gpt-6-luna", body.getString("model"))
+                assertEquals("none", body.getJSONObject("reasoning").getString("effort"))
+                assertEquals(96, body.getInt("max_output_tokens"))
+                assertEquals(TypingPhrase.SYSTEM, body.getString("instructions"))
+            } else {
+                assertEquals("claude-haiku-5-5", body.getString("model"))
+                assertEquals("disabled", body.getJSONObject("thinking").getString("type"))
+                assertEquals(96, body.getInt("max_tokens"))
+                assertEquals(TypingPhrase.SYSTEM, body.getString("system"))
+            }
+        }
+    }
+
+    @Test fun phraseRepliesMustBeOneSafeUnambiguousEditOrKeep() {
+        val phrase = "Ryder said your should try"
+        assertEquals("Ryder said you should try",
+            TypingPhrase.parse(phrase, """{"from":"your","to":"you"}""", emptyList())?.plan?.after)
+        assertEquals("keep ignoring this",
+            TypingPhrase.parse("keep ig noring this", """{"from":"ig noring","to":"ignoring"}""", emptyList())?.plan?.after)
+        assertNull(TypingPhrase.parse(phrase, """{"from":"Ryder","to":"Ryan"}""", emptyList()))
+        assertNull(TypingPhrase.parse(phrase, """{"from":"your","to":"you"}""", listOf("your")))
+        assertNull(TypingPhrase.parse(phrase, """{"from":"said your should try","to":"reword everything"}""", emptyList()))
+        assertNull(TypingPhrase.parse(phrase, """{"from":"your","to":"you"} trailing""", emptyList()))
+        assertNull(TypingPhrase.parse("your word your", """{"from":"your","to":"you"}""", emptyList()))
+        assertNull(assertNotNull(TypingPhrase.parse(phrase, "keep", emptyList())).plan)
     }
     @Test fun honorsConfiguredAnthropicProvider() {
         server.enqueue(MockResponse().setBody(JSONObject().put("stop_reason", "end_turn").put("content",
@@ -64,6 +103,7 @@ class CloudTypingSentenceModelTest {
         try {
             assertTrue(Secrets.put(context, Secrets.ANTHROPIC, "test-anthropic"))
             assertTrue(Secrets.put(context, Secrets.OPENAI, "test-openai"))
+            assertEquals("gpt-6-luna", CloudTypingSentenceModel.configuredModel(context, phrase = true)?.model)
             Prefs.get(context).edit().putString(Prefs.CLEANUP_MODEL, CleanupModels.HAIKU).commit()
             assertEquals(CleanupModels.Provider.ANTHROPIC, CleanupModels.resolve(context)?.provider)
             server.enqueue(MockResponse().setBody(openai()))
@@ -87,6 +127,7 @@ class CloudTypingSentenceModelTest {
             assertTrue(Secrets.put(context, Secrets.ANTHROPIC, "test-anthropic"))
             val choice = assertNotNull(CloudTypingSentenceModel.configuredModel(context))
             assertEquals("claude-opus-5-5", choice.model)
+            assertEquals("claude-haiku-5-5", CloudTypingSentenceModel.configuredModel(context, phrase = true)?.model)
             assertEquals(CleanupModels.Provider.ANTHROPIC, choice.provider)
         } finally {
             Secrets.put(context, Secrets.ANTHROPIC, null)

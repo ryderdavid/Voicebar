@@ -24,13 +24,21 @@ object SemanticSelfTest {
                     report = "disabled"; return@Thread
                 }
                 val selected = CloudTypingSentenceModel.configuredModel(app) ?: run { report = "missing credential"; return@Thread }
-                if (smoke && selected.model != CloudTypingSentenceModel.OPENAI_MODEL) {
-                    report = "GPT-6.2 Sol requires an OpenAI key"; return@Thread
-                }
                 val provider = selected.provider.name
                 val checker = CloudTypingSentenceModel()
-                val cases = if (smoke) listOf("initial_work\tWorm until this is solved\tWork until this is solved")
-                else app.assets.open("semantic_typing.tsv").bufferedReader().use { it.readLines() }
+                if (smoke) {
+                    val phraseModel = CloudTypingSentenceModel.configuredModel(app, phrase = true)?.model ?: "unavailable"
+                    val phrase = CloudTypingSentenceModel(phrase = true).check(app, "go hime now", emptyList()) { running.get() }
+                    val phraseCorrect = phrase.text?.let { TypingPhrase.parse("go hime now", it, emptyList()) }
+                        ?.plan?.after == "go home now"
+                    val sentence = checker.check(app, "Worm until this is solved", emptyList()) { running.get() }
+                    val sentenceCorrect = sentence.text?.let { TypingCleanup.parse("Worm until this is solved", it) }
+                        ?.after == "Work until this is solved"
+                    report = "finished provider=$provider phrase=$phraseModel completed=${phrase.completed} corrected=$phraseCorrect " +
+                        "sentence=${selected.model} completed=${sentence.completed} corrected=$sentenceCorrect"
+                    return@Thread
+                }
+                val cases = app.assets.open("semantic_typing.tsv").bufferedReader().use { it.readLines() }
                 val failed = mutableListOf<String>()
                 var completed = 0
                 for (line in cases) {

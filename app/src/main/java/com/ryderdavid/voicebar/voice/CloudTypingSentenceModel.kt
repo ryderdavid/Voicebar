@@ -15,8 +15,10 @@ import java.util.concurrent.TimeUnit
 
 /** Uses the user's existing provider credentials; never sends screen context or logs typed text. */
 class CloudTypingSentenceModel(
-    private val choice: (Context) -> CleanupModels.Choice? = { configuredModel(it) },
-    private val client: OkHttpClient = OkHttpClient.Builder().callTimeout(12, TimeUnit.SECONDS).build(),
+    private val phrase: Boolean = false,
+    private val choice: (Context) -> CleanupModels.Choice? = { configuredModel(it, phrase) },
+    private val client: OkHttpClient = OkHttpClient.Builder()
+        .callTimeout(if (phrase) 1_450 else 12_000, TimeUnit.MILLISECONDS).build(),
     private val endpoint: ((CleanupModels.Provider) -> String)? = null,
     /** Claude's effort for the check (how long it thinks): chosen by measured speed and catches (openspec space-slips, model-eval.md). */
     private val effort: String = ANTHROPIC_EFFORT,
@@ -31,15 +33,18 @@ class CloudTypingSentenceModel(
             return TypingSentenceModel.Reply(null, false)
         val selected = choice(context) ?: return TypingSentenceModel.Reply(null, false)
         val openai = selected.provider == CleanupModels.Provider.OPENAI
+        val system = if (phrase) TypingPhrase.SYSTEM else TypingCleanup.SYSTEM
+        val input = TypingCleanup.user(text, preserved, if (phrase) "" else before)
         val body = if (openai) JSONObject().put("model", selected.model)
-            .put("instructions", TypingCleanup.SYSTEM).put("input", TypingCleanup.user(text, preserved, before))
-            .put("reasoning", JSONObject().put("effort", "medium")).put("max_output_tokens", 2048).put("store", false)
+            .put("instructions", system).put("input", input)
+            .put("reasoning", JSONObject().put("effort", if (phrase) "none" else "medium"))
+            .put("max_output_tokens", if (phrase) 96 else 2048).put("store", false)
         // A light edit still needs meaning resolved before the final text is emitted.
-        else JSONObject().put("model", selected.model).put("max_tokens", 4096)
-            .put("thinking", JSONObject().put("type", "adaptive"))
-            .put("output_config", JSONObject().put("effort", effort))
-            .put("system", TypingCleanup.SYSTEM)
-            .put("messages", JSONArray().put(JSONObject().put("role", "user").put("content", TypingCleanup.user(text, preserved, before))))
+        else JSONObject().put("model", selected.model).put("max_tokens", if (phrase) 96 else 4096)
+            .put("thinking", JSONObject().put("type", if (phrase) "disabled" else "adaptive"))
+            .put("output_config", JSONObject().put("effort", if (phrase) "low" else effort))
+            .put("system", system)
+            .put("messages", JSONArray().put(JSONObject().put("role", "user").put("content", input)))
         val url = endpoint?.invoke(selected.provider) ?: if (openai) "https://api.openai.com/v1/responses" else "https://api.anthropic.com/v1/messages"
         val request = Request.Builder().url(url).apply {
             if (openai) header("Authorization", "Bearer ${selected.key}")
@@ -95,10 +100,10 @@ class CloudTypingSentenceModel(
         const val OPENAI_MODEL = "gpt-6.2-sol"
 
         /** Typing prefers Sol independently of the user's dictation cleanup model. */
-        internal fun configuredModel(context: Context): CleanupModels.Choice? =
+        internal fun configuredModel(context: Context, phrase: Boolean = false): CleanupModels.Choice? =
             Secrets.get(context, Secrets.OPENAI)?.takeIf { it.isNotBlank() }
-                ?.let { CleanupModels.Choice(OPENAI_MODEL, Provider.OPENAI, it) }
+                ?.let { CleanupModels.Choice(if (phrase) CleanupModels.LUNA else OPENAI_MODEL, Provider.OPENAI, it) }
                 ?: Secrets.get(context, Secrets.ANTHROPIC)?.takeIf { it.isNotBlank() }
-                    ?.let { CleanupModels.Choice(ANTHROPIC_MODEL, Provider.ANTHROPIC, it) }
+                    ?.let { CleanupModels.Choice(if (phrase) CleanupModels.HAIKU else ANTHROPIC_MODEL, Provider.ANTHROPIC, it) }
     }
 }

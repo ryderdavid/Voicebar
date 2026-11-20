@@ -37,6 +37,10 @@ class ContextTypingFlowTest {
     private var completed = true
     private val requests = CopyOnWriteArrayList<String>()
     private val contexts = CopyOnWriteArrayList<String>()
+    private val phrases = CopyOnWriteArrayList<String>()
+    private var phraseReply: String? = null
+    private var phraseEntered: CountDownLatch? = null
+    private var phraseRelease: CountDownLatch? = null
 
     @Before fun setup() {
         service = Robolectric.buildService(VoicebarService::class.java).create().get()
@@ -63,6 +67,16 @@ class ContextTypingFlowTest {
                 return TypingSentenceModel.Reply("<text>${clean(text)}</text>", completed)
             }
         })
+        R.setField(service, "phraseModel", object : TypingSentenceModel {
+            override fun available(context: android.content.Context) = phraseReply != null
+            override fun remote(context: android.content.Context) = true
+            override fun check(context: android.content.Context, text: String, preserved: Collection<String>, before: String, active: () -> Boolean): TypingSentenceModel.Reply {
+                assertEquals("", before, "short phrase requests do not include earlier text")
+                phrases += text
+                phraseEntered?.countDown(); phraseRelease?.await(4, TimeUnit.SECONDS)
+                return TypingSentenceModel.Reply(phraseReply, true)
+            }
+        })
         field("")
     }
     private fun field(text: String, type: Int = InputType.TYPE_CLASS_TEXT, options: Int = EditorInfo.IME_ACTION_DONE) {
@@ -87,7 +101,48 @@ class ContextTypingFlowTest {
         shadowOf(Looper.getMainLooper()).idle()
     }
     private fun advance(ms: Long) { shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMillis(ms)); settle() }
-    @After fun finish() { release?.countDown(); service.onDestroy() }
+    @After fun finish() { release?.countDown(); phraseRelease?.countDown(); service.onDestroy() }
+
+    @Test fun quickPhraseRunsBeforeTheSentenceAndSendsOnlyTheSuffix() {
+        phraseReply = """{"from":"your","to":"you"}"""
+        field("I think maybe later today your should try now")
+        service.onText(" ")
+        advance(399); assertTrue(phrases.isEmpty()); assertTrue(requests.isEmpty())
+        advance(1)
+        assertEquals(listOf("later today your should try now"), phrases.toList())
+        assertEquals("I think maybe later today you should try now ", edit.text.toString())
+        assertTrue(requests.isEmpty())
+        advance(1600)
+        assertEquals(listOf("I think maybe later today you should try now"), requests.toList())
+        assertEquals(1, phrases.size)
+    }
+
+    @Test fun phraseUndoIsPreservedWhenTheSentenceModelWouldReapplyIt() {
+        phraseReply = """{"from":"your","to":"you"}"""
+        field("your should try")
+        service.onText(" ")
+        advance(400)
+        assertEquals("you should try ", edit.text.toString())
+        service.onKey(Bar.Key.DELETE, false)
+        assertEquals("your should try ", edit.text.toString())
+        service.onText(".")
+        advance(150)
+        assertEquals(listOf("your should try ."), requests.toList())
+        assertEquals("your should try .", edit.text.toString())
+    }
+
+    @Test fun resumedTypingCancelsTheQuickPhrase() {
+        phraseReply = """{"from":"your","to":"you"}"""
+        phraseEntered = CountDownLatch(1); phraseRelease = CountDownLatch(1)
+        field("your should try")
+        service.onText(" ")
+        shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMillis(400))
+        assertTrue(phraseEntered!!.await(3, TimeUnit.SECONDS))
+        service.onText("n")
+        phraseRelease!!.countDown()
+        settle()
+        assertEquals("your should try n", edit.text.toString())
+    }
 
     @Test fun waitsForTwoSecondsOfIdleAndResetsAfterEachKeystroke() {
         field("your should try i")
@@ -212,15 +267,16 @@ class ContextTypingFlowTest {
         assertEquals("you should try", edit.text.toString()); assertEquals(2, requests.size)
     }
     @Test fun sensitiveSearchAndPrivateFieldsNeverReachTheRemoteCleaner() {
+        phraseReply = "keep"
         for ((type, options) in listOf(
             (InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_PASSWORD) to EditorInfo.IME_ACTION_DONE,
             (InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS) to EditorInfo.IME_ACTION_DONE,
             InputType.TYPE_CLASS_TEXT to EditorInfo.IME_ACTION_SEARCH,
             InputType.TYPE_CLASS_TEXT to (EditorInfo.IME_ACTION_DONE or EditorInfo.IME_FLAG_NO_PERSONALIZED_LEARNING))) {
-            field("your should try", type, options); check(); settle()
-            assertEquals("your should try", edit.text.toString())
+            field("your should try", type, options); service.onText(" "); advance(400); check(); settle()
+            assertEquals("your should try ", edit.text.toString())
         }
-        assertTrue(requests.isEmpty())
+        assertTrue(requests.isEmpty()); assertTrue(phrases.isEmpty())
     }
     @Test fun unavailableOrAutocorrectOffMeansNoCleanup() {
         available = false; field("your should try"); check(); settle()

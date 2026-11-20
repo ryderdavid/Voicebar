@@ -87,6 +87,7 @@ class SpaceTypingFlowTest {
         edit.setSelection(edit.length())
         val info = EditorInfo().apply {
             inputType = type; imeOptions = options; packageName = "voicebar.search.test"; fieldId = 1
+            initialSelStart = initial.length; initialSelEnd = initial.length
         }
         val ic = edit.onCreateInputConnection(info)!!
         // Use the real framework entry points, not a replacement correction implementation.
@@ -263,6 +264,38 @@ class SpaceTypingFlowTest {
         assertEquals("hello ", edit.text.toString())
         assertFalse(highlighted())
         assertEquals("world", dock.keySuggestions.first())
+    }
+
+    @Test fun aTwoEditLocalFixCanLandAfterSpaceAndUndoRestoresTheWord() {
+        type("resolnse")
+        assertFalse(dock.keyCorrectionPending)
+        service.onSpacePressed()
+        type(" ")
+        service.onSpaceReleased()
+        assertEquals("resolnse ", edit.text.toString(), "space commits before the background result")
+        ReflectionHelpers.getField<ExecutorService>(service, "lexicalWork").submit {}.get(3, TimeUnit.SECONDS)
+        shadowOf(Looper.getMainLooper()).idle()
+        assertEquals("response ", edit.text.toString())
+        service.onKey(Bar.Key.DELETE, false)
+        assertEquals("resolnse", edit.text.toString())
+    }
+
+    @Test fun aLateLocalFixLeavesNewTypingAndAReplacementFieldAlone() {
+        val lexicon = com.ryderdavid.voicebar.voice.WordSuggester(listOf("response"))
+        ReflectionHelpers.setField(service, "suggester", lexicon)
+        val worker = ReflectionHelpers.getField<ExecutorService>(service, "lexicalWork")
+        for (newField in listOf(false, true)) {
+            field(InputType.TYPE_CLASS_TEXT, EditorInfo.IME_ACTION_DONE)
+            val release = CountDownLatch(1)
+            worker.submit { release.await(3, TimeUnit.SECONDS) }
+            type("resolnse ")
+            if (newField) field(InputType.TYPE_CLASS_TEXT, EditorInfo.IME_ACTION_DONE, "resolnse ")
+            else type("n")
+            release.countDown()
+            worker.submit {}.get(3, TimeUnit.SECONDS)
+            shadowOf(Looper.getMainLooper()).idle()
+            assertEquals(if (newField) "resolnse " else "resolnse n", edit.text.toString())
+        }
     }
 
     @Test fun obsoleteSingleWordCheckCannotCompeteWithSentenceChecking() {

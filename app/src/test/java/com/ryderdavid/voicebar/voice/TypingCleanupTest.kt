@@ -60,13 +60,14 @@ class TypingCleanupTest {
         assertEquals(listOf("Whole next sentence"), TypingCleanup.segments(tail, tail.length + 50).map { it.text })
     }
 
-    @Test fun anUnknownFinishedWordChecksAtOnceAndWordsWait() {
-        val known = setOf("i", "want", "to", "go", "home")
-        fun urgent(t: String) = TypingCleanup.urgent(t) { it.lowercase() in known }
-        kotlin.test.assertTrue(urgent("I want to go hime "), "a typo just finished")
-        kotlin.test.assertFalse(urgent("I want to go "), "a word just finished")
-        kotlin.test.assertFalse(urgent("I want to go hime"), "still typing it")
-        kotlin.test.assertFalse(urgent("call 555 "), "digits aren't a typo")
-        kotlin.test.assertFalse(urgent("x "), "one letter")
+    @Test fun phraseTakesOnlyRecentCompletedWordsWithEvidenceOfASlip() {
+        fun phrase(t: String) = TypingPhrase.target(t, t.length) { !it.equals("hime", true) }?.text
+        assertEquals("want to go back there hime", phrase("First sentence. I really want to go back there hime "))
+        assertEquals("your should try", phrase("your should try "))
+        assertEquals("try  again", phrase("try  again "))
+        assertNull(phrase("I want to go home "))
+        assertNull(phrase("I want to go hime"))
+        assertNull(phrase("Something at https://example.com "))
+        assertNull(phrase("Open quote \"with all these words ending in hime "))
     }
 }
