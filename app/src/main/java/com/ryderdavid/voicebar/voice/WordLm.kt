@@ -8,6 +8,7 @@ package com.ryderdavid.voicebar.voice
 interface WordLm {
     /** Shown in the log. */
     val name: String
+    val jointScores: Boolean get() = false
 
     /**
      * How likely each of [candidates] is as the next word after [before] (the text before it, as

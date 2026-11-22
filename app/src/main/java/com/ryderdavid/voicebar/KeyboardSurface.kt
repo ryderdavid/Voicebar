@@ -1,5 +1,19 @@
 package com.ryderdavid.voicebar
 
+/** The choice visible in one strip slot, bound to the editor revision that produced it. */
+data class StripChoice(
+    val text: String,
+    val source: String,
+    val start: Int,
+    val end: Int,
+    val session: Long,
+    val revision: Long,
+    val lexicalRevision: Long,
+    val role: Role,
+) {
+    enum class Role { AUTOMATIC, MANUAL, LITERAL, COMPLETION, PREDICTION }
+}
+
 /**
  * What the service drives on screen: the voice bar ([DockView]), which reports touches
  * through [Bar.Listener].
@@ -14,6 +28,9 @@ interface KeyboardSurface {
     var dictations: List<DictationHistory.Entry>
     /** Over Voicebar's keyboard: words that finish the one being typed, best first. */
     var keySuggestions: List<String>
+    var keyStripChoices: List<StripChoice>
+        get() = emptyList()
+        set(@Suppress("UNUSED_PARAMETER") choices) {}
     /** The center suggestion will replace the highlighted typo on Space. */
     var keyCorrectionPending: Boolean
     /** Over Voicebar's keyboard, in the suggestions' place: something to accept with a tap ("Always “words”?"), or null. */

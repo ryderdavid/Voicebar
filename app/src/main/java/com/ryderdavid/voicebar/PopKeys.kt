@@ -9,6 +9,8 @@ import android.graphics.Typeface
 import android.view.HapticFeedbackConstants
 import android.view.inputmethod.EditorInfo
 import androidx.core.graphics.ColorUtils
+import com.ryderdavid.voicebar.voice.KeyGrid
+import com.ryderdavid.voicebar.voice.TapEvidence
 import kotlin.math.abs
 import kotlin.math.max
 import kotlin.math.min
@@ -34,12 +36,18 @@ class PopKeys(private val host: Host) {
         fun haptic(type: Int)
         /** Type [text] at the cursor (a character, or a space). */
         fun type(text: String)
+        fun typeTap(text: String, evidence: TapEvidence) {
+            if (evidence.emitted != ' ') letterTap(evidence.measured, evidence.layout)
+            type(text)
+        }
+        fun tapLayoutChanged() {}
         fun spacePressed() {}
         fun spaceReleased() {}
         /** ⌫, ↵, and the cursor moves of a slide on space. */
         fun key(key: Bar.Key, repeat: Boolean)
         /** A suggestion was tapped: it replaces the word being typed. */
         fun suggest(word: String)
+        fun suggest(choice: StripChoice) = suggest(choice.text)
         /** Back to the voice bar (the handle pulled down). */
         fun voice() {}
         fun close()
@@ -97,8 +105,20 @@ class PopKeys(private val host: Host) {
     /** Shift was tapped to turn the field's capital off, until the field stops asking for one. */
     private var autoOff = false
 
-    var suggestions: List<String> = emptyList()
-        set(v) { field = v; host.invalidate() }
+    private var suggestionLabels: List<String> = emptyList()
+    private var structuredSuggestions = false
+    var suggestions: List<String>
+        get() = suggestionLabels
+        set(v) { suggestionLabels = v; stripChoices = emptyList(); structuredSuggestions = false; host.invalidate() }
+    var stripChoices: List<StripChoice> = emptyList()
+        private set
+
+    fun showStripChoices(choices: List<StripChoice>) {
+        stripChoices = choices
+        suggestionLabels = choices.map { it.text }
+        structuredSuggestions = true
+        host.invalidate()
+    }
 
     var correctionPending = false
         set(v) { field = v; host.invalidate() }
@@ -128,7 +148,7 @@ class PopKeys(private val host: Host) {
         set(v) {
             if (field == v) return
             field = v
-            cachedLetterGrid = null
+            invalidateTapLayout()
             cancel()
             if (!card.isEmpty) layout(card)
             host.invalidate()
@@ -184,7 +204,7 @@ class PopKeys(private val host: Host) {
     private fun chars(s: String, subs: String? = null) = s.mapIndexed { i, c -> Key(Kind.CHAR, c.toString(), subs?.getOrNull(i)?.toString() ?: "") }
 
     private fun build() {
-        cachedLetterGrid = null
+        invalidateTapLayout()
         val back = Key(Kind.BACK, "⌫", flex = 1.5f)
         val enter = Key(Kind.ENTER, "↵", flex = 1.5f)
         val space = Key(Kind.SPACE, " ", flex = 4f)
@@ -235,7 +255,7 @@ class PopKeys(private val host: Host) {
 
     /** Lays the keys out in [panel], the open panel's rectangle (in the bar's coordinates). */
     fun layout(panel: RectF) {
-        if (card != panel) cachedLetterGrid = null
+        if (card != panel) invalidateTapLayout()
         card.set(panel)
         val side = host.dp(6f)
         val gap = host.dp(KEY_GAP_DP)
@@ -320,6 +340,8 @@ class PopKeys(private val host: Host) {
         var speed = 0f
         var onVoice = false
         var slot = -1
+        var useCapturedChoice = false
+        var stripChoice: StripChoice? = null
         /** Held: the choices above the key, which one's under the finger. */
         var choices: List<String>? = null
         val choiceRects = mutableListOf<RectF>()
@@ -330,11 +352,16 @@ class PopKeys(private val host: Host) {
         val path = mutableListOf(Triple(x0, y0, android.os.SystemClock.uptimeMillis()))
         /** The finger slid off its letter: a swipe, typed as a whole word when it lifts. */
         var swiping = false
-        /** It slid onto another key, which it types: aimed at that key, not where it came down. */
-        var rolled = false
+        /** Physical key and layout when the contact began, even when predictions choose another key. */
+        var base: Key? = null
+        var grid: KeyGrid? = null
+        var rollX = Float.NaN
+        var rollY = Float.NaN
+        var overlapped = false
+        var cadence = TapEvidence.Cadence.UNKNOWN
         /**
          * Came down on a page key (?123, ABC, =\<): the page changed at once, and this is the page
-         * it came from. Slid onto a key there and let go, that key types and the page goes back.
+         * it came from. Sliding onto a key there can type it when the finger lifts.
          */
         var pageFrom: Page? = null
         /** On a page key: it slid off the key it came down on. */
@@ -345,6 +372,7 @@ class PopKeys(private val host: Host) {
     }
 
     private val touches = LinkedHashMap<Int, Touch>()
+    private var previousOrdinaryDown: Long? = null
     val touchActive get() = touches.isNotEmpty()
     private var lastShiftTap = Long.MIN_VALUE / 2
 
@@ -399,9 +427,9 @@ class PopKeys(private val host: Host) {
      * ([letterOdds]). In effect the likely next letters' targets grow, unseen, into their
      * neighbors' edges, and the unlikely ones' shrink (as iOS and Gboard do).
      */
-    private fun tapKey(x: Float, y: Float): Key? {
+    private fun tapKey(x: Float, y: Float, physical: Key?): Key? {
         if (!inRoom(x)) spaceBorder(x, y)?.let { return it }
-        val base = keyAt(x, y) ?: return null
+        val base = physical ?: return null
         // A rescued low tap belongs to the physical letter above, not a prediction next to it.
         if (base.isLetter() && y >= base.rect.bottom) return base
         val odds = letterOdds
@@ -467,16 +495,20 @@ class PopKeys(private val host: Host) {
         // the handle being pulled has the panel to itself
         if (touches.values.any { it.onHandle }) return
         // rolling thumbs: the first key goes in now, as the next comes down
+        var overlaps = false
         for (t in touches.values) if (!t.done && !t.swiping && !t.sliding && t.choices == null && t.pageFrom == null &&
             (t.key?.kind == Kind.CHAR || t.key?.kind == Kind.SPACE)) {
             host.cancel(t.hold)
             t.done = true
+            t.overlapped = true
+            overlaps = true
             commit(t.key!!, t)
             finishSpace(t)
         }
         val t = Touch(id, null, x, y)
         t.downAt = time
         t.yNow = screenY
+        t.overlapped = overlaps
         touches[id] = t
         // the handle and the suggestions reach the screen's edges too
         val cx = x.coerceIn(card.left, card.right - 0.5f)
@@ -493,9 +525,19 @@ class PopKeys(private val host: Host) {
                 t.onVoice = true
                 host.haptic(HapticFeedbackConstants.KEYBOARD_TAP)
             }
-            strip.contains(stripX(x), y) -> t.slot = if (offer != null) { if (stripX(x) < strip.left + host.dp(OFFER_NO_DP)) OFFER_NO else OFFER_YES } else slots.indexOfFirst { it.contains(stripX(x), y) }
+            strip.contains(stripX(x), y) -> {
+                val stripX = stripX(x)
+                t.slot = if (offer != null) {
+                    if (stripX < strip.left + host.dp(OFFER_NO_DP)) OFFER_NO else OFFER_YES
+                } else slots.indexOfFirst { it.contains(stripX, y) }
+                if (t.slot >= 0 && structuredSuggestions) {
+                    t.useCapturedChoice = true
+                    t.stripChoice = stripChoices.getOrNull(slotWord(t.slot))
+                }
+            }
             else -> {
-                val k = tapKey(x, y) ?: return
+                val base = keyAt(x, y)
+                val k = tapKey(x, y, base) ?: return
                 host.haptic(HapticFeedbackConstants.KEYBOARD_TAP)
                 // a page key turns the page as it's touched, so the finger can slide to a key on it
                 if (k.kind == Kind.PAGE) {
@@ -507,10 +549,20 @@ class PopKeys(private val host: Host) {
                     return
                 }
                 t.key = k
+                if (page == Page.LETTERS && (k.isLetter() || k.kind == Kind.SPACE)) {
+                    t.base = base
+                    t.grid = letterGrid()
+                    t.cadence = TapEvidence.Cadence.of(previousOrdinaryDown?.let { time - it })
+                    previousOrdinaryDown = time
+                } else previousOrdinaryDown = null
                 when (k.kind) {
                     Kind.CHAR -> if (choicesFor(k).isNotEmpty()) host.post(t.hold, HOLD_MS)
                     Kind.BACK -> { host.key(Bar.Key.DELETE, false); t.done = true; host.post(t.repeat, REPEAT_START_MS) }
-                    Kind.SPACE -> host.spacePressed()
+                    Kind.SPACE -> {
+                        t.useCapturedChoice = structuredSuggestions
+                        t.stripChoice = stripChoices.firstOrNull().takeIf { offer == null }
+                        host.spacePressed()
+                    }
                     Kind.MENU -> host.post(t.hold, HOLD_MS)
                     else -> Unit
                 }
@@ -560,7 +612,7 @@ class PopKeys(private val host: Host) {
             if (t.done) return
             // a quick flick right is the next word (lifting decides); held, slow, leftward, or with no
             // word to put in, a slide moves the cursor, from where the finger came down
-            val mayFlick = x > t.x0 && time - t.downAt < FLICK_MS && flickWord() != null
+            val mayFlick = x > t.x0 && time - t.downAt < FLICK_MS && flickWord(t) != null
             if (!t.sliding && abs(x - t.x0) > host.dp(SLIDE_START_DP) && !mayFlick) { t.sliding = true; t.slideX = t.x0 }
             if (t.sliding) {
                 val step = host.dp(SLIDE_STEP_DP)
@@ -576,7 +628,8 @@ class PopKeys(private val host: Host) {
             if (now != null && now !== k && now.kind == Kind.CHAR) {
                 host.cancel(t.hold)
                 t.key = now
-                t.rolled = true
+                t.rollX = x
+                t.rollY = y
                 if (choicesFor(now).isNotEmpty()) host.post(t.hold, HOLD_MS)
                 host.invalidate()
             }
@@ -597,11 +650,18 @@ class PopKeys(private val host: Host) {
                 if (pull > host.dp(PULL_CLOSE_DP) || flicked) host.close() else host.post(settle, 16L)
             }
             t.slot == OFFER_YES || t.slot == OFFER_NO -> if (strip.contains(stripX(x), y)) host.offer(t.slot == OFFER_YES)
-            t.slot >= 0 -> suggestions.getOrNull(slotWord(t.slot))?.let { if (slots[t.slot].contains(stripX(x), y)) host.suggest(it) }
+            t.slot >= 0 -> if (offer == null && slots[t.slot].contains(stripX(x), y)) {
+                if (t.useCapturedChoice) t.stripChoice?.let(host::suggest)
+                else suggestions.getOrNull(slotWord(t.slot))?.let(host::suggest)
+            }
             t.choices != null -> t.choices?.getOrNull(t.hot)?.let { typeChar(it) }
             t.pageFrom != null -> pageSlid(t, x, y)
             t.done || t.sliding -> Unit
-            t.key?.kind == Kind.SPACE && isFlick(t, x, y, time) -> flickWord()?.let { host.haptic(HapticFeedbackConstants.CLOCK_TICK); host.suggest(it) }
+            t.key?.kind == Kind.SPACE && isFlick(t, x, y, time) -> flickWord(t)?.let {
+                host.haptic(HapticFeedbackConstants.CLOCK_TICK)
+                val choice = t.stripChoice
+                if (choice == null) host.suggest(it) else host.suggest(choice)
+            }
             else -> t.key?.let { commit(it, t) }
         }
         finishSpace(t)
@@ -609,7 +669,11 @@ class PopKeys(private val host: Host) {
     }
 
     /** The word a flick right on Space puts in: the strip's middle one (none while it's asking something). */
-    private fun flickWord(): String? = if (offer != null) null else suggestions.firstOrNull()
+    private fun flickWord(t: Touch): String? = when {
+        offer != null -> null
+        t.useCapturedChoice -> t.stripChoice?.text
+        else -> suggestions.firstOrNull()
+    }
 
     /** Lifted after a quick, mostly sideways move right on Space. */
     private fun isFlick(t: Touch, x: Float, y: Float, time: Long): Boolean {
@@ -630,24 +694,29 @@ class PopKeys(private val host: Host) {
         for (t in touches.values) { host.cancel(t.hold); host.cancel(t.repeat) }
         for (t in touches.values) finishSpace(t)
         touches.clear()
+        previousOrdinaryDown = null
         host.cancel(settle)
         pull = 0f
         host.invalidate()
     }
 
-    /**
-     * A page key let go: where it came down (a tap), the new page stays. Slid onto a character or
-     * space, that types and the page goes back to where it was, as Gboard's ?123 does: one symbol
-     * without leaving the letters.
-     */
+    /** A slide onto a character or Space on the new page types that key. */
     private fun pageSlid(t: Touch, x: Float, y: Float) {
         val from = t.pageFrom ?: return
         if (!t.slid) return
         val k = keyAt(x, y) ?: return
         if (k.kind != Kind.CHAR && k.kind != Kind.SPACE) return
         commit(k)
-        page = if (k.kind == Kind.CHAR && k.label.any { !it.isDigit() } && from != Page.PAD) Page.LETTERS else from
-        build()
+        val nonDigit = k.kind == Kind.CHAR && k.label.any { !it.isDigit() }
+        val destination = when {
+            nonDigit && (page == Page.NUMBERS || page == Page.SYMBOLS) -> page
+            nonDigit && from != Page.PAD -> Page.LETTERS
+            else -> from
+        }
+        if (destination != page) {
+            page = destination
+            build()
+        }
     }
 
     /** True while the handle is the resize grip. */
@@ -682,6 +751,14 @@ class PopKeys(private val host: Host) {
         if (time > t.lastAt) { t.speed = (y - t.lastY) / (time - t.lastAt); t.lastY = y; t.lastAt = time }
         pull = max(0f, y - t.y0)
         host.invalidate()
+    }
+
+    private fun invalidateTapLayout() {
+        if (cachedLetterGrid != null) {
+            cachedLetterGrid = null
+            previousOrdinaryDown = null
+            host.tapLayoutChanged()
+        }
     }
 
     /** Where a to z are (their keys' middles) and a letter key's size, in the bar's coordinates. */
@@ -748,13 +825,11 @@ class PopKeys(private val host: Host) {
 
     private fun commit(k: Key, t: Touch? = null) {
         when (k.kind) {
-            Kind.CHAR -> {
-                if (t != null && page == Page.LETTERS && k.isLetter()) letterGrid()?.let { g ->
-                    host.letterTap(if (t.rolled) com.ryderdavid.voicebar.voice.Tap(k.rect.centerX(), k.rect.centerY()) else com.ryderdavid.voicebar.voice.Tap(t.x0, t.y0), g)
-                }
-                typeChar(if (upper) k.label.uppercase() else k.label)
+            Kind.CHAR -> typeChar(if (upper) k.label.uppercase() else k.label, t?.takeIf { k.isLetter() }?.let { evidence(it, k) })
+            Kind.SPACE -> {
+                val tap = t?.let { evidence(it, k) }
+                if (tap == null) host.type(" ") else host.typeTap(" ", tap)
             }
-            Kind.SPACE -> host.type(" ")
             Kind.ENTER -> host.key(Bar.Key.ENTER, false)
             Kind.PAGE -> { page = k.to ?: Page.LETTERS; build() }
             Kind.SHIFT -> tapShift()
@@ -765,13 +840,26 @@ class PopKeys(private val host: Host) {
         }
     }
 
-    private fun typeChar(s: String) {
-        host.type(s)
-        if (shift == Shift.ONCE) shift = Shift.OFF
-        if (page != Page.LETTERS && page != Page.PAD && s.any { !it.isDigit() }) {
-            page = Page.LETTERS
-            build()
+    private fun evidence(t: Touch, k: Key): TapEvidence? {
+        val grid = t.grid?.takeIf { page == Page.LETTERS && it === letterGrid() } ?: return null
+        val down = grid.normalized(t.x0, t.y0) ?: return null
+        val roll = grid.normalized(t.rollX, t.rollY)
+        val kind = when {
+            roll != null -> TapEvidence.Kind.ROLL
+            t.overlapped -> TapEvidence.Kind.OVERLAP
+            else -> TapEvidence.Kind.DIRECT
         }
+        val x = if (roll == null) t.x0 else t.rollX
+        val y = if (roll == null) t.y0 else t.rollY
+        val r = k.rect
+        val center = if (k.kind == Kind.SPACE) y >= r.centerY() - r.height() * SPACE_CORE
+            else abs(x - r.centerX()) < r.width() * TAP_CORE && abs(y - r.centerY()) < r.height() * TAP_CORE
+        return TapEvidence(grid, t.base?.label?.singleOrNull(), k.label.single(), down, roll, center, kind, t.cadence)
+    }
+
+    private fun typeChar(s: String, evidence: TapEvidence? = null) {
+        if (evidence == null) host.type(s) else host.typeTap(s, evidence)
+        if (shift == Shift.ONCE) shift = Shift.OFF
     }
 
     private fun tapShift() {
@@ -804,7 +892,7 @@ class PopKeys(private val host: Host) {
         if (contrastPalette !== pal) { contrastPalette = pal; contrastCache.clear() }
         val id = (fill.toLong() shl 32) or (ink.toLong() and 0xffffffffL)
         contrastCache[id]?.let { return it }
-        // Retain a bounded cache across press frames; palette changes invalidate the surface too.
+        // Retain a bounded cache across draws; palette changes invalidate the surface too.
         if (contrastCache.size >= 128) contrastCache.clear()
         return KeyContrast.resolve(fill, ink, pal.disc).also { contrastCache[id] = it }
     }
@@ -830,12 +918,13 @@ class PopKeys(private val host: Host) {
         }
         drawStrip(canvas, pal, al)
         val pressedKeys = touches.values.filter { !it.done && it.choices == null && !it.swiping }.mapNotNull { it.key }.toSet()
-        if (stepSprings(pressedKeys)) host.invalidate()
-        for (row in rows) for (k in row) if (k.kind != Kind.SPACER && springs[k] == null) drawKey(canvas, pal, al, k, k in pressedKeys)
-        if (hand != null) for (k in handKeys) if (springs[k] == null) drawKey(canvas, pal, al, k, k in pressedKeys)
-        // keys mid-press last, so one growing past its edges goes over its neighbours
-        for ((k, _) in springs) if (k.kind != Kind.SPACER && (rows.any { k in it } || k in handKeys)) drawKey(canvas, pal, al, k, k in pressedKeys)
-        // what's under each finger, larger, above it (letters only)
+        for (row in rows) for (k in row) if (k.kind != Kind.SPACER && k !in pressedKeys) drawKey(canvas, pal, al, k, down = false)
+        if (hand != null) for (k in handKeys) if (k !in pressedKeys) drawKey(canvas, pal, al, k, down = false)
+        // Draw pressed keys last so they can extend over their neighbours.
+        for (k in pressedKeys) if (k.kind != Kind.SPACER && (rows.any { k in it } || (hand != null && k in handKeys))) {
+            drawKey(canvas, pal, al, k, down = true)
+        }
+        // Show the character under each finger above its key.
         for (t in touches.values) {
             val k = t.key ?: continue
             if (t.swiping) { drawTrail(canvas, pal, al, t); continue }
@@ -924,37 +1013,6 @@ class PopKeys(private val host: Host) {
 
     // ---------------------------------------------------------------- the press (Material 3 Expressive)
 
-    /** A key's press, sprung: 0 at rest, 1 pressed, a little past either way as it settles. */
-    private class Spring { var v = 0f; var vel = 0f; var target = 0f }
-    private val springs = LinkedHashMap<Key, Spring>()
-    private var springAt = 0L
-
-    /** The pressed keys' springs moved on to now; true while any is still moving. */
-    private fun stepSprings(pressed: Set<Key>): Boolean {
-        val now = android.os.SystemClock.uptimeMillis()
-        val dt = (now - springAt).coerceIn(0L, 32L) / 1000f
-        springAt = now
-        for (k in pressed) if (k.kind != Kind.SPACER) springs.getOrPut(k) { Spring() }.target = 1f
-        var moving = false
-        val it = springs.entries.iterator()
-        while (it.hasNext()) {
-            val (k, s) = it.next()
-            if (k !in pressed) s.target = 0f
-            var left = dt
-            while (left > 0f) {
-                val h = min(left, 0.004f)
-                s.vel += (SPRING_STIFFNESS * (s.target - s.v) - SPRING_DAMPING * s.vel) * h
-                s.v += s.vel * h
-                left -= h
-            }
-            if (abs(s.target - s.v) < 0.003f && abs(s.vel) < 0.02f) {
-                s.v = s.target; s.vel = 0f
-                if (s.target == 0f) it.remove()
-            } else moving = true
-        }
-        return moving
-    }
-
     private fun drawKey(canvas: Canvas, pal: Palette, al: Float, k: Key, down: Boolean) {
         val r = k.rect
         val fn = k.kind != Kind.CHAR && k.kind != Kind.SPACE
@@ -975,28 +1033,30 @@ class PopKeys(private val host: Host) {
         // shapes: ?123 or ABC a pill (with the card's corner), ↵ a bold rounded square, the other
         // function keys rounder than the letters; a press rounds any of them into a pill
         val page = k === rows.lastOrNull()?.firstOrNull()
-        val rest = when {
+        val rad = when {
+            down -> min(r.width(), r.height()) / 2
             page -> r.height() / 2
             k.kind == Kind.ENTER -> r.height() * ENTER_ROUNDNESS
             fn -> min(r.height() / 2, keyRadius * FN_ROUNDNESS)
             else -> keyRadius
         }
-        val p = springs[k]?.v ?: if (down) 1f else 0f
-        val pc = p.coerceIn(0f, 1f)
-        val rad = rest + (min(r.width(), r.height()) / 2 - rest) * pc
-        // letters fill with the strong color as they're pressed; the rest deepen a step
-        val pressBg = if (k.kind == Kind.CHAR) pal.pressed else ColorUtils.blendARGB(bg, fg, 0.16f)
-        val pressFg = if (k.kind == Kind.CHAR) pal.onPressed else fg
-        val colors = keyColors(pal, ColorUtils.blendARGB(bg, pressBg, pc), ColorUtils.blendARGB(fg, pressFg, pc))
-        val grow = 1f + (if (k.kind == Kind.SPACE) 0.02f else PRESS_GROW) * p
-        canvas.save()
-        canvas.scale(grow, if (k.kind == Kind.SPACE) 1f - 0.06f * p else grow, r.centerX(), r.centerY())
-        // a hairline of shade under each key, deeper as it lifts
-        fill.color = alpha(Color.BLACK, al * (if (pal.dark) 0.20f else 0.06f) * pc)
-        canvas.drawRoundRect(r.left, r.top + host.dp(1f + 2f * pc), r.right, r.bottom + host.dp(1f + 2f * pc), rad, rad, fill)
+        val colors = when {
+            !down -> keyColors(pal, bg, fg)
+            k.kind == Kind.CHAR -> keyColors(pal, pal.pressed, pal.onPressed)
+            else -> keyColors(pal, ColorUtils.blendARGB(bg, fg, 0.16f), fg)
+        }
+        val saved = canvas.save()
+        if (down) {
+            val sx = if (k.kind == Kind.SPACE) 1.02f else 1f + PRESS_GROW
+            val sy = if (k.kind == Kind.SPACE) 0.94f else sx
+            canvas.scale(sx, sy, r.centerX(), r.centerY())
+            val shadowOffset = host.dp(3f)
+            fill.color = alpha(Color.BLACK, al * if (pal.dark) 0.20f else 0.06f)
+            canvas.drawRoundRect(r.left, r.top + shadowOffset, r.right, r.bottom + shadowOffset, rad, rad, fill)
+        }
         fill.color = alpha(colors.fill, al)
         canvas.drawRoundRect(r, rad, rad, fill)
-        try { drawKeyFace(canvas, al, k, colors.ink, colors.hint) } finally { canvas.restore() }
+        try { drawKeyFace(canvas, al, k, colors.ink, colors.hint) } finally { canvas.restoreToCount(saved) }
     }
 
     private fun drawKeyFace(canvas: Canvas, al: Float, k: Key, fgNow: Int, hint: Int) {
@@ -1273,9 +1333,6 @@ class PopKeys(private val host: Host) {
             else -> 12f
         }
         const val PREVIEW_DP = 56f
-        /** The press spring: quick, with a little overshoot and no wobble (about 300 ms to settle). */
-        const val SPRING_STIFFNESS = 900f
-        const val SPRING_DAMPING = 33f
         /** How much a pressed key grows. */
         const val PRESS_GROW = 0.08f
         /** ↵'s corners as a share of its height: a rounded square, not a pill. */

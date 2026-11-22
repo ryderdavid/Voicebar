@@ -1,10 +1,20 @@
 package com.ryderdavid.voicebar
 
+import android.graphics.Bitmap
+import android.graphics.Canvas
+import android.graphics.Paint
 import android.graphics.RectF
+import android.os.SystemClock
+import android.view.HapticFeedbackConstants
 import android.view.inputmethod.EditorInfo
+import androidx.test.core.app.ApplicationProvider
+import com.ryderdavid.voicebar.voice.KeyGrid
+import com.ryderdavid.voicebar.voice.Tap
+import com.ryderdavid.voicebar.voice.TapEvidence
 import org.junit.Before
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
+import org.robolectric.annotation.GraphicsMode
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
@@ -17,11 +27,14 @@ class PopKeysTest {
     private val pending = mutableListOf<Runnable>()
     private var closed = false
     private val haptics = mutableListOf<Int>()
+    private var invalidations = 0
     private val swipes = mutableListOf<Triple<List<com.ryderdavid.voicebar.swipe.SwipeDecoder.Point>, FloatArray, Int>>()
     private lateinit var keys: PopKeys
     private var height = PopKeys.DEFAULT_HEIGHT_DP
     private val resizes = mutableListOf<Pair<Float, Boolean>>()
     private val letterTaps = mutableListOf<com.ryderdavid.voicebar.voice.Tap>()
+    private val evidence = mutableListOf<TapEvidence>()
+    private val acceptedChoices = mutableListOf<StripChoice>()
     private var lastGrid: com.ryderdavid.voicebar.voice.KeyGrid? = null
 
     @Before fun setUp() {
@@ -29,11 +42,16 @@ class PopKeysTest {
             override fun dp(v: Float) = v
             override fun post(r: Runnable, delayMs: Long) { pending += r }
             override fun cancel(r: Runnable) { pending.remove(r) }
-            override fun invalidate() = Unit
+            override fun invalidate() { invalidations++ }
             override fun haptic(type: Int) { haptics += type }
             override fun type(text: String) { out += text }
+            override fun typeTap(text: String, evidence: TapEvidence) {
+                this@PopKeysTest.evidence += evidence
+                super.typeTap(text, evidence)
+            }
             override fun key(key: Bar.Key, repeat: Boolean) { out += if (repeat) "$key+" else key.name }
             override fun suggest(word: String) { out += "suggest:$word" }
+            override fun suggest(choice: StripChoice) { acceptedChoices += choice }
             override fun voice() { out += "voice" }
             override fun close() { closed = true }
             override fun menu(anchor: android.graphics.RectF) { out += "menu" }
@@ -91,6 +109,51 @@ class PopKeysTest {
         assertEquals(8f, PopKeys.keyRadiusDp(411f))
         assertEquals(10f, PopKeys.keyRadiusDp(704f))
         assertEquals(12f, PopKeys.keyRadiusDp(900f))
+    }
+
+    @GraphicsMode(GraphicsMode.Mode.NATIVE)
+    @Test fun aTapDrawsTheFullPressAndPreviewImmediatelyAndClearsBothWithoutExtraFrames() {
+        val source = Palette(ApplicationProvider.getApplicationContext())
+        val palette = Palette.keyboardPalette(source)
+        val key = assertNotNull(keys.testKey("e"))
+        val (x, y) = center(key)
+        val topInset = 260f
+        fun frame(): Bitmap = Bitmap.createBitmap(440, 320, Bitmap.Config.ARGB_8888).also { bitmap ->
+            val canvas = Canvas(bitmap)
+            canvas.translate(0f, topInset)
+            keys.draw(canvas, source, 1f)
+        }
+
+        val rest = frame()
+        val beforeTap = invalidations
+        keys.down(0, x, y)
+        assertEquals(listOf(HapticFeedbackConstants.KEYBOARD_TAP), haptics)
+        assertTrue(out.isEmpty())
+        assertEquals(beforeTap + 1, invalidations)
+        val pressed = frame()
+        val pressedFill = KeyContrast.resolve(palette.pressed, palette.onPressed, palette.disc).fill
+        assertEquals(pressedFill, pressed.getPixel(x.toInt(), (y + 13f + topInset).toInt()))
+        assertEquals(palette.bloomKey, pressed.getPixel(x.toInt(), (key.top - 14f + topInset).toInt()))
+        SystemClock.sleep(16)
+        assertTrue(pressed.sameAs(frame()), "the held key and preview are already at their final appearance")
+        assertEquals(beforeTap + 1, invalidations)
+
+        keys.up(0, x, y)
+        assertEquals(listOf("e"), out)
+        assertEquals(listOf(HapticFeedbackConstants.KEYBOARD_TAP), haptics)
+        assertTrue(rest.sameAs(frame()), "the first frame after release has neither the press nor the preview")
+        SystemClock.sleep(16)
+        assertTrue(rest.sameAs(frame()))
+        assertEquals(beforeTap + 2, invalidations)
+        assertTrue(pending.isEmpty(), "letting go cancels the hold and leaves no callbacks")
+
+        keys.down(0, x, y)
+        assertTrue(pressed.sameAs(frame()))
+        keys.cancel()
+        assertTrue(rest.sameAs(frame()), "the first frame after cancellation is also at rest")
+        assertEquals(beforeTap + 4, invalidations)
+        assertTrue(pending.isEmpty())
+        assertEquals(listOf("e"), out)
     }
 
     @Test fun lettersTypeAndShiftCapitalizesOnce() {
@@ -167,24 +230,27 @@ class PopKeysTest {
         assertEquals(listOf("9"), out)
     }
 
-    @Test fun heldSymbolReturnsToLettersAfterSelectingItsAlternate() {
+    @Test fun heldSymbolKeepsTheNumbersPageAfterSelectingItsAlternate() {
         tap("?123")
         val (x, y) = center(keys.testKey("!")!!)
         keys.down(0, x, y); elapse(); keys.up(0, x, y)
         assertEquals(listOf("¡"), out)
-        assertEquals(PopKeys.Page.LETTERS, keys.page)
+        assertEquals(PopKeys.Page.NUMBERS, keys.page)
     }
 
-    @Test fun pagesForNumbersAndSymbols() {
+    @Test fun tappedSymbolsKeepTheirPageUntilAbc() {
         tap("?123")
-        tap("4"); tap("$")
-        assertEquals(PopKeys.Page.LETTERS, keys.page)
-        tap("?123")
+        tap("$"); tap("?")
+        assertEquals(PopKeys.Page.NUMBERS, keys.page)
         tap("=\\<")
-        tap("€")
+        tap("€"); tap(">")
+        assertEquals(PopKeys.Page.SYMBOLS, keys.page)
+        tap("ABC")
         assertEquals(PopKeys.Page.LETTERS, keys.page)
         tap("a")
-        assertEquals(listOf("4", "$", "€", "a"), out)
+        assertEquals(listOf("$", "?", "€", ">", "a"), out)
+        tap("?123"); tap("ABC")
+        assertEquals(PopKeys.Page.LETTERS, keys.page)
     }
 
     @Test fun backspaceDeletesOnTheWayDownAndRepeatsWhileHeld() {
@@ -481,13 +547,19 @@ class PopKeysTest {
         keys.down(0, h.centerX() + 6f, h.centerY() - 4f); keys.up(0, h.centerX() + 6f, h.centerY() - 4f)
         assertEquals(listOf("h"), out)
         val t = letterTaps.single()
-        assertEquals(h.centerX() + 6f, t.x); assertEquals(h.centerY() - 4f, t.y)
+        assertEquals(h.centerX() + 6f, t.x, .001f); assertEquals(h.centerY() - 4f, t.y, .001f)
         val g = assertNotNull(lastGrid)
         assertEquals(h.centerX(), g.centers[2 * ('h' - 'a')]); assertEquals(keys.testKey("q")!!.width(), g.keyW)
-        // slid well onto the next key: aimed at that key
+        // A roll keeps the measured point at reassignment as well as the original contact.
         val a = keys.testKey("a")!!; val s = keys.testKey("s")!!
-        keys.down(0, a.centerX(), a.centerY()); keys.move(0, s.centerX(), s.centerY()); keys.up(0, s.centerX(), s.centerY())
-        assertEquals(s.centerX(), letterTaps.last().x)
+        keys.down(0, a.centerX(), a.centerY()); keys.move(0, s.centerX() - 6f, s.centerY() + 3f); keys.up(0, s.centerX(), s.centerY())
+        val rolled = evidence.last()
+        assertEquals('a', rolled.base)
+        assertEquals('s', rolled.emitted)
+        assertEquals(TapEvidence.Kind.ROLL, rolled.kind)
+        assertEquals(a.centerX(), rolled.layout.toPixels(rolled.down).x, .001f)
+        assertEquals(s.centerX() - 6f, letterTaps.last().x, .001f)
+        assertEquals(s.centerY() + 3f, letterTaps.last().y, .001f)
         // not for a swipe, an accent picked from a hold, or the other pages
         letterTaps.clear()
         swipeThrough("then")
@@ -495,6 +567,53 @@ class PopKeysTest {
         keys.down(0, e.centerX(), e.centerY()); elapse(); keys.up(0, e.centerX(), e.centerY())
         tapKind(PopKeys.Kind.PAGE); tap("1")
         assertTrue(letterTaps.isEmpty())
+    }
+
+    @Test fun centersAndBordersRetainTheirOwnMeasuredLayoutAcrossWidthsAndHands() {
+        for (width in listOf(300f, 440f, 800f)) for (hand in listOf(null, PopKeys.Hand.LEFT, PopKeys.Hand.RIGHT)) {
+            keys.hand = hand
+            keys.layout(RectF(0f, -230f, width, 50f))
+            val r = assertNotNull(keys.testKey("r"))
+            keys.letterOdds = odds('e')
+            for (fraction in listOf(0f, .25f, .34f, .38f, .46f)) {
+                val x = r.centerX() - r.width() * fraction
+                tapAt(x, r.centerY())
+                val contact = evidence.last()
+                assertEquals('r', contact.base)
+                assertEquals(fraction < PopKeys.TAP_CORE, contact.center)
+                assertEquals(if (fraction < PopKeys.TAP_CORE) 'r' else 'e', contact.emitted)
+                assertEquals(x, contact.measured.x, .001f)
+            }
+            val space = assertNotNull(keys.testKind(PopKeys.Kind.SPACE))
+            keys.spaceOdds = .99f
+            tapAt(space.centerX(), space.centerY())
+            val center = evidence.last()
+            assertEquals(' ', center.base)
+            assertEquals(' ', center.emitted)
+            assertTrue(center.center)
+            tapAt(space.centerX(), space.top + 1f)
+            val edge = evidence.last()
+            assertEquals(' ', edge.emitted)
+            assertFalse(edge.center)
+            assertTrue(center.layout === edge.layout)
+        }
+    }
+
+    @Test fun incompatibleOrInvalidGeometryCannotInventEvidence() {
+        val r = assertNotNull(keys.testKey("r"))
+        val (x, y) = center(r)
+        keys.down(0, x, y)
+        keys.layout(RectF(0f, -240f, 310f, 50f))
+        keys.up(0, x, y)
+        assertEquals(listOf("r"), out)
+        assertTrue(evidence.isEmpty())
+
+        val invalid = KeyGrid(FloatArray(52), Float.NaN, 1f)
+        assertEquals(null, invalid.normalized(1f, 1f))
+        assertEquals(0f, invalid.fit(Tap(1f, 1f), 'r'))
+        assertFalse(invalid.neighbors('r', 'e'))
+        val valid = KeyGrid(FloatArray(52), 1f, 1f)
+        assertEquals(0f, valid.fit(Tap(Float.NaN, 1f), 'r'))
     }
 
     @Test fun touchesOutToTheScreensEdgesGoToTheKeyAtThatEndOfTheRow() {
@@ -592,18 +711,40 @@ class PopKeysTest {
         assertEquals(PopKeys.Page.NUMBERS, keys.page)
     }
 
-    @Test fun slidingFromNumbersToASymbolTypesItAndComesBack() {
-        val (x0, y0) = center(keys.testKey("?123")!!)
+    private fun slideFromPageKey(pageKey: String, destination: PopKeys.Page, label: String) {
+        val (x0, y0) = center(assertNotNull(keys.testKey(pageKey)))
         keys.down(0, x0, y0)
-        assertEquals(PopKeys.Page.NUMBERS, keys.page) // turned as it was touched
-        val (x1, y1) = center(keys.testKey("!")!!)
+        assertEquals(destination, keys.page)
+        val (x1, y1) = center(assertNotNull(keys.testKey(label)))
         keys.move(0, (x0 + x1) / 2, (y0 + y1) / 2)
         keys.move(0, x1, y1)
         keys.up(0, x1, y1)
-        assertEquals(listOf("!"), out)
+    }
+
+    @Test fun slidingFromPageKeysToSymbolsKeepsEachDestinationPage() {
+        slideFromPageKey("?123", PopKeys.Page.NUMBERS, "!")
+        assertEquals(PopKeys.Page.NUMBERS, keys.page)
+        slideFromPageKey("=\\<", PopKeys.Page.SYMBOLS, "€")
+        assertEquals(PopKeys.Page.SYMBOLS, keys.page)
+        slideFromPageKey("?123", PopKeys.Page.NUMBERS, "$")
+        assertEquals(PopKeys.Page.NUMBERS, keys.page)
+        assertEquals(listOf("!", "€", "$"), out)
+    }
+
+    @Test fun slidingToADigitStillTypesItAndReturnsToTheSourcePage() {
+        slideFromPageKey("?123", PopKeys.Page.NUMBERS, "5")
+        assertEquals(listOf("5"), out)
         assertEquals(PopKeys.Page.LETTERS, keys.page)
-        tap("a")
-        assertEquals(listOf("!", "a"), out)
+    }
+
+    @Test fun aNewTextFieldResetsEitherSymbolPageToLetters() {
+        for (page in listOf(PopKeys.Page.NUMBERS, PopKeys.Page.SYMBOLS)) {
+            tap("?123")
+            if (page == PopKeys.Page.SYMBOLS) tap("=\\<")
+            assertEquals(page, keys.page)
+            keys.reset()
+            assertEquals(PopKeys.Page.LETTERS, keys.page)
+        }
     }
 
     @Test fun slidingBackOntoThePageKeyKeepsTheNewPage() {
@@ -633,6 +774,19 @@ class PopKeysTest {
         assertEquals(PopKeys.Page.LETTERS, keys.page)
         tap("?123")
         assertEquals(PopKeys.Page.PAD, keys.page)
+    }
+
+    @Test fun slidesAcrossTheNumberPadPageKeysKeepTheirExistingBehavior() {
+        keys.pad = PopKeys.Pad.NUMBER
+        keys.reset()
+        slideFromPageKey("ABC", PopKeys.Page.LETTERS, "a")
+        assertEquals(PopKeys.Page.PAD, keys.page)
+        tap("ABC")
+        slideFromPageKey("?123", PopKeys.Page.PAD, "-")
+        assertEquals(PopKeys.Page.LETTERS, keys.page)
+        slideFromPageKey("?123", PopKeys.Page.PAD, "3")
+        assertEquals(PopKeys.Page.LETTERS, keys.page)
+        assertEquals(listOf("a", "-", "3"), out)
     }
 
     @Test fun aPhoneFieldsPadHasItsDialingMarksAndATextFieldOpensOnLetters() {
@@ -667,5 +821,48 @@ class PopKeysTest {
         keys.offer = null
         keys.down(0, s.centerX(), s.centerY()); keys.up(0, s.centerX(), s.centerY())
         assertEquals("suggest:a", out.last())
+    }
+
+    @Test fun theRenderedStripUsesTheSameSlotsAndChoicesAsTouchDown() {
+        fun choice(text: String, role: StripChoice.Role) = StripChoice(text, "ma kde", 4, 10, 1, 2, 3, role)
+        val source = Palette(ApplicationProvider.getApplicationContext())
+        fun drawWords(): Map<String, Float> {
+            val words = mutableMapOf<String, Float>()
+            val canvas = object : Canvas() {
+                override fun drawText(text: String, x: Float, y: Float, paint: Paint) { words[text] = x }
+            }
+            keys.draw(canvas, source, 1f)
+            return words
+        }
+
+        val automatic = choice("made", StripChoice.Role.AUTOMATIC)
+        val literal = choice("ma kde", StripChoice.Role.LITERAL)
+        val manual = choice("make", StripChoice.Role.MANUAL)
+        val manual2 = choice("mate", StripChoice.Role.MANUAL)
+        keys.showStripChoices(listOf(automatic, literal, manual))
+        val slots = (0..2).map { keys.testSlot(it).centerX() }
+        var shown = drawWords()
+        assertEquals(listOf(slots[1], slots[0], slots[2]), listOf("made", "ma kde", "make").map { shown[it] })
+        keys.showStripChoices(listOf(literal, manual, manual2))
+        shown = drawWords()
+        assertEquals(listOf(slots[1], slots[0], slots[2]), listOf("ma kde", "make", "mate").map { shown[it] })
+
+        val left = keys.testSlot(0)
+        keys.down(7, left.centerX(), left.centerY())
+        keys.showStripChoices(listOf(literal, manual2))
+        keys.up(7, left.centerX(), left.centerY())
+        assertEquals(listOf(manual), acceptedChoices)
+        keys.offer = "Keep this word?"
+        assertFalse("ma kde" in drawWords())
+        val middle = keys.testSlot(1)
+        tapAt(middle.centerX(), middle.centerY())
+        assertEquals(listOf("offer:true"), out)
+        keys.offer = null
+        keys.showStripChoices(emptyList())
+        keys.down(8, left.centerX(), left.centerY())
+        assertFalse("mate" in drawWords())
+        keys.showStripChoices(listOf(literal, manual2))
+        keys.up(8, left.centerX(), left.centerY())
+        assertEquals(listOf(manual), acceptedChoices, "an empty slot stays empty for the duration of the tap")
     }
 }

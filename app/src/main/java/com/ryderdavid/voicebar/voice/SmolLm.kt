@@ -19,6 +19,7 @@ import kotlin.math.ln
  */
 class SmolLm private constructor(private val module: Module, private val tok: BpeTokenizer) : WordLm {
     override val name = NAME
+    override val jointScores = true
 
     /** The tokens in the cache, from place 0 on, that the next [score] can build on. */
     private var cached = IntArray(0)

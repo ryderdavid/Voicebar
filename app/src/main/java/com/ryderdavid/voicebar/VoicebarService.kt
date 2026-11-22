@@ -32,13 +32,18 @@ import com.ryderdavid.voicebar.voice.MicRecorder
 import com.ryderdavid.voicebar.voice.Infill
 import com.ryderdavid.voicebar.voice.CloudTypingSentenceModel
 import com.ryderdavid.voicebar.voice.ContextTypingCheck
+import com.ryderdavid.voicebar.voice.TapDecoder
+import com.ryderdavid.voicebar.voice.TapEvidence
+import com.ryderdavid.voicebar.voice.TapWindow
 import com.ryderdavid.voicebar.voice.TypingCleanup
+import com.ryderdavid.voicebar.voice.TypingDiagnostics
 import com.ryderdavid.voicebar.voice.TypingPhrase
 import com.ryderdavid.voicebar.voice.TypingSentenceModel
 import com.ryderdavid.voicebar.voice.Millennial
 import com.ryderdavid.voicebar.voice.Secrets
 import com.ryderdavid.voicebar.voice.VoiceCommands
 import com.ryderdavid.voicebar.voice.UsageLog
+import com.ryderdavid.voicebar.voice.WordSuggester
 import okhttp3.OkHttpClient
 import java.util.concurrent.TimeUnit
 
@@ -51,6 +56,10 @@ class VoicebarService : InputMethodService(), Bar.Listener {
     // Android's service dump is protected by the system DUMP permission. Only fixed corpus
     // requests can be started here; this path never reads or writes the active editor.
     override fun dump(fd: java.io.FileDescriptor, writer: java.io.PrintWriter, args: Array<out String>?) {
+        if (args?.firstOrNull() == "typing-diagnostics") {
+            if (typingDiagnostics.enabled) writer.println(typingDiagnostics.totals())
+            return
+        }
         if (args?.firstOrNull() == "semantic-self-test") {
             when (args.getOrNull(1)) {
                 "start" -> com.ryderdavid.voicebar.voice.SemanticSelfTest.start(applicationContext)
@@ -416,6 +425,7 @@ class VoicebarService : InputMethodService(), Bar.Listener {
         NativeHeapLog.event("ime.create")
         learnedFixes.load(Prefs.get(this).getString(Prefs.LEARNED_FIXES, null))
         typingDiagnostics.enabled = Prefs.get(this).getBoolean("typing_diagnostics", false)
+        tapDecodingEnabled = Prefs.get(this).getBoolean("tap_accuracy_decoding", false)
         loadLexicon()
         Prefs.get(this).registerOnSharedPreferenceChangeListener(typingPrefsListener)
         // the clipboard history is gone (1.7): what an earlier version kept goes too
@@ -628,6 +638,7 @@ class VoicebarService : InputMethodService(), Bar.Listener {
         }
         val resumeSemantic = semanticRequested
         editorSnapshot = null; lastKeyState = null; editorRevision++
+        tapWindow.clear()
         cancelSemanticCheck(keepCompleted = newSelStart == newSelEnd)
         clearCorrectionPreview(); predictedFor = null; predicted = emptyList()
         updateKeys()
@@ -643,7 +654,16 @@ class VoicebarService : InputMethodService(), Bar.Listener {
     @Volatile private var lexiconReady = false
     private var dictionaryRevision = -1L
     private var destroyed = false
-    private val typingDiagnostics = com.ryderdavid.voicebar.voice.TypingDiagnostics()
+    private val typingDiagnostics = TypingDiagnostics()
+    private data class TapTiming(val started: Long, var editorNanos: Long = 0L, var allowed: Boolean = false)
+    private var tapTiming: TapTiming? = null
+    private var pendingTapFrame = 0L
+
+    private inline fun <T> editorRoundTrip(block: () -> T): T {
+        val timing = tapTiming ?: return block()
+        val start = SystemClock.elapsedRealtimeNanos()
+        try { return block() } finally { timing.editorNanos += SystemClock.elapsedRealtimeNanos() - start }
+    }
     private val lexicalWork = java.util.concurrent.Executors.newSingleThreadExecutor { r -> Thread(r, "voicebar-lexicon").apply { isDaemon = true } }
     private val finishedWordWork = com.ryderdavid.voicebar.voice.LatestContextWork(lexicalWork)
 
@@ -683,10 +703,10 @@ class VoicebarService : InputMethodService(), Bar.Listener {
     private fun snapshot(fresh: Boolean = false): EditorSnapshot? {
         if (!fresh) editorSnapshot?.let { return it }
         val ic = currentInputConnection ?: return null
-        val before = ic.getTextBeforeCursor(LM_CONTEXT_CHARS, 0)?.toString() ?: return null
-        val after = ic.getTextAfterCursor(TypingPolicy.MAX_QUERY_CHARS + 1, 0)?.toString() ?: return null
+        val before = editorRoundTrip { ic.getTextBeforeCursor(LM_CONTEXT_CHARS, 0) }?.toString() ?: return null
+        val after = editorRoundTrip { ic.getTextAfterCursor(TypingPolicy.MAX_QUERY_CHARS + 1, 0) }?.toString() ?: return null
         val cached = editorSnapshot
-        val selected = !ic.getSelectedText(0).isNullOrEmpty()
+        val selected = !editorRoundTrip { ic.getSelectedText(0) }.isNullOrEmpty()
         // Selection callbacks may lag our successful commit. Keep its predicted cursor when text agrees.
         val start = if (!selected && cached?.before == before && cached.after == after) cached.start else selStart
         val end = if (!selected && cached?.before == before && cached.after == after) cached.end else selEnd
@@ -697,29 +717,34 @@ class VoicebarService : InputMethodService(), Bar.Listener {
     }
 
     /** Advance only after a successful known edit; unsupported/selected edits are re-read. */
-    private fun commitTyping(text: String, remove: Int = 0) {
+    private fun commitTyping(text: String, remove: Int = 0, contact: TapEvidence? = null) {
         val ic = currentInputConnection ?: return
         val old = editorSnapshot
-        ic.beginBatchEdit()
-        val ok = try {
-            (remove == 0 || ic.deleteSurroundingText(remove, 0)) && ic.commitText(text, 1)
-        } finally { ic.endBatchEdit() }
+        val ok = editorRoundTrip {
+            ic.beginBatchEdit()
+            try { (remove == 0 || ic.deleteSurroundingText(remove, 0)) && ic.commitText(text, 1) }
+            finally { ic.endBatchEdit() }
+        }
         if (ok && old != null && !old.selected && remove <= old.before.length) {
             val cursor = if (old.start >= 0) old.start - remove + text.length else -1
             editorSnapshot = old.copy(before = (old.before.dropLast(remove) + text).takeLast(LM_CONTEXT_CHARS), start = cursor, end = cursor)
         } else editorSnapshot = null
-        editorRevision++
+        val from = editorRevision++
+        if (tapDecodingEnabled && ok && old != null && !old.selected && remove == 0) {
+            tapWindow.committed(old.before, text, contact, from, editorRevision)
+        } else tapWindow.clear()
         lastKeyState = null
     }
 
     /** When the last space was typed: a second one this soon after a word is a period. */
     private var lastSpaceAt = 0L
-    private data class SpaceDecision(val snapshot: EditorSnapshot?, val session: Long, val revision: Long, val center: String?, val preview: CorrectionPreview?, val predictionFor: String?)
+    private data class SpaceDecision(val snapshot: EditorSnapshot?, val session: Long, val revision: Long, val center: String?,
+        val preview: CorrectionPreview?, val choice: StripChoice?, val predictionFor: String?)
     private var spaceDecision: SpaceDecision? = null
     override fun onSpacePressed() {
         cancelSemanticCheck(keepCompleted = true)
         spaceDecision = SpaceDecision(editorSnapshot, typingSession, editorRevision,
-            bar?.keySuggestions?.firstOrNull().takeIf { bar?.keyOffer == null }, correctionPreview, predictedFor)
+            bar?.keySuggestions?.firstOrNull().takeIf { bar?.keyOffer == null }, correctionPreview, visibleAutomaticChoice(), predictedFor)
     }
     override fun onSpaceReleased() { spaceDecision = null }
 
@@ -734,8 +759,11 @@ class VoicebarService : InputMethodService(), Bar.Listener {
     private var keyGrid: com.ryderdavid.voicebar.voice.KeyGrid? = null
     /** The taps behind the word at the cursor, for autocorrect. */
     private val tapTrail = com.ryderdavid.voicebar.voice.TapTrail()
+    private val tapWindow = TapWindow()
+    private var tapDecodingEnabled = false
 
     override fun onLetterTap(tap: com.ryderdavid.voicebar.voice.Tap, grid: com.ryderdavid.voicebar.voice.KeyGrid) { pendingTap = tap to grid }
+    override fun onTapLayoutChanged() = tapWindow.clear()
 
     /** In-flight checks belong to an input session, even when two fields have identical text. */
     private var typingSession = 0L
@@ -753,7 +781,8 @@ class VoicebarService : InputMethodService(), Bar.Listener {
     private fun learnTyped(word: String) { if (lexiconReady && mayLearnTyping()) suggester.learn(word) }
 
     /** [fixed] replaces the last [remove] characters before the cursor ([typed]: the word, or two pieces a join puts together). */
-    private data class CorrectionPreview(val context: String, val word: String, val fixed: String?, val remove: Int = word.length, val typed: String = word)
+    private data class CorrectionPreview(val context: String, val word: String, val fixed: String?, val remove: Int = word.length,
+        val typed: String = word, val ranked: TapDecoder.Decision? = null)
     /** The end of the text right after the last plain space tapped after a word: a join looks back across it. */
     private var lastBreak: String? = null
     private var correctionPreview: CorrectionPreview? = null
@@ -827,7 +856,7 @@ class VoicebarService : InputMethodService(), Bar.Listener {
     }
 
     /** Preview first, then Space accepts exactly that word. Model work never holds up a key tap. */
-    private fun previewCorrection(word: String, context: String): String? {
+    private fun previewCorrection(word: String, context: String, diagnosticsAllowed: Boolean): String? {
         correctionPreview?.takeIf { it.context == context && it.word == word }?.let { return it.fixed }
         if (!lexiconReady) return null
         val lexical = suggester.revision
@@ -839,19 +868,39 @@ class VoicebarService : InputMethodService(), Bar.Listener {
         val taps = tapTrail.forWord(word)
         val eligible = canCorrectTypedWord(word, context)
         fun personal(f: String?) = f?.let { learnedSpellingAlternative(it) ?: it }?.takeIf { it != word }
-        val localStart = typingDiagnostics.begin()
+        val localStart = typingDiagnostics.begin(diagnosticsAllowed)
         val single = keyFix ?: if (eligible && grid != null && taps != null) personal(suggester.correct(word, taps, grid)) else null
         // space slips: a run-together word split ("thebtyped"), or a word a stray space broke joined ("ig noring")
         val split = if (keyFix == null && eligible) suggester.splitSlip(word) else null
-        val join = lastBreak?.takeIf { keyFix == null && eligible && word.isNotEmpty() && context.endsWith(it + word) }?.let { brk ->
+        val active = if (tapDecodingEnabled && eligible && keyFix == null) tapWindow.active(context, editorRevision) else null
+        val join = lastBreak?.takeIf { keyFix == null && eligible && word.isNotEmpty() && context.endsWith(it + word) &&
+            (!tapDecodingEnabled || active?.boundary != null) }?.let { brk ->
             val first = com.ryderdavid.voicebar.voice.WordSuggester.currentWord(brk.dropLast(1))
             suggester.joinSlip(first, word)?.let { CorrectionPreview(context, word, it, first.length + 1 + word.length, "$first $word") to first }
         }
         // a join wins when the piece before wasn't a word; otherwise the word's own fix does
         fun choose(f: String?): CorrectionPreview = join?.takeIf { (j, first) -> f == null || !suggester.known(first) }?.first
             ?: CorrectionPreview(context, word, f ?: split)
-        typingDiagnostics.end(localStart, suggester.lastReason)
         correctionPreview = choose(single)
+        if (active != null) {
+            val baseline = correctionPreview
+            val ordinary = baseline?.fixed?.let { TapDecoder.Edit(baseline.typed, it) }
+            val protected = active.boundary?.let { context.length - it.word.length - 1 - word.length }?.let {
+                ContextTypingCheck.protectedSpan(context, it, context.length)
+            } ?: false
+            val ranked = TapDecoder(suggester).decode(active, ordinary, protectedBoundary = protected)
+            recordTapDecision(diagnosticsAllowed, active, ranked)
+            correctionPreview = tapPreview(context, word, ranked)
+            val expected = editorSnapshot
+            if (expected != null && !ranked.capped && ranked.ranked.size > 1 && wordModelWanted() != Prefs.WORD_MODEL_OFF) {
+                val request = TapPreviewRequest(expected, editorRevision, typingSession, generation, suggester, lexical,
+                    typingPolicy(), word, ordinary, ranked, diagnosticsAllowed)
+                scheduleTapPreview(request)
+            }
+            typingDiagnostics.end(localStart, diagnosticsAllowed, TypingDiagnostics.Timing.LOCAL_CORRECTION, suggester.lastReason)
+            return correctionPreview?.fixed
+        }
+        typingDiagnostics.end(localStart, diagnosticsAllowed, TypingDiagnostics.Timing.LOCAL_CORRECTION, suggester.lastReason)
         val plain = correctionPreview?.fixed
         if (keyFix == null && eligible && !suggester.known(word) && grid != null && taps != null) {
             val session = typingSession
@@ -890,6 +939,91 @@ class VoicebarService : InputMethodService(), Bar.Listener {
         return plain
     }
 
+    private data class TapPreviewRequest(
+        val snapshot: EditorSnapshot,
+        val revision: Long,
+        val session: Long,
+        val generation: Long,
+        val dictionary: WordSuggester,
+        val lexicalRevision: Long,
+        val policy: TypingPolicy.Decision,
+        val word: String,
+        val existingAutomatic: TapDecoder.Edit?,
+        val local: TapDecoder.Decision,
+        val diagnostics: Boolean,
+    )
+
+    private fun tapPreview(before: String, word: String, ranked: TapDecoder.Decision): CorrectionPreview {
+        val winner = ranked.automatic
+        return CorrectionPreview(before, word, winner?.replacement, winner?.source?.length ?: word.length,
+            winner?.source ?: word, ranked)
+    }
+
+    private fun recordTapDecision(allowed: Boolean, active: TapWindow.Active, decision: TapDecoder.Decision) {
+        if (!allowed) return
+        typingDiagnostics.record(true, when (active.boundary?.space?.center) {
+            true -> TypingDiagnostics.Event.BOUNDARY_CENTER
+            false -> TypingDiagnostics.Event.BOUNDARY_EDGE
+            null -> TypingDiagnostics.Event.BOUNDARY_MISSING
+        })
+        decision.ranked.mapNotNull { choice -> when (choice.family) {
+            TapDecoder.Family.LITERAL -> null
+            TapDecoder.Family.TWO_NEIGHBORS -> TypingDiagnostics.Event.TWO_NEIGHBORS
+            TapDecoder.Family.SPLIT -> TypingDiagnostics.Event.SPLIT
+            TapDecoder.Family.JOIN -> TypingDiagnostics.Event.JOIN
+            TapDecoder.Family.JOIN_PLUS_EDIT -> TypingDiagnostics.Event.JOIN_PLUS_EDIT
+            else -> TypingDiagnostics.Event.ONE_EDIT
+        } }.distinct().forEach { typingDiagnostics.record(true, it) }
+        if (decision.capped) typingDiagnostics.record(true, TypingDiagnostics.Event.CAP_REACHED)
+        val runner = decision.ranked.getOrNull(1) ?: return
+        typingDiagnostics.record(true, if (decision.ranked.first().score - runner.score < .9f) TypingDiagnostics.Event.MARGIN_LOW
+            else TypingDiagnostics.Event.MARGIN_HIGH)
+    }
+
+    private fun scheduleTapPreview(request: TapPreviewRequest) {
+        fun stale() = previewGeneration != request.generation || suggester !== request.dictionary ||
+            request.dictionary.revision != request.lexicalRevision
+        val check = Runnable { contextWork.submit {
+            if (stale()) return@submit
+            val model = wordModel() ?: return@submit
+            val all = request.local.forModel()
+            val choices = if (model.jointScores) all else {
+                if (request.local.strip().any { it.source != request.word }) return@submit
+                all.filter { it.source == request.word && ' ' !in it.replacement }
+            }
+            if (choices.size < 2) return@submit
+            val spanLength = choices.maxOf { it.source.length }
+            val before = request.snapshot.before
+            val source = before.takeLast(spanLength)
+            val completions = choices.map { source.dropLast(it.source.length) + it.replacement }
+            val started = typingDiagnostics.begin(request.diagnostics)
+            val scores = runCatching { model.score(before.dropLast(spanLength), completions) }.getOrNull()
+            typingDiagnostics.end(started, request.diagnostics, TypingDiagnostics.Timing.MODEL)
+            if (stale() || scores == null || scores.size != choices.size || !scores.all(Float::isFinite)) return@submit
+            val context = choices.indices.associate { choices[it].edit to scores[it] }
+            val next = TapDecoder(request.dictionary).withContext(request.local, request.existingAutomatic, context)
+            (bar as? View)?.post {
+                val reason = when {
+                    stale() -> TypingDiagnostics.Event.STALE_LEXICON
+                    destroyed || !keysOpen || request.session != typingSession || request.revision != editorRevision ||
+                        request.policy != typingPolicy() -> TypingDiagnostics.Event.STALE_EDITOR
+                    spaceDecision != null || bar?.typingTouchActive == true -> TypingDiagnostics.Event.TOUCH_ACTIVE
+                    snapshot(fresh = true) != request.snapshot || request.revision != editorRevision -> TypingDiagnostics.Event.STALE_EDITOR
+                    else -> null
+                }
+                if (reason != null) {
+                    typingDiagnostics.record(request.diagnostics, reason)
+                    return@post
+                }
+                correctionPreview = tapPreview(before, request.word, next)
+                lastKeyState = null
+                updateKeys()
+            }
+        } }
+        previewCheck = check
+        pauseHandler.postDelayed(check, 60L)
+    }
+
     // ---------------------------------------------------------------- the word model (context for autocorrect and swipes)
 
     /** The language model in use, and which it is ([Prefs.WORD_MODEL]'s value); touched only on [swipeWork]. */
@@ -905,6 +1039,7 @@ class VoicebarService : InputMethodService(), Bar.Listener {
         if (key in setOf(Prefs.WORD_MODEL, Prefs.SMOL_BROKEN, Prefs.AUTOCORRECT, Prefs.CLOUD_TYPING, Prefs.CLEANUP_MODEL)) pauseHandler.post {
             cancelSemanticCheck()
             cleanedSegments.clear()
+            if (key == Prefs.AUTOCORRECT) tapWindow.clear()
             clearCorrectionPreview(); lastKeyState = null; predictedFor = null; predicted = emptyList()
             swipeWork.execute {
                 cachedModelWanted = com.ryderdavid.voicebar.voice.WordModels.wanted(this)
@@ -1003,7 +1138,10 @@ class VoicebarService : InputMethodService(), Bar.Listener {
     override fun onKeysShown(open: Boolean) {
         keysOpen = open
         if (!open) cancelSemanticCheck()
-        if (!open) { clearCorrectionPreview(); spaceDecision = null; editorSnapshot = null; lastKeyState = null }
+        if (!open) {
+            clearCorrectionPreview(); spaceDecision = null; editorSnapshot = null; lastKeyState = null
+            tapWindow.clear(); pendingTapFrame = 0L
+        }
         // what's just above the bar moves with the keyboard: read it again
         matchAppColor()
         if (open) {
@@ -1062,7 +1200,7 @@ class VoicebarService : InputMethodService(), Bar.Listener {
     } }
     private val sentenceWork by lazy { com.ryderdavid.voicebar.voice.LatestContextWork(sentenceExecutor) }
     private data class CleanupFlight(val target: TypingCleanup.Segment, val session: Long,
-        val after: String, val model: TypingSentenceModel, val phrase: Boolean) {
+        val after: String, val model: TypingSentenceModel, val phrase: Boolean, val diagnostics: Boolean) {
         fun key(text: String = target.text): String =
             (if (phrase) "phrase|" else "") + target.copy(text = text).key
     }
@@ -1147,15 +1285,19 @@ class VoicebarService : InputMethodService(), Bar.Listener {
         for (picked in keptChoiceRanges(state.before)) if (picked.first >= range.first && picked.last <= range.last)
             preserved += state.before.substring(picked)
         val before = if (phrase) "" else state.before.take(range.first).takeLast(160)
-        val flight = CleanupFlight(target, typingSession, state.after, model, phrase)
+        val diagnostics = typingDiagnostics.enabled && mayLearnTyping() &&
+            !ContextTypingCheck.protectedSpan(state.before, range.first, range.last + 1)
+        val flight = CleanupFlight(target, typingSession, state.after, model, phrase, diagnostics)
         if (phrase) rememberChecked(flight.key())
         cleanupFlight = flight
         showTypingHighlight(state, listOf(range))
         sentenceWork.submit {
             fun active() = !destroyed && cleanupFlight === flight
             if (!active()) return@submit
+            val start = typingDiagnostics.begin(flight.diagnostics)
             val reply = runCatching { model.check(applicationContext, target.text, preserved, before, ::active) }.getOrNull()
-            if (!active()) return@submit
+            typingDiagnostics.end(start, flight.diagnostics, TypingDiagnostics.Timing.CLEANUP)
+            if (!active()) { typingDiagnostics.record(flight.diagnostics, TypingDiagnostics.Event.CLEANUP_STALE); return@submit }
             val response = reply?.text
             val phraseResult = if (phrase && response != null) TypingPhrase.parse(target.text, response, preserved) else null
             val cleaned = if (!phrase && response != null) TypingCleanup.cleaned(response) else null
@@ -1184,7 +1326,10 @@ class VoicebarService : InputMethodService(), Bar.Listener {
         }
         val current = cleanupSnapshot() ?: run { cancelSemanticCheck(); return }
         val range = flight.target.range(current.before, current.start)
-        if (range == null || current.selected || current.after != flight.after) { cancelSemanticCheck(); return }
+        if (range == null || current.selected || current.after != flight.after) {
+            typingDiagnostics.record(flight.diagnostics, TypingDiagnostics.Event.CLEANUP_STALE)
+            cancelSemanticCheck(); return
+        }
         cleanupFlight = null
         typingCheckHighlight.clear()
         if (!completed) {
@@ -1216,6 +1361,7 @@ class VoicebarService : InputMethodService(), Bar.Listener {
                     updateKeys()
                     val shown = current.copy(before = after, start = current.start + delta, end = current.end + delta)
                     showTypingHighlight(shown, plan.ranges.map { (it.first + range.first)..(it.last + range.first) }, corrected = true)
+                    typingDiagnostics.record(flight.diagnostics, TypingDiagnostics.Event.CLEANUP_APPLIED)
                     AppLog.log("keys", "typing cleanup applied")
                 }
             }
@@ -1482,6 +1628,7 @@ class VoicebarService : InputMethodService(), Bar.Listener {
     override fun onSwipe(points: List<com.ryderdavid.voicebar.swipe.SwipeDecoder.Point>, keys: FloatArray, caps: Int) {
         cancelSemanticCheck()
         clearCorrectionPreview()
+        tapWindow.clear()
         // the words before, for the word model to weigh the swipe's words in (with the space it'll put first)
         val context = currentInputConnection?.getTextBeforeCursor(LM_CONTEXT_CHARS, 0)?.toString().orEmpty()
             .let { if (it.isEmpty() || it.last().isWhitespace() || it.last() in "([{\"“‘") it else "$it " }
@@ -1545,6 +1692,38 @@ class VoicebarService : InputMethodService(), Bar.Listener {
         return android.text.TextUtils.getCapsMode(state.before, state.before.length, type) != 0
     }
 
+    private fun stripChoices(state: EditorSnapshot, word: String, fixed: String?, fallback: List<String>): List<StripChoice> {
+        if (state.selected || state.start < 0) return emptyList()
+        fun choice(text: String, source: String, role: StripChoice.Role): StripChoice =
+            StripChoice(text, source, state.start - source.length, state.start, typingSession, editorRevision, suggester.revision, role)
+        val preview = correctionPreview
+        val ranked = preview?.ranked
+        val repairs = when {
+            ranked != null -> ranked.strip().map { candidate ->
+                val role = when {
+                    candidate == ranked.automatic -> StripChoice.Role.AUTOMATIC
+                    candidate.family == TapDecoder.Family.LITERAL -> StripChoice.Role.LITERAL
+                    else -> StripChoice.Role.MANUAL
+                }
+                choice(candidate.replacement, candidate.source, role)
+            }
+            fixed != null && preview != null -> listOf(choice(fixed, preview.typed, StripChoice.Role.AUTOMATIC),
+                choice(word, word, StripChoice.Role.LITERAL))
+            else -> emptyList()
+        }
+        val role = if (word.isEmpty()) StripChoice.Role.PREDICTION else StripChoice.Role.COMPLETION
+        return (repairs + fallback.map { choice(it, word, role) }).distinctBy { it.text }.take(3)
+    }
+
+    private fun visibleAutomaticChoice(): StripChoice? = bar?.keyStripChoices?.firstOrNull()?.takeIf {
+        it.role == StripChoice.Role.AUTOMATIC && bar?.keyOffer == null
+    }
+
+    private fun currentChoice(choice: StripChoice, state: EditorSnapshot): Boolean = !state.selected && choice.start >= 0 &&
+        state.start == state.end && choice.end == state.start && choice.end - choice.start == choice.source.length &&
+        choice.session == typingSession && choice.revision == editorRevision && choice.lexicalRevision == suggester.revision &&
+        state.before.endsWith(choice.source)
+
     private fun updateKeys() {
         if (!keysOpen || typingEdit) return
         val b = bar ?: return
@@ -1557,33 +1736,73 @@ class VoicebarService : InputMethodService(), Bar.Listener {
         val word = com.ryderdavid.voicebar.voice.WordSuggester.currentWord(before)
         val swiped = lastSwipe?.takeIf { it.first == word }
         if (swiped == null) lastSwipe = null
+        val protected = (tapDecodingEnabled || typingDiagnostics.enabled) &&
+            ContextTypingCheck.protectedSpan(before + state.after, before.length - word.length, before.length)
         val canCorrect = policy.automatic == TypingPolicy.Automatic.FULL && swiped == null && word.isNotEmpty() &&
-            !state.selected && state.after.firstOrNull()?.isLetter() != true
-        val fixed = if (canCorrect) previewCorrection(word, before) else {
+            !state.selected && state.after.firstOrNull()?.isLetter() != true && (!tapDecodingEnabled || !protected)
+        val diagnosticsAllowed = typingDiagnostics.enabled && policy.learn && policy.automatic == TypingPolicy.Automatic.FULL && !state.selected && !protected
+        val fixed = if (canCorrect) previewCorrection(word, before, diagnosticsAllowed) else {
             if (correctionPreview != null || previewCheck != null) clearCorrectionPreview()
             null
         }
-        val lookupStart = typingDiagnostics.begin()
+        val lookupStart = typingDiagnostics.begin(diagnosticsAllowed)
         val suggestions = if (!policy.suggestions) emptyList() else swiped?.second ?: if (word.isEmpty()) predictions(state, policy) else suggester.suggest(word)
         val odds = if (policy.suggestions) suggester.nextLetters(if (swiped != null) "" else word) else null
-        typingDiagnostics.end(lookupStart, "prefix")
-        b.keySuggestions = if (fixed != null) (listOf(fixed, word) + suggestions).distinct().take(3) else suggestions
-        b.keyCorrectionPending = fixed != null
+        typingDiagnostics.end(lookupStart, diagnosticsAllowed, TypingDiagnostics.Timing.PREFIX)
+        if (tapDecodingEnabled) {
+            val choices = if (policy.suggestions) stripChoices(state, word, fixed, suggestions) else emptyList()
+            b.keyStripChoices = choices
+            b.keyCorrectionPending = choices.firstOrNull()?.role == StripChoice.Role.AUTOMATIC
+            if (diagnosticsAllowed && b.keyOffer == null) for (choice in choices) {
+                typingDiagnostics.record(true, when (choice.role) {
+                    StripChoice.Role.AUTOMATIC -> TypingDiagnostics.Event.STRIP_AUTOMATIC
+                    StripChoice.Role.MANUAL -> TypingDiagnostics.Event.STRIP_MANUAL
+                    StripChoice.Role.LITERAL -> TypingDiagnostics.Event.STRIP_LITERAL
+                    StripChoice.Role.COMPLETION -> TypingDiagnostics.Event.STRIP_COMPLETION
+                    StripChoice.Role.PREDICTION -> TypingDiagnostics.Event.STRIP_PREDICTION
+                })
+            }
+        } else {
+            b.keySuggestions = if (fixed != null) (listOf(fixed, word) + suggestions).distinct().take(3) else suggestions
+            b.keyCorrectionPending = fixed != null
+        }
         if (!policy.suggestions) clearOffer()
         b.keyOdds = odds
         b.keySpaceOdds = if (policy.suggestions && swiped == null && !state.selected) suggester.endOdds(word) else null
         lastKeyState = KeyState(state, policy, suggester.revision, typingSession, correctionPreview, predicted, lastSwipe)
     }
 
-    override fun onText(text: String) {
+    override fun onTapText(text: String, evidence: TapEvidence) {
+        if (evidence.emitted != ' ') onLetterTap(evidence.measured, evidence.layout)
+        val start = typingDiagnostics.begin(typingDiagnostics.enabled && mayLearnTyping())
+        if (start == 0L) { keyboardText(text, evidence); return }
+        val timing = TapTiming(start)
+        tapTiming = timing
+        try { keyboardText(text, evidence) } finally { tapTiming = null }
+        if (timing.allowed) {
+            typingDiagnostics.duration(true, TypingDiagnostics.Timing.KEYBOARD, SystemClock.elapsedRealtimeNanos() - timing.started - timing.editorNanos)
+            typingDiagnostics.duration(true, TypingDiagnostics.Timing.EDITOR, timing.editorNanos)
+            if (pendingTapFrame == 0L) pendingTapFrame = timing.started
+        }
+    }
+
+    override fun onKeyboardFrame() {
+        if (pendingTapFrame == 0L) return
+        typingDiagnostics.end(pendingTapFrame, mayLearnTyping(), TypingDiagnostics.Timing.FRAME)
+        pendingTapFrame = 0L
+    }
+
+    override fun onText(text: String) = keyboardText(text, null)
+
+    private fun keyboardText(text: String, contact: TapEvidence?) {
         cancelSemanticCheck(keepCompleted = true)
         // Space always reconciles against the app before consuming a visible, frozen decision.
         snapshot(fresh = text == " ")
         typingEdit = true
-        try { typeText(text) } finally { typingEdit = false; updateKeys(); scheduleSemanticCheck() }
+        try { typeText(text, contact) } finally { typingEdit = false; updateKeys(); scheduleSemanticCheck() }
     }
 
-    private fun typeText(text: String) {
+    private fun typeText(text: String, contact: TapEvidence?) {
         val press = spaceDecision
         val displayedCenter = if (press != null) press.center else bar?.keySuggestions?.firstOrNull().takeIf { bar?.keyOffer == null }
         val ic = currentInputConnection ?: return
@@ -1591,11 +1810,26 @@ class VoicebarService : InputMethodService(), Bar.Listener {
         keyDuringDictation()
         val state = snapshot() ?: return
         val before = state.before
+        val policyAtTap = if (tapDecodingEnabled || typingDiagnostics.enabled) typingPolicy() else null
+        val protected = policyAtTap?.automatic == TypingPolicy.Automatic.FULL &&
+            ContextTypingCheck.protectedSpan(before + state.after, before.length - WordSuggester.currentWord(before).length, before.length)
+        val measured = contact?.takeIf {
+            !state.selected && !protected && policyAtTap?.automatic == TypingPolicy.Automatic.FULL && policyAtTap.learn
+        }
+        if (measured != null && typingDiagnostics.enabled) {
+            tapTiming?.allowed = true
+            typingDiagnostics.record(true, if (measured.base == measured.emitted)
+                TypingDiagnostics.Event.GEOMETRIC_MATCH else TypingDiagnostics.Event.GEOMETRIC_OVERRIDE)
+            typingDiagnostics.record(true, if (measured.center) TypingDiagnostics.Event.CENTER else TypingDiagnostics.Event.EDGE)
+            if (measured.kind != TapEvidence.Kind.DIRECT) typingDiagnostics.record(true, TypingDiagnostics.Event.ROLLOVER)
+        }
         val now = SystemClock.uptimeMillis()
         lastFix = null
         swipeAdded = null
-        val tap = pendingTap
+        val trackClassic = !tapDecodingEnabled || (policyAtTap?.automatic == TypingPolicy.Automatic.FULL && !protected)
+        val tap = pendingTap.takeIf { trackClassic }
         pendingTap = null
+        if (!trackClassic) { tapTrail.clear(); keyGrid = null }
         tap?.let { keyGrid = it.second }
         val afterSuggestion = suggestionSpace
         suggestionSpace = false
@@ -1604,12 +1838,12 @@ class VoicebarService : InputMethodService(), Bar.Listener {
         // a letter straight after a swiped word is the next word: a space between them
         if (com.ryderdavid.voicebar.voice.WordSuggester.spaceAfterSwipe(before, lastSwipe?.first, text)) {
             lastSwipe = null
-            tapTrail.typed("", text[0], tap?.first)
+            if (trackClassic) tapTrail.typed("", text[0], tap?.first)
             commitTyping(" $text")
             atPauseLater()
             return
         }
-        if (text.length == 1 && text[0].isLetter()) tapTrail.typed(com.ryderdavid.voicebar.voice.WordSuggester.currentWord(before), text[0], tap?.first)
+        if (trackClassic && text.length == 1 && text[0].isLetter()) tapTrail.typed(WordSuggester.currentWord(before), text[0], tap?.first)
         when {
             text == " " -> {
                 val policy = typingPolicy()
@@ -1629,8 +1863,17 @@ class VoicebarService : InputMethodService(), Bar.Listener {
                 val word = com.ryderdavid.voicebar.voice.WordSuggester.currentWord(before)
                 val shown = displayedCenter
                 val preview = (if (press != null) press.preview else correctionPreview)?.takeIf { pressMatches && it.context == context && it.word == word }
+                val chosen = (if (press != null) press.choice else visibleAutomaticChoice())?.takeIf {
+                    bar?.keyOffer == null && currentChoice(it, state) && it.source == preview?.typed && it.text == preview.fixed
+                }
                 val fixed = preview?.fixed?.takeIf { policy.automatic == TypingPolicy.Automatic.FULL &&
-                    it == shown && !state.selected && state.after.firstOrNull()?.isLetter() != true }
+                    it == shown && (!tapDecodingEnabled || chosen != null) && !state.selected && state.after.firstOrNull()?.isLetter() != true }
+                if (tapDecodingEnabled && chosen != null && fixed != null) {
+                    if (!applyStripRepair(chosen, state, explicit = false) && snapshot(fresh = true)?.let {
+                            it.before == state.before && it.after == state.after && !it.selected
+                        } == true) commitTyping(" ")
+                    return
+                }
                 val keyFix = KeyFixes.fix(word).takeIf { it == fixed }
                 // a split or join replaces more than the word: [remove] characters, put back by ⌫ as [typed]
                 val remove = if (fixed != null) preview?.remove ?: word.length else word.length
@@ -1656,9 +1899,10 @@ class VoicebarService : InputMethodService(), Bar.Listener {
                     return
                 }
                 if (word.isNotEmpty() && !state.selected) {
-                    commitTyping(" ")
+                    commitTyping(" ", contact = measured)
                     lastBreak = editorSnapshot?.before?.takeLast(BREAK_TAIL)
-                    if (lexiconReady && pressMatches && policy.automatic == TypingPolicy.Automatic.FULL &&
+                    val protectedChoice = preview?.ranked?.let { it.capped || it.alternatives.isNotEmpty() } == true
+                    if (lexiconReady && pressMatches && !protectedChoice && policy.automatic == TypingPolicy.Automatic.FULL &&
                         state.after.firstOrNull()?.isLetter() != true && lastSwipe?.first != word &&
                         word.length >= 2 && canCorrectTypedWord(word, before) && !suggester.known(word)) {
                         checkFinishedWord(word)
@@ -1684,7 +1928,7 @@ class VoicebarService : InputMethodService(), Bar.Listener {
                 pendingWord = null
             }
         }
-        commitTyping(text)
+        commitTyping(text, contact = measured)
         if (text.length == 1 && (text[0].isLetter() || text[0] == '\'')) atPauseLater()
     }
 
@@ -1744,6 +1988,70 @@ class VoicebarService : InputMethodService(), Bar.Listener {
         scheduleSemanticCheck()
     }
 
+    override fun onStripChoice(choice: StripChoice) {
+        val state = snapshot(fresh = true) ?: return
+        if (bar?.keyOffer != null || choice !in bar?.keyStripChoices.orEmpty() || !currentChoice(choice, state) ||
+            !typingPolicy().suggestions) return
+        when (choice.role) {
+            StripChoice.Role.COMPLETION, StripChoice.Role.PREDICTION, StripChoice.Role.LITERAL -> onSuggestion(choice.text)
+            StripChoice.Role.AUTOMATIC, StripChoice.Role.MANUAL -> {
+                cancelSemanticCheck(keepCompleted = true)
+                typingEdit = true
+                try {
+                    ownEdit()
+                    keyDuringDictation()
+                    applyStripRepair(choice, state, explicit = true)
+                } finally { typingEdit = false; updateKeys(); scheduleSemanticCheck() }
+            }
+        }
+    }
+
+    private fun applyStripRepair(choice: StripChoice, state: EditorSnapshot, explicit: Boolean): Boolean {
+        if (!currentChoice(choice, state) || bar?.keyOffer != null || state.after.firstOrNull()?.isLetter() == true ||
+            typingPolicy().automatic != TypingPolicy.Automatic.FULL ||
+            ContextTypingCheck.protectedSpan(state.before + state.after, state.before.length - choice.source.length, state.before.length)) return false
+        val ic = currentInputConnection ?: return false
+        val left = state.before.dropLast(choice.source.length)
+        val typed = "${choice.text} "
+        val rank = correctionPreview?.ranked?.ranked?.indexOfFirst { it.source == choice.source && it.replacement == choice.text }
+        lastFix = null
+        clearCorrectionPreview()
+        lastBreak = null
+        tapWindow.clear()
+        tapTrail.clear()
+        lastKeyState = null
+        val applied = editorRoundTrip { SemanticEdit.replaceTail(ic, choice.source, typed) }
+        editorRevision++
+        if (!applied) {
+            editorSnapshot = null
+            typingDiagnostics.record(mayLearnTyping(), TypingDiagnostics.Event.EDIT_REJECTED)
+            return false
+        }
+        val cursor = choice.start + typed.length
+        editorSnapshot = state.copy(before = (left + typed).takeLast(LM_CONTEXT_CHARS), start = cursor, end = cursor)
+        val keyFix = KeyFixes.fix(choice.source) == choice.text
+        lastFix = choice.source to choice.text
+        lastFixCorrected = !keyFix
+        swipeAdded = null
+        contextFix = null
+        suggestionSpace = explicit
+        if (!keyFix) choice.text.split(' ').forEach(::learnTyped)
+        if (mayLearnTyping() && !keyFix) learnedFixes.made(choice.text, left, SystemClock.uptimeMillis())
+        val previous = choice.text.substringBeforeLast(' ', "")
+        wordFinished(choice.text.substringAfterLast(' '), left + if (previous.isEmpty()) "" else "$previous ", check = !explicit)
+        if (explicit) {
+            pendingWord = null
+            rememberKeptChoice(left, choice.text)
+        }
+        typingDiagnostics.record(mayLearnTyping(), if (explicit) TypingDiagnostics.Event.ACCEPTED_MANUAL else TypingDiagnostics.Event.ACCEPTED_SPACE)
+        if (rank != null && rank >= 0) typingDiagnostics.record(mayLearnTyping(), when (rank) {
+            0 -> TypingDiagnostics.Event.RANK_ONE
+            1, 2 -> TypingDiagnostics.Event.RANK_TWO_OR_THREE
+            else -> TypingDiagnostics.Event.RANK_LOWER
+        })
+        return true
+    }
+
     /** ⌫ right after a swipe: the whole word goes, and the space the swipe put before it. */
     private fun deleteSwipe(): Boolean {
         val added = swipeAdded ?: return false
@@ -1768,11 +2076,15 @@ class VoicebarService : InputMethodService(), Bar.Listener {
         lastFix = null
         // autocorrect got it wrong: the word as typed is meant, and stays as typed from now on
         val ic = currentInputConnection ?: return false
-        if (ic.getTextBeforeCursor(fixed.length + 1, 0)?.toString() != "$fixed ") return false
-        if (mayLearnTyping()) learnedFixes.forget(ic.getTextBeforeCursor(LM_CONTEXT_CHARS, 0)?.toString().orEmpty().dropLast(fixed.length + 1))
+        val state = snapshot(fresh = true) ?: return false
+        val before = state.before
+        if (!before.endsWith("$fixed ") || !SemanticEdit.replaceTail(ic, "$fixed ", typed)) return false
         ownEdit()
-        ic.beginBatchEdit(); ic.deleteSurroundingText(fixed.length + 1, 0); ic.commitText(typed, 1); ic.endBatchEdit()
+        val cursor = if (state.start < 0) -1 else state.start - fixed.length - 1 + typed.length
+        editorSnapshot = state.copy(before = (before.dropLast(fixed.length + 1) + typed).takeLast(LM_CONTEXT_CHARS), start = cursor, end = cursor)
+        if (mayLearnTyping()) learnedFixes.forget(before.dropLast(fixed.length + 1))
         if (lastFixCorrected && lexiconReady && mayLearnTyping()) suggester.keep(typed)
+        typingDiagnostics.record(mayLearnTyping(), TypingDiagnostics.Event.UNDONE)
         return true
     }
 
@@ -1985,7 +2297,7 @@ class VoicebarService : InputMethodService(), Bar.Listener {
 
     private fun ownEdit() {
         finishedWordWork.cancelPending()
-        if (!typingEdit) { cancelSemanticCheck(); editorSnapshot = null; lastKeyState = null; editorRevision++; clearCorrectionPreview() }
+        if (!typingEdit) { cancelSemanticCheck(); editorSnapshot = null; lastKeyState = null; editorRevision++; clearCorrectionPreview(); tapWindow.clear() }
         lastOwnEditAt = SystemClock.uptimeMillis()
     }
 
@@ -2208,6 +2520,8 @@ class VoicebarService : InputMethodService(), Bar.Listener {
         selStart = attribute?.initialSelStart ?: -1; selEnd = attribute?.initialSelEnd ?: -1
         clearCorrectionPreview()
         tapTrail.clear()
+        tapWindow.clear()
+        pendingTapFrame = 0L
         predictedFor = null
         predicted = emptyList()
         typingSession++

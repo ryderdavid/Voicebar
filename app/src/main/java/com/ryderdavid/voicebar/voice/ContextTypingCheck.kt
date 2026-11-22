@@ -44,6 +44,9 @@ object ContextTypingCheck {
             (candidate.lowercase() in grammaticalAlternatives(word) && word.drop(1).none(Char::isUpperCase))
     }
 
+    private val nonWhitespace = Regex("\\S+")
+    private val dottedWord = Regex("[\\p{L}\\p{N}]\\.[\\p{L}]")
+
     /** Ordinary prose may surround literal text; protected spans never become correction targets. */
     private fun protectedText(text: String): BooleanArray {
         val protected = BooleanArray(text.length)
@@ -60,10 +63,10 @@ object ContextTypingCheck {
             }
         }
         if (quoteStart >= 0) mark(quoteStart, text.length)
-        for (m in Regex("\\S+").findAll(text)) {
+        for (m in nonWhitespace.findAll(text)) {
             val w = m.value.trimEnd('.', ',', '!', '?', ';', ':')
             if (w.any { it in "/\\@_=<>|{}[]#" } || ':' in w ||
-                Regex("[\\p{L}\\p{N}]\\.[\\p{L}]").containsMatchIn(w) ||
+                dottedWord.containsMatchIn(w) ||
                 (w.any(Char::isLetter) && w.any(Char::isDigit))) mark(m.range.first, m.range.last + 1)
         }
         return protected

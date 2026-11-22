@@ -39,10 +39,17 @@ object Bar {
         fun onRepeatDictation() {}
         /** Voicebar's keyboard typed [text] (a character or a space). */
         fun onText(text: String) {}
+        fun onTapText(text: String, evidence: com.ryderdavid.voicebar.voice.TapEvidence) {
+            if (evidence.emitted != ' ') onLetterTap(evidence.measured, evidence.layout)
+            onText(text)
+        }
+        fun onTapLayoutChanged() {}
+        fun onKeyboardFrame() {}
         /** A mark from the punctuation palette, to go in at the cursor (see [Marks.insertion]). */
         fun onMark(mark: String) = onText(mark)
         /** A suggestion over Voicebar's keyboard was tapped: [word] replaces the word being typed. */
         fun onSuggestion(word: String) {}
+        fun onStripChoice(choice: StripChoice) = onSuggestion(choice.text)
         /** The offer over Voicebar's keyboard was answered: yes (a tap) or no (✕). */
         fun onOffer(yes: Boolean) {}
         /** Voicebar's keyboard opened or closed (suggestions and capitals are kept up to date while it's open). */

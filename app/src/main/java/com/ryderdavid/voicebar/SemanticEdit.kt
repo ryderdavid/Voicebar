@@ -24,6 +24,19 @@ object SemanticEdit {
         return Change(t.word, proposal.replacement, t.after, t.left, t.checkKey)
     }
 
+    /** Replace the exact text immediately before a collapsed cursor. Restore it on a rejected commit. */
+    fun replaceTail(ic: InputConnection, expected: String, replacement: String): Boolean {
+        if (expected.isEmpty() || !ic.getSelectedText(0).isNullOrEmpty() ||
+            ic.getTextBeforeCursor(expected.length, 0)?.toString() != expected) return false
+        ic.beginBatchEdit()
+        try {
+            if (!ic.deleteSurroundingText(expected.length, 0)) return false
+            if (ic.commitText(replacement, 1)) return true
+            ic.commitText(expected, 1)
+            return false
+        } finally { ic.endBatchEdit() }
+    }
+
     fun apply(ic: InputConnection, p: NextWordCheck.Pending, next: String, winner: String): Change? {
         val expected = p.expected(next)
         val now = ic.getTextBeforeCursor(expected.length + if (p.sentenceStart) 80 else 3, 0)?.toString() ?: return null

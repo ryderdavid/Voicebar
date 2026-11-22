@@ -1395,10 +1395,13 @@ class DockView(context: Context, attrs: AttributeSet?) : View(context, attrs), K
         override fun invalidate() = this@DockView.invalidate()
         override fun haptic(type: Int) { performHapticFeedback(type) }
         override fun type(text: String) { listener?.onText(text) }
+        override fun typeTap(text: String, evidence: com.ryderdavid.voicebar.voice.TapEvidence) { listener?.onTapText(text, evidence) }
+        override fun tapLayoutChanged() { listener?.onTapLayoutChanged() }
         override fun spacePressed() { listener?.onSpacePressed() }
         override fun spaceReleased() { listener?.onSpaceReleased() }
         override fun key(key: Bar.Key, repeat: Boolean) { listener?.onKey(key, repeat) }
         override fun suggest(word: String) { listener?.onSuggestion(word) }
+        override fun suggest(choice: StripChoice) { listener?.onStripChoice(choice) }
         override fun voice() { startTalk() }
         override fun close() {
             // let go of where it was pulled to, so it shrinks back into ABC from there
@@ -1408,7 +1411,6 @@ class DockView(context: Context, attrs: AttributeSet?) : View(context, attrs), K
         override fun menu(anchor: RectF) = openMenu(anchor)
         override fun gboard() { resumeAfterDrawer = false; setDrawer(Drawer.NONE); onUsed?.invoke("abc"); listener?.onSwitchToGboard() }
         override fun swipe(points: List<com.ryderdavid.voicebar.swipe.SwipeDecoder.Point>, keys: FloatArray, caps: Int) { listener?.onSwipe(points, keys, caps) }
-        override fun letterTap(tap: com.ryderdavid.voicebar.voice.Tap, grid: com.ryderdavid.voicebar.voice.KeyGrid) { listener?.onLetterTap(tap, grid) }
         override fun keysHeight() = keysDp()
         override fun heightRange() = keysRange()
         override fun resizeTo(dp: Float, done: Boolean) {
@@ -1425,6 +1427,9 @@ class DockView(context: Context, attrs: AttributeSet?) : View(context, attrs), K
     override var keySuggestions: List<String>
         get() = keys.suggestions
         set(v) { keys.suggestions = v }
+    override var keyStripChoices: List<StripChoice>
+        get() = keys.stripChoices
+        set(v) { keys.showStripChoices(v) }
     override var keyCorrectionPending: Boolean
         get() = keys.correctionPending
         set(v) { keys.correctionPending = v }
@@ -3365,6 +3370,7 @@ class DockView(context: Context, attrs: AttributeSet?) : View(context, attrs), K
             canvas.translate(0f, keys.pull)
             keys.draw(canvas, pal, contentAlpha)
             canvas.restore()
+            listener?.onKeyboardFrame()
         }
         if (!keysOver) drawControls(canvas, now)
         if (picker) drawPicker(canvas, now)
@@ -3443,7 +3449,7 @@ class DockView(context: Context, attrs: AttributeSet?) : View(context, attrs), K
         sp.at = now
         while (left > 0f) {
             val h = min(left, 0.004f)
-            sp.vel += (PopKeys.SPRING_STIFFNESS * (target - sp.v) - PopKeys.SPRING_DAMPING * sp.vel) * h
+            sp.vel += (PRESS_SPRING_STIFFNESS * (target - sp.v) - PRESS_SPRING_DAMPING * sp.vel) * h
             sp.v += sp.vel * h
             left -= h
         }
@@ -4482,6 +4488,8 @@ class DockView(context: Context, attrs: AttributeSet?) : View(context, attrs), K
         const val HERO_WEIGHT = 1.6f
         /** The connected group's inner corners. */
         const val GROUP_INNER_DP = 9f
+        const val PRESS_SPRING_STIFFNESS = 900f
+        const val PRESS_SPRING_DAMPING = 33f
         /** A pressed bar button widens this much, and grows this much taller. */
         const val PRESS_WIDEN = 0.12f
         const val PRESS_LIFT = 0.04f

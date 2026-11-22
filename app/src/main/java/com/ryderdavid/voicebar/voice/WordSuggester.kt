@@ -28,9 +28,9 @@ class WordSuggester(
     private var personal = emptySet<String>()
     private var personalCase = emptyMap<String, String>()
     private var overlay = PrefixIndex(emptyMap())
-    var revision = 0L
+    @Volatile var revision = 0L
         private set
-    var lastReason = "unchanged"
+    internal var lastReason: TypingDiagnostics.Event? = null
         private set
 
     init { refreshPersonal() }
@@ -136,6 +136,37 @@ class WordSuggester(
         val score get() = FREQ_WEIGHT * lnWeight(freq) - cost
     }
 
+    internal enum class LetterEdit { NEIGHBOR, EXTRA, SWAP, MISSING }
+    internal data class RepairLexeme(val word: String, val frequency: Int)
+
+    private fun editFrequency(word: String) = when {
+        word in personal || word in kept -> maxOf(frequency[word] ?: 0, FREQ_TYPED)
+        word in valid -> frequency[word] ?: 0
+        else -> 0
+    }
+
+    @Synchronized internal fun repairLexeme(word: String, minimum: Int = MIN_FREQ): RepairLexeme? {
+        val freq = editFrequency(word)
+        return if (freq < minimum) null else RepairLexeme(personalCase[word] ?: canonical[word] ?: word, freq)
+    }
+
+    /** Enumerate the same keyboard edits for baseline ranking and evidence-aware repair. */
+    internal fun visitSingleEdits(word: String, grid: KeyGrid, offer: (String, LetterEdit, Int) -> Boolean): Boolean {
+        for (i in word.indices) {
+            val c = word[i]
+            if (c in 'a'..'z') for (other in 'a'..'z') if (grid.neighbors(c, other)) {
+                if (!offer(word.substring(0, i) + other + word.substring(i + 1), LetterEdit.NEIGHBOR, i)) return false
+            }
+            if (word.length >= 3 && !offer(word.removeRange(i, i + 1), LetterEdit.EXTRA, i)) return false
+            if (i + 1 < word.length && c != word[i + 1] &&
+                !offer(word.substring(0, i) + word[i + 1] + c + word.substring(i + 2), LetterEdit.SWAP, i)) return false
+        }
+        for (i in 0..word.length) for (c in 'a'..'z') {
+            if (!offer(word.substring(0, i) + c + word.substring(i), LetterEdit.MISSING, i)) return false
+        }
+        return true
+    }
+
     /** Immutable indexes can be searched without blocking main-thread prefix lookups. */
     fun expandedCandidates(word: String, edits: Int = 2): List<String> {
         val own = synchronized(this) { overlay }
@@ -178,38 +209,38 @@ class WordSuggester(
     @Synchronized fun correct(word: String, taps: List<Tap?>, grid: KeyGrid,
         lm: ((List<String>) -> FloatArray?)? = null, realWordsToo: Boolean = true, expanded: List<String> = emptyList()): String? {
         val w = normalize(word)
-        lastReason = "ineligible"
+        lastReason = TypingDiagnostics.Event.INELIGIBLE
         if (w.length !in 2..MAX_TOKEN || taps.size != w.length || w.any { it !in 'a'..'z' && it != '\'' }) return null
         // Persisted passive counts deliberately do not participate in this protection check.
-        if (w in kept || w in personal || w in valid) { lastReason = "protected"; return null }
-        legacy?.let { lastReason = "legacy"; return it.correct(word, taps, grid, lm, realWordsToo) }
+        if (w in kept || w in personal || w in valid) { lastReason = TypingDiagnostics.Event.PROTECTED; return null }
+        legacy?.let { lastReason = TypingDiagnostics.Event.LEGACY; return it.correct(word, taps, grid, lm, realWordsToo) }
         val out = HashMap<String, Candidate>()
         fun offer(c: String, cost: Float) {
-            if (c == w || c !in valid && c !in personal && c !in kept) return
-            val freq = maxOf(frequency[c] ?: 0, if (c in personal || c in kept) FREQ_TYPED else 0)
+            if (c == w) return
+            val freq = editFrequency(c)
             if (freq < MIN_FREQ) return
             val candidate = Candidate(c, cost, freq)
             if (candidate.score > (out[c]?.score ?: Float.NEGATIVE_INFINITY)) out[c] = candidate
         }
-        for (i in w.indices) {
-            if (w[i] in 'a'..'z') for (c in 'a'..'z') if (grid.neighbors(w[i], c)) {
-                val touch = taps[i]?.let { (grid.fit(it, w[i]) - grid.fit(it, c)).coerceIn(-0.35f, 0.35f) } ?: 0f
-                offer(w.substring(0, i) + c + w.substring(i + 1), 1f + touch)
+        visitSingleEdits(w, grid) { candidate, edit, i ->
+            val cost = when (edit) {
+                LetterEdit.NEIGHBOR -> 1f + (taps[i]?.let { (grid.fit(it, w[i]) - grid.fit(it, candidate[i])).coerceIn(-.35f, .35f) } ?: 0f)
+                LetterEdit.EXTRA -> EXTRA_COST
+                LetterEdit.SWAP -> SWAP_COST
+                LetterEdit.MISSING -> MISSED_COST
             }
-            if (w.length >= 3) offer(w.removeRange(i, i + 1), EXTRA_COST)
-            if (i + 1 < w.length && w[i] != w[i + 1])
-                offer(w.substring(0, i) + w[i + 1] + w[i] + w.substring(i + 2), SWAP_COST)
+            offer(candidate, cost)
+            true
         }
-        for (i in 0..w.length) for (c in 'a'..'z') offer(w.substring(0, i) + c + w.substring(i), MISSED_COST)
         for (candidate in expanded) offer(candidate, editCost(w, candidate, taps, grid))
         val ranked = out.values.sortedWith(compareByDescending<Candidate> { it.score }.thenBy { it.word }).take(MAX_CANDIDATES)
-        lastReason = if (out.size > MAX_CANDIDATES) "candidate_cap" else "no_candidate"
+        lastReason = if (out.size > MAX_CANDIDATES) TypingDiagnostics.Event.CAP_REACHED else TypingDiagnostics.Event.NO_CANDIDATE
         if (ranked.isEmpty()) return null
         fun local(): String? {
             if (ranked[0].score - (ranked.getOrNull(1)?.score ?: Float.NEGATIVE_INFINITY) < MARGIN) {
-                lastReason = "ambiguous"; return null
+                lastReason = TypingDiagnostics.Event.AMBIGUOUS; return null
             }
-            lastReason = if (out.size > MAX_CANDIDATES) "candidate_cap" else "local"
+            lastReason = if (out.size > MAX_CANDIDATES) TypingDiagnostics.Event.CAP_REACHED else TypingDiagnostics.Event.LOCAL
             return caseLike(word, ranked[0].word)
         }
         if (lm == null) return local()
@@ -218,7 +249,7 @@ class WordSuggester(
         val contextual = candidates.indices.sortedByDescending { scores[it] - candidates[it].cost + LM_FREQ_WEIGHT * lnWeight(candidates[it].freq) }
         fun score(i: Int) = scores[i] - candidates[i].cost + LM_FREQ_WEIGHT * lnWeight(candidates[i].freq)
         if (contextual.size > 1 && score(contextual[0]) - score(contextual[1]) < MARGIN) return local()
-        lastReason = "contextual"
+        lastReason = TypingDiagnostics.Event.CONTEXTUAL
         return caseLike(word, candidates[contextual[0]].word)
     }
     @Synchronized fun known(word: String): Boolean = normalize(word).let { it in valid || it in personal || it in kept }

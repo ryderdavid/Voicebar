@@ -6,6 +6,7 @@ import java.io.File
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertNull
+import kotlin.test.assertTrue
 
 /** Autocorrect on space ([WordSuggester.correct]) against the real word list and a phone's QWERTY. */
 @RunWith(RobolectricTestRunner::class)
@@ -24,6 +25,186 @@ class AutocorrectTest {
         }
     }, 38f, 46f)
     private fun center(ch: Char) = ch.lowercaseChar().let { c -> Tap(grid.centers[2 * (c - 'a')], grid.centers[2 * (c - 'a') + 1]) }
+
+    private fun active(word: String, aims: Map<Int, Pair<Char, Float>> = emptyMap()): TapWindow.Active =
+        TapWindow.Active(word, word.mapIndexed { i, c ->
+            val base = center(c)
+            val (toward, fraction) = aims[i] ?: (c to 0f)
+            val target = center(toward)
+            val point = grid.normalized(base.x + (target.x - base.x) * fraction, base.y + (target.y - base.y) * fraction)!!
+            TapEvidence(grid, if (fraction > .50f) toward else c.lowercaseChar(), c.lowercaseChar(), point, null, fraction < .30f,
+                TapEvidence.Kind.DIRECT, TapEvidence.Cadence.FAST)
+        }, null)
+
+    private fun joined(first: String, second: String, toward: Char, centerSpace: Boolean = false) =
+        active(second, mapOf(0 to (toward to .46f))).copy(boundary = TapWindow.Boundary(first, active(first).letters,
+            TapEvidence(grid, if (centerSpace) ' ' else 'b', ' ', Tap(0f, 0f), null, centerSpace,
+                TapEvidence.Kind.DIRECT, TapEvidence.Cadence.FAST)))
+
+    @Test fun theRankedWordsKeepTheLiteralAndOfferARelevantManualRepair() {
+        val decoder = TapDecoder(s)
+        val edge = decoder.decode(active("ine", mapOf(0 to ('o' to .46f))))
+        assertTrue(edge.ranked.any { it.family == TapDecoder.Family.LITERAL && it.replacement == "ine" })
+        assertTrue(edge.alternatives.take(2).any { it.replacement == "one" })
+        assertNull(edge.automatic)
+        val accepted = decoder.decode(active("teh"), existingAutomatic = TapDecoder.Edit("teh", "the"))
+        assertEquals("the", accepted.automatic?.replacement)
+        assertTrue(accepted.ranked.any { it.replacement == "teh" })
+
+        val explicit = WordSuggester(listOf("one"), extra = { listOf("Maro") }, freqs = intArrayOf(195)).apply { keep("ine") }
+        for (word in listOf("ine", "one", "Maro")) {
+            val protected = TapDecoder(explicit).decode(active(word), existingAutomatic = TapDecoder.Edit(word, "one"))
+            assertEquals(listOf(word), protected.ranked.map { it.replacement })
+            assertNull(protected.automatic)
+        }
+    }
+
+    @Test fun twoNeighborDecodingRespondsToIndependentContactEvidenceWithTheSameLanguageScores() {
+        val lexicon = WordSuggester(listOf("right", "tight"), freqs = intArrayOf(171, 104))
+        val decoder = TapDecoder(lexicon)
+        val literal = TapDecoder.Edit("roght", "roght")
+        val right = TapDecoder.Edit("roght", "right")
+        val tight = TapDecoder.Edit("roght", "tight")
+        val strong = active("roght", mapOf(0 to ('t' to .75f), 1 to ('i' to .65f)))
+        val weak = active("roght", mapOf(0 to ('t' to .37f), 1 to ('i' to .65f)))
+        val context = mapOf(literal to -8f, right to -4f, tight to -.6f)
+        val supported = decoder.decode(strong, right, context)
+        assertEquals(listOf("tight", "right"), supported.ranked.take(2).map { it.replacement })
+        assertEquals("tight", supported.automatic?.replacement)
+        val conflicting = decoder.decode(weak, right, context)
+        assertEquals("right", conflicting.ranked.first().replacement)
+        assertTrue(conflicting.alternatives.any { it.family == TapDecoder.Family.TWO_NEIGHBORS })
+        assertNull(conflicting.automatic)
+
+        val withoutContext = decoder.decode(strong, right)
+        assertNull(withoutContext.automatic)
+        val scores = withoutContext.ranked.associate { it.edit to it.score }
+        val tie = mapOf(literal to -8f, right to -4f, tight to (-4f + scores.getValue(right) - scores.getValue(tight)))
+        assertNull(decoder.decode(strong, right, tie).automatic)
+
+        val exhausted = decoder.decode(strong, right, context, limit = 25)
+        assertEquals(25, exhausted.examined)
+        assertTrue(exhausted.capped)
+        assertNull(exhausted.automatic)
+        assertTrue(exhausted.ranked.any { it.edit == literal })
+        assertTrue(supported.examined < TapDecoder.HYPOTHESIS_LIMIT)
+    }
+
+    @Test fun aCrowdedShortlistRetainsTheLeadingChoicesFromEachEditFamily() {
+        val word = "roght"
+        val extraCandidates = (0..word.length).flatMap { i ->
+            ('a'..'z').map { word.substring(0, i) + it + word.substring(i) }
+        }
+        val lexicon = WordSuggester(extraCandidates + listOf("right", "tight"))
+        val decision = TapDecoder(lexicon).decode(active(word, mapOf(0 to ('t' to .46f), 1 to ('i' to .46f))))
+        assertTrue(decision.capped)
+        assertEquals(WordSuggester.MAX_CANDIDATES, decision.ranked.size)
+        assertEquals(setOf(TapDecoder.Family.LITERAL, TapDecoder.Family.MISSING, TapDecoder.Family.NEIGHBOR,
+            TapDecoder.Family.TWO_NEIGHBORS), decision.ranked.map { it.family }.toSet())
+        assertNull(decision.automatic)
+    }
+
+    @Test fun aSingleTappedBoundaryAndExtraLetterCanBeRepairedAcrossTheSpan() {
+        val decoder = TapDecoder(s)
+        for ((input, expected) in listOf(joined("ma", "kde", 'j') to "made", joined("ga", "hmes", 'g') to "games")) {
+            val decision = decoder.decode(input)
+            val target = TapDecoder.Edit("${input.boundary?.word} ${input.word}", expected)
+            assertEquals(TapDecoder.Family.JOIN_PLUS_EDIT, decision.ranked.first { it.edit == target }.family)
+            assertEquals(target, decision.automatic?.edit)
+            assertTrue(decision.ranked.any { it.family == TapDecoder.Family.LITERAL })
+        }
+        val deliberate = decoder.decode(joined("Ma", "kde", 'j', centerSpace = true))
+        assertTrue(deliberate.alternatives.any { it.edit == TapDecoder.Edit("Ma kde", "Made") })
+        assertNull(deliberate.automatic)
+        for (decision in listOf(decoder.decode(joined("a", "part", 'o')),
+            decoder.decode(joined("ma", "kde", 'j'), protectedBoundary = true), decoder.decode(active("kde")))) {
+            assertTrue(decision.ranked.none { ' ' in it.source })
+        }
+        val kept = WordSuggester(listOf("made"), freqs = intArrayOf(169)).apply { keep("ma") }
+        assertTrue(TapDecoder(kept).decode(joined("ma", "kde", 'j')).ranked.none { ' ' in it.source })
+    }
+
+    @Test fun heldOutTapFixturesImproveRepairRecallWithoutChangingCleanAndProtectedWords() {
+        data class Fixture(val typed: TapWindow.Active, val intended: String, val protectBoundary: Boolean = false)
+        val fixtures = listOf(
+            Fixture(active("hrllo", mapOf(1 to ('e' to .46f))), "hello"),
+            Fixture(active("jwllo", mapOf(0 to ('h' to .58f), 1 to ('e' to .58f))), "hello"),
+            Fixture(active("wprl", mapOf(1 to ('o' to .58f), 3 to ('k' to .58f))), "work"),
+            Fixture(active("thod", mapOf(2 to ('i' to .58f), 3 to ('s' to .58f))), "this"),
+            Fixture(joined("se", "brved", 'v'), "served"),
+            Fixture(active("meeting"), "meeting"),
+            Fixture(active("them"), "them"),
+            Fixture(active("kubectl"), "kubectl"),
+            Fixture(joined("a", "part", 'o', centerSpace = true), "a part"),
+            Fixture(joined("se", "brved", 'v'), "se brved", protectBoundary = true),
+        )
+        val decoder = TapDecoder(s)
+        data class Metrics(var recalled: Int = 0, var automatic: Int = 0, var correct: Int = 0, var falseClean: Int = 0,
+            var abstained: Int = 0) {
+            fun observe(literal: String, intended: String, shown: List<String>, fixed: String?) {
+                if (literal != intended && intended in shown) recalled++
+                if (fixed == null) {
+                    if (literal != intended) abstained++
+                    return
+                }
+                automatic++
+                if (fixed == intended) correct++
+                if (literal == intended && fixed != literal) falseClean++
+            }
+        }
+        val baseline = Metrics()
+        val candidate = Metrics()
+        var rawErrors = 0
+        for ((typed, intended, protected) in fixtures) {
+            val before = typed.boundary?.word?.plus(' ').orEmpty()
+            val literal = before + typed.word
+            if (literal != intended) rawErrors++
+            val local = if (protected) null else s.correct(typed.word, typed.letters.map { it.measured }, grid)
+            val join = typed.boundary?.takeUnless { protected }?.let { s.joinSlip(it.word, typed.word) }
+            val original = when {
+                join != null && (local == null || !s.known(typed.boundary?.word.orEmpty())) -> TapDecoder.Edit(literal, join)
+                local != null -> TapDecoder.Edit(typed.word, local)
+                else -> null
+            }
+            fun expand(edit: TapDecoder.Edit) = literal.removeSuffix(edit.source) + edit.replacement
+            val completions = s.suggest(typed.word).map { before + it }
+            val old = if (original == null) completions else (listOf(expand(original), literal) + completions).distinct().take(3)
+            baseline.observe(literal, intended, old, original?.let(::expand))
+
+            val decision = decoder.decode(typed, original, protectedBoundary = protected)
+            val shown = (decision.strip().map { expand(it.edit) } + completions).distinct().take(3)
+            candidate.observe(literal, intended, shown, decision.automatic?.edit?.let(::expand))
+        }
+        println("tap-fixture calibration raw=$rawErrors/${fixtures.size} both paths; baseline=$baseline; candidate=$candidate; negatives=${fixtures.size - rawErrors}")
+        assertTrue(candidate.recalled > baseline.recalled)
+        assertEquals(0, candidate.falseClean)
+        assertTrue(candidate.automatic > 0)
+        assertEquals(candidate.automatic, candidate.correct)
+    }
+
+    @Test fun bundledLexiconBaselineForThePublicTapFixture() {
+        val centers = FloatArray(52)
+        for ((row, letters) in listOf("qwertyuiop", "asdfghjkl", "zxcvbnm").withIndex()) {
+            for ((column, ch) in letters.withIndex()) {
+                centers[2 * (ch - 'a')] = column + row * .5f
+                centers[2 * (ch - 'a') + 1] = row.toFloat()
+            }
+        }
+        val baselineGrid = KeyGrid(centers, 1f, 1f)
+        fun taps(word: String) = word.map { Tap(centers[2 * (it - 'a')], centers[2 * (it - 'a') + 1]) }
+
+        assertEquals(listOf("inevitable", "inequality", "inevitably"), s.suggest("ine"))
+        assertNull(s.correct("ine", taps("ine"), baselineGrid))
+        assertTrue(s.expandedCandidates("ine").isEmpty())
+        val expanded = s.expandedCandidates("roght")
+        assertEquals(37, expanded.size)
+        assertTrue("tight" in expanded)
+        assertEquals("right", s.correct("roght", taps("roght"), baselineGrid))
+        assertEquals("right", s.correct("roght", taps("roght"), baselineGrid, expanded = expanded))
+        assertTrue(s.known("ma"))
+        assertEquals("ode", s.correct("kde", taps("kde"), baselineGrid))
+        assertNull(s.joinSlip("ma", "kde"))
+    }
 
     /** [typed] tapped dead center on each key, except where [aimed] differs: there, [toward] of the way from the typed key toward the aimed one. */
     private fun fix(typed: String, aimed: String = typed, toward: Float = 0.45f): String? {
