@@ -41,6 +41,8 @@ Device listing and the explicitly selected transport verified `100.70.101.118:55
 
 The isolated Android instrumentation test used `PopKeys`, the shipped lexicon and a detached `EditText`. Its model was off and both paths received identical injected points. Each group contained 34 repetitions and 1,122 measured letter/Space events after warmup. All 102 scripted slips in each group reached the same raw text in both modes. The baseline offered 0/102 intended repairs at Space and made 68 wrong automatic changes. The candidate offered 102/102, made 34 correct automatic changes, and made no wrong automatic changes. The first difference between builds was candidate generation and ranking after the literal had been emitted.
 
+Release 1.10.34/code 184 enables the candidate decoder by default while retaining `tap_accuracy_decoding` as the internal rollback switch. The release passed 556 unit tests with 3 skipped, release lint, assembly, strict OpenSpec validation and signing-certificate comparison. It was installed on `100.70.101.118:5555` (`SM-F971U`), remained the selected running IME, and the APK pulled back from the phone matched the archived release SHA-256 `b0110e98ae48581782f876962d308e547f5ebb563d284f342f475d3c11c0805e`. Natural cover/unfolded typing and active presentation timing remain unchecked in tasks 5.2 and 5.3; they are tracked in `voicebar-uo3` and are not replaced by the injected probe.
+
 | Injected layout | Cadence | Baseline keyboard p95 / p99 | Candidate keyboard p95 / p99 | Baseline editor p95 / p99 | Candidate editor p95 / p99 |
 |---|---:|---:|---:|---:|---:|
 | 411 dp | 35 ms | 0.540 / 0.645 ms | 1.287 / 1.668 ms | 0.065 / 0.068 ms | 0.041 / 0.073 ms |

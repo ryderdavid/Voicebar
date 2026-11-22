@@ -106,6 +106,9 @@ class AutocorrectTest {
 
     @Test fun aSingleTappedBoundaryAndExtraLetterCanBeRepairedAcrossTheSpan() {
         val decoder = TapDecoder(s)
+        val simpleJoin = joined("ig", "noring", 'n', centerSpace = true)
+        val simpleRepair = TapDecoder.Edit("ig noring", "ignoring")
+        assertEquals(simpleRepair, decoder.decode(simpleJoin, simpleRepair).automatic?.edit)
         for ((input, expected) in listOf(joined("ma", "kde", 'j') to "made", joined("ga", "hmes", 'g') to "games")) {
             val decision = decoder.decode(input)
             val target = TapDecoder.Edit("${input.boundary?.word} ${input.word}", expected)

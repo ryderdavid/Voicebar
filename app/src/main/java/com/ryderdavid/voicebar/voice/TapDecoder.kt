@@ -123,8 +123,9 @@ internal class TapDecoder(private val dictionary: WordSuggester) {
             best.family == Family.JOIN_PLUS_EDIT && best.supported && literalContext == null && runner != null &&
                 best.score - literal.score >= COMPOUND_MARGIN && best.score - runner.score >= RUNNER_MARGIN -> best
             ambiguous -> null
-            else -> ranked.firstOrNull { it.edit == existingAutomatic && it.family != Family.LITERAL &&
-                (it.family != Family.JOIN || it.supported) }
+            // Preserve the existing high-confidence split/join scorer. Its two-known-word and
+            // explicit-word guards have already run before this decision reaches the decoder.
+            else -> ranked.firstOrNull { it.edit == existingAutomatic && it.family != Family.LITERAL }
         }
         return Decision(ranked, automatic, examined, capped)
     }

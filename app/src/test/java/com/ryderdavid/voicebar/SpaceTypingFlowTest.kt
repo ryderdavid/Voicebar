@@ -139,6 +139,10 @@ class SpaceTypingFlowTest {
         val afterSpace: String,
     )
 
+    @Test fun tapAccuracyDecoderShipsEnabled() {
+        assertTrue(ReflectionHelpers.getField(service, "tapDecodingEnabled"))
+    }
+
     /** Test-only detail for public fixtures. The live diagnostics never receive these values. */
     private inner class TouchReplay(disableWordModel: Boolean = true, widthDp: Int = 440) {
         val geometry = mutableListOf<String>()
@@ -267,6 +271,7 @@ class SpaceTypingFlowTest {
     }
 
     @Test fun publicSentenceReplaysFromMotionEventsThroughTheStripAndEditor() {
+        ReflectionHelpers.setField(service, "tapDecodingEnabled", false)
         val replay = TouchReplay()
         data class Fixture(
             val input: String,
@@ -871,6 +876,9 @@ class SpaceTypingFlowTest {
     }
 
     @Test fun aWordBrokenByAStraySpaceIsJoinedOnTheNextSpace() {
+        // This legacy helper injects plain text for Space and therefore has no measured boundary.
+        // Keep it as the rollback-path regression; tap-aware joins are covered by TouchReplay.
+        ReflectionHelpers.setField(service, "tapDecodingEnabled", false)
         type("ig noring ")
         assertEquals("ignoring ", edit.text.toString())
         field(InputType.TYPE_CLASS_TEXT, EditorInfo.IME_ACTION_DONE)

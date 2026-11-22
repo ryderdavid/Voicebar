@@ -425,7 +425,7 @@ class VoicebarService : InputMethodService(), Bar.Listener {
         NativeHeapLog.event("ime.create")
         learnedFixes.load(Prefs.get(this).getString(Prefs.LEARNED_FIXES, null))
         typingDiagnostics.enabled = Prefs.get(this).getBoolean("typing_diagnostics", false)
-        tapDecodingEnabled = Prefs.get(this).getBoolean("tap_accuracy_decoding", false)
+        tapDecodingEnabled = Prefs.get(this).getBoolean("tap_accuracy_decoding", true)
         loadLexicon()
         Prefs.get(this).registerOnSharedPreferenceChangeListener(typingPrefsListener)
         // the clipboard history is gone (1.7): what an earlier version kept goes too
@@ -760,7 +760,7 @@ class VoicebarService : InputMethodService(), Bar.Listener {
     /** The taps behind the word at the cursor, for autocorrect. */
     private val tapTrail = com.ryderdavid.voicebar.voice.TapTrail()
     private val tapWindow = TapWindow()
-    private var tapDecodingEnabled = false
+    private var tapDecodingEnabled = true
 
     override fun onLetterTap(tap: com.ryderdavid.voicebar.voice.Tap, grid: com.ryderdavid.voicebar.voice.KeyGrid) { pendingTap = tap to grid }
     override fun onTapLayoutChanged() = tapWindow.clear()
