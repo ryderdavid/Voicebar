@@ -41,7 +41,7 @@ class RenderExtraKeyTest {
     @Config(qualifiers = "w454dp-h717dp-port-night-440dpi")
     @Test fun pickerDark() = renderPicker("picker-dark", 0xFF111318.toInt())
 
-    /** The key right of Voice (⌫ by default) held: the same choices, lined up with its right edge. */
+    /** A flick from the key right of Voice opens choices lined up with its right edge. */
     @Config(qualifiers = "w454dp-h717dp-port-notnight-440dpi")
     @Test fun rightPickerLight() = renderPicker("right-picker-light", 0xFFF9F9FF.toInt(), DockView.Act.BACKSPACE)
 
@@ -105,7 +105,7 @@ class RenderExtraKeyTest {
         File(File("build/previews/extra-key").apply { mkdirs() }, "$name.png").outputStream().use { out.compress(Bitmap.CompressFormat.PNG, 100, it) }
     }
 
-    /** The own key held, then the thumb slid up onto Undo. */
+    /** Flick open the choices, then press Undo to show its highlight. */
     private fun renderPicker(name: String, bg: Int, act: DockView.Act = DockView.Act.SPACE_ALT) {
         val activity = Robolectric.buildActivity(Activity::class.java).setup().get()
         Prefs.get(activity).edit { clear(); putString(Prefs.BAR_KEY, "paste") }
@@ -129,10 +129,12 @@ class RenderExtraKeyTest {
         val r = dock.testItem(act)!!
         val down = SystemClock.uptimeMillis()
         fun touch(a: Int, p: PointF) { val e = MotionEvent.obtain(down, SystemClock.uptimeMillis(), a, p.x, p.y, 0); dock.dispatchTouchEvent(e); e.recycle() }
+        val up = PointF(r.centerX(), r.centerY() - 40 * activity.resources.displayMetrics.density)
         touch(MotionEvent.ACTION_DOWN, PointF(r.centerX(), r.centerY()))
-        shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMillis(400))
+        touch(MotionEvent.ACTION_MOVE, up)
+        touch(MotionEvent.ACTION_UP, up)
         lay()
-        touch(MotionEvent.ACTION_MOVE, dock.testPickerRow(Bar.ExtraKey.UNDO)!!)
+        touch(MotionEvent.ACTION_DOWN, dock.testPickerRow(Bar.ExtraKey.UNDO)!!)
         lay()
         val bmp = Bitmap.createBitmap(w, dock.height, Bitmap.Config.ARGB_8888)
         val c = Canvas(bmp)

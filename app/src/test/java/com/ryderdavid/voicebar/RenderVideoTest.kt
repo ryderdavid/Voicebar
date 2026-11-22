@@ -331,13 +331,10 @@ class RenderVideoTest {
                 "keys" -> {
                     field = Field("", false)
                     val t0 = cue("hold")
-                    val rows = listOf("space" to Bar.ExtraKey.SPACE, "backspace" to Bar.ExtraKey.BACKSPACE, "enter" to Bar.ExtraKey.ENTER,
-                        "punctuation" to Bar.ExtraKey.PUNCTUATION, "fix" to Bar.ExtraKey.FIX_LAST)
-                    // held until the column opens, then from choice to choice as each is named
-                    val open = t0 + 14
-                    glide(t0, { item(DockView.Act.SPACE_ALT) },
-                        listOf<Pair<Int, () -> PointF>>(open to { item(DockView.Act.SPACE_ALT) }) +
-                            rows.map { (word, key) -> maxOf(cue(word), open + 4) to { dock.testPickerRow(key)!! } }, cue("fix") + 12)
+                    gesture(t0, { item(DockView.Act.SPACE_ALT) }, listOf(t0 + 2 to {
+                        val key = item(DockView.Act.SPACE_ALT)
+                        PointF(key.x, key.y - 40 * d)
+                    }), t0 + 3)
                 }
                 "fix" -> {
                     Prefs.get(activity).edit { putString(Prefs.BAR_KEY, "fix_last") }

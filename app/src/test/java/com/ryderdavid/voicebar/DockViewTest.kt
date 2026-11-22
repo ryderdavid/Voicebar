@@ -95,6 +95,14 @@ class DockViewTest {
         return PointF(r.centerX(), r.centerY())
     }
     private fun tap(act: DockView.Act, ch: Char = ' ') { val p = at(act, ch); touch(MotionEvent.ACTION_DOWN, p); touch(MotionEvent.ACTION_UP, p); idle(20) }
+    private fun flickUpFrom(act: DockView.Act) {
+        val key = at(act)
+        val up = PointF(key.x, key.y - 40 * d)
+        touch(MotionEvent.ACTION_DOWN, key)
+        touch(MotionEvent.ACTION_MOVE, up)
+        touch(MotionEvent.ACTION_UP, up)
+        relayout()
+    }
     /** Taps ☰, then [k] in its list (a [DockView.MenuItem] or [DockView.MenuEdit]). */
     private fun menu(k: Any) {
         if (!dock.testMenu) { tap(DockView.Act.MORE); relayout() }
@@ -718,14 +726,12 @@ class DockViewTest {
         relayout()
         tap(DockView.Act.ENTER)
         assertEquals<List<Any>>(listOf(Bar.Key.ENTER), keys)
-        // ↵ held: its choices line up with its right edge; pick Undo
+        // Flick up from ↵ and pick Undo. Its choices line up with its right edge.
         val ret = at(DockView.Act.ENTER)
-        touch(MotionEvent.ACTION_DOWN, ret)
-        idle(400)
-        relayout()
+        flickUpFrom(DockView.Act.ENTER)
         val undo = assertNotNull(dock.testPickerRow(Bar.ExtraKey.UNDO))
         assertTrue(undo.x <= ret.x + 1, "the column ends at the key's right edge")
-        touch(MotionEvent.ACTION_MOVE, undo); touch(MotionEvent.ACTION_UP, undo); idle(20)
+        touch(MotionEvent.ACTION_DOWN, undo); touch(MotionEvent.ACTION_UP, undo); idle(20)
         assertEquals("undo", Prefs.get(activity).getString(Prefs.BAR_KEY_ENTER, null))
         relayout()
         tap(DockView.Act.ENTER)
@@ -873,24 +879,24 @@ class DockViewTest {
         relayout()
     }
 
-    @Test fun holdingTheOwnKeyThenSlidingUpSetsAChoiceWithoutRunningIt() {
+    @Test fun holdingAnExtraKeyDoesNothingUnlessItIsBackspace() {
         sevenButtons()
-        val key = at(DockView.Act.SPACE_ALT)
-        touch(MotionEvent.ACTION_DOWN, key)
-        idle(400)
-        assertTrue(dock.testPicker, "a hold opens the choices")
-        relayout()
-        val paste = assertNotNull(dock.testPickerRow(Bar.ExtraKey.PASTE))
-        touch(MotionEvent.ACTION_MOVE, paste)
-        touch(MotionEvent.ACTION_UP, paste)
-        idle(20)
+        for (act in listOf(DockView.Act.SPACE_ALT, DockView.Act.ENTER)) {
+            val key = at(act)
+            touch(MotionEvent.ACTION_DOWN, key)
+            idle(500)
+            assertFalse(dock.testPicker)
+            touch(MotionEvent.ACTION_UP, key)
+            assertTrue(keys.isEmpty(), "release after a hold does not tap the key")
+        }
+        Prefs.get(activity).edit().putString(Prefs.BAR_KEY_FLOAT, "paste").commit()
+        floating()
+        val key = at(DockView.Act.ENTER)
+        touch(MotionEvent.ACTION_DOWN, key); idle(500); touch(MotionEvent.ACTION_UP, key)
         assertFalse(dock.testPicker)
-        assertEquals(emptyList(), edits, "picking only sets it: nothing pasted")
-        assertTrue(keys.isEmpty(), "and the hold itself typed no space")
-        assertEquals("paste", Prefs.get(activity).getString(Prefs.BAR_KEY, null), "it's the key now")
-        relayout()
-        tap(DockView.Act.SPACE_ALT)
-        assertEquals(listOf(Bar.EditAction.PASTE), edits, "a press uses it")
+        assertTrue(edits.isEmpty())
+        tap(DockView.Act.ENTER)
+        assertEquals(listOf(Bar.EditAction.PASTE), edits, "a tap still uses the assigned action")
     }
 
     @Test fun aFlickUpOpensTheChoicesAtOnceAndLeavesThemUpForATap() {
@@ -905,7 +911,7 @@ class DockViewTest {
         touch(MotionEvent.ACTION_MOVE, undo)
         touch(MotionEvent.ACTION_UP, undo)
         idle(20)
-        assertTrue(dock.testPicker, "still up, as after a hold")
+        assertTrue(dock.testPicker, "still up after the flick")
         assertEquals("space", Prefs.get(activity).getString(Prefs.BAR_KEY, null), "the lift chose nothing")
         touch(MotionEvent.ACTION_DOWN, undo); touch(MotionEvent.ACTION_UP, undo); idle(20)
         assertFalse(dock.testPicker)
@@ -951,10 +957,9 @@ class DockViewTest {
         assertTrue(keys.contains(Bar.Key.SPACE), "a slow drift is still a press")
     }
 
-    @Test fun lettingGoFirstLeavesTheChoicesUpForATapAndATapElsewhereClosesThem() {
+    @Test fun aTapOutsideTheExtraKeyChoicesClosesThemWithoutActivatingAnotherKey() {
         sevenButtons()
-        val key = at(DockView.Act.SPACE_ALT)
-        touch(MotionEvent.ACTION_DOWN, key); idle(400); touch(MotionEvent.ACTION_UP, key); idle(20)
+        flickUpFrom(DockView.Act.SPACE_ALT)
         assertTrue(dock.testPicker, "still up after letting go")
         assertTrue(keys.isEmpty())
         relayout()
@@ -965,9 +970,7 @@ class DockViewTest {
         assertEquals("last_dictation", Prefs.get(activity).getString(Prefs.BAR_KEY, null))
         // open again, then tap the bar's ↵: closes, and ↵ isn't pressed
         relayout()
-        val k2 = at(DockView.Act.SPACE_ALT)
-        touch(MotionEvent.ACTION_DOWN, k2); idle(400); touch(MotionEvent.ACTION_UP, k2); idle(20)
-        relayout()
+        flickUpFrom(DockView.Act.SPACE_ALT)
         val enter = at(DockView.Act.ENTER)
         touch(MotionEvent.ACTION_DOWN, enter); touch(MotionEvent.ACTION_UP, enter); idle(20)
         assertFalse(dock.testPicker)
@@ -1388,36 +1391,37 @@ class DockViewTest {
         assertEquals(listOf<Any>(Bar.Key.SPACE, Bar.Key.ENTER), keys)
     }
 
-    @Test fun equalBarBackspaceHoldOpensItsChoicesAndDoubleTapHoldKeepsDeleting() {
+    @Test fun aSingleHoldRepeatsBackspaceAndReleaseStopsWithoutAnExtraDelete() {
         useEqualBar()
         val b = at(DockView.Act.BACKSPACE)
-        // a hold: its choices, nothing deleted
         touch(MotionEvent.ACTION_DOWN, b)
-        idle(800)
-        assertTrue(dock.testPicker, "a hold on ⌫ opens the choices")
-        touch(MotionEvent.ACTION_UP, b); idle(20)
-        assertEquals(emptyList(), keys)
-        touch(MotionEvent.ACTION_DOWN, PointF(b.x, b.y - 400 * d)); touch(MotionEvent.ACTION_UP, PointF(b.x, b.y - 400 * d)); idle(20) // close it
-        assertFalse(dock.testPicker)
-        // a tap, then press again and hold: keeps deleting
-        touch(MotionEvent.ACTION_DOWN, b); touch(MotionEvent.ACTION_UP, b); idle(60)
-        touch(MotionEvent.ACTION_DOWN, b)
-        idle(800)
-        touch(MotionEvent.ACTION_UP, b)
+        idle(200)
+        assertTrue(keys.isEmpty(), "the initial press still has time to flick up")
+        idle(600)
         assertFalse(dock.testPicker)
         assertTrue(keys.size >= 4 && keys.all { it == Bar.Key.DELETE }, "repeated deletes, got $keys")
+        val deleted = keys.size
+        touch(MotionEvent.ACTION_UP, b)
+        idle(500)
+        assertEquals(deleted, keys.size)
+    }
+
+    @Test fun flickingUpFromBackspaceOpensItsChoicesWithoutDeleting() {
+        useEqualBar()
+        flickUpFrom(DockView.Act.BACKSPACE)
+        idle(500)
+        assertTrue(dock.testPicker)
+        assertTrue(keys.isEmpty())
     }
 
     @Test fun theKeyRightOfVoiceIsASecondOwnKeyThatStaysWhileDictating() {
         useEqualBar()
-        // hold, slide onto Paste, let go: it pastes now and stays Paste
+        // Flick up from the slot, then set it to Paste.
         val b = at(DockView.Act.BACKSPACE)
-        touch(MotionEvent.ACTION_DOWN, b)
-        idle(400)
-        relayout()
+        flickUpFrom(DockView.Act.BACKSPACE)
         val paste = assertNotNull(dock.testPickerRow(Bar.ExtraKey.PASTE))
         assertTrue(paste.x <= b.x + 1, "the column lines up with the key's right edge, over the bar")
-        touch(MotionEvent.ACTION_MOVE, paste); touch(MotionEvent.ACTION_UP, paste); idle(20)
+        touch(MotionEvent.ACTION_DOWN, paste); touch(MotionEvent.ACTION_UP, paste); idle(20)
         assertEquals(emptyList(), edits, "set, not run")
         assertEquals("paste", Prefs.get(activity).getString(Prefs.BAR_KEY_RIGHT, null))
         assertEquals("space", Prefs.get(activity).getString(Prefs.BAR_KEY, Prefs.DEFAULT_BAR_KEY), "the left key is untouched")
@@ -1433,13 +1437,18 @@ class DockViewTest {
     @Test fun theLeftKeyCanBeBackspaceToo() {
         sevenButtons("backspace")
         val k = at(DockView.Act.SPACE_ALT)
-        tap(DockView.Act.SPACE_ALT)
-        assertEquals<List<Any>>(listOf(Bar.Key.DELETE), keys)
-        // a second press right after, held: keeps deleting
         touch(MotionEvent.ACTION_DOWN, k)
         idle(800)
         touch(MotionEvent.ACTION_UP, k)
         assertTrue(keys.size >= 4 && keys.all { it == Bar.Key.DELETE }, "repeated deletes, got $keys")
+    }
+
+    @Test fun aHoldOnTheFloatingExtraKeyRepeatsBackspace() {
+        floating()
+        val key = at(DockView.Act.ENTER)
+        touch(MotionEvent.ACTION_DOWN, key); idle(800); touch(MotionEvent.ACTION_UP, key)
+        assertFalse(dock.testPicker)
+        assertTrue(keys.size >= 4 && keys.all { it == Bar.Key.DELETE })
     }
 
     @Test fun aTapOnBackspaceDeletesOnce() {
@@ -1447,25 +1456,17 @@ class DockViewTest {
         assertEquals(listOf<Any>(Bar.Key.DELETE), keys)
     }
 
-    @Test fun tapThenHoldBackspaceRapidFires() {
+    @Test fun aQuickDoubleTapDeletesTwiceAndCancelStopsRepeating() {
         val b = at(DockView.Act.BACKSPACE)
-        tap(DockView.Act.BACKSPACE)
-        idle(100)
-        touch(MotionEvent.ACTION_DOWN, b)
-        idle(1_000)
-        assertFalse(dock.testPicker, "no choices on the second press")
-        touch(MotionEvent.ACTION_UP, b)
-        assertTrue(keys.size > 5 && keys.all { it == Bar.Key.DELETE }, "$keys")
-        // a quick double tap is just two deletes
-        keys.clear()
-        idle(1_000)
         tap(DockView.Act.BACKSPACE); idle(80); tap(DockView.Act.BACKSPACE)
-        assertEquals(2, keys.size)
-        // and too slow a second press is a fresh hold: its choices
-        idle(1_000)
-        touch(MotionEvent.ACTION_DOWN, b); idle(400)
-        assertTrue(dock.testPicker)
-        touch(MotionEvent.ACTION_UP, b)
+        assertEquals(listOf<Any>(Bar.Key.DELETE, Bar.Key.DELETE), keys)
+        touch(MotionEvent.ACTION_DOWN, b)
+        idle(400)
+        assertTrue(keys.size > 2)
+        val deleted = keys.size
+        touch(MotionEvent.ACTION_CANCEL, b)
+        idle(500)
+        assertEquals(deleted, keys.size)
     }
 
     /** A finger at [screenY] on the screen while the keyboard's window has its top at [windowTop] (the view's y is the difference). */

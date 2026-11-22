@@ -1371,18 +1371,12 @@ class DockView(context: Context, attrs: AttributeSet?) : View(context, attrs), K
         override fun run() {
             val p = pressed ?: return
             if (!deletes(p.act)) return
-            if (repeatHalted) return
             consumed = true // the release isn't one more delete
             onUsed?.invoke("bksp")
             listener?.onKey(Bar.Key.DELETE, true)
             postDelayed(this, REPEAT_MS)
         }
     }
-    private var repeatHalted = false
-
-    /** When ⌫ was last tapped: pressing it again soon after and holding deletes repeatedly. */
-    private var lastBkspTap = 0L
-
     // ---------------------------------------------------------------- Voicebar's keyboard
 
     /** A tap on ABC opens Gboard instead (and a hold, Voicebar's keyboard). */
@@ -1556,27 +1550,15 @@ class DockView(context: Context, attrs: AttributeSet?) : View(context, attrs), K
 
     // ---------------------------------------------------------------- the own key's choices
 
-    /**
-     * The seven-button bar's own key held, or flicked up from: every choice in a column above it,
-     * space nearest the thumb. Held, slide onto one and let go, or let go first and tap one; flicked,
-     * it just opens (one tick) and waits for a tap. That one becomes the key (nothing runs: press the
-     * key to use it). Anywhere else closes it.
-     */
+    /** Flick up from an extra key to open its choices. Tap a row to set the key without running it. */
     private var picker = false
     private var pickerAt = 0L
     /** The choice under the finger, if any. */
     private var pickerHot: Bar.ExtraKey? = null
     /** A press that started on the open column (the tap after letting go). */
     private var pickerTap = false
-    /** Opened by a flick: the rest of that press chooses nothing, and the column waits for a tap. */
-    private var pickerFlicked = false
     /** Which own key the open column chooses for, by its slot ([ownSlots]). */
     private var pickerFor = Act.SPACE_ALT
-    private val pickerHoldRunnable = Runnable {
-        val p = pressed ?: return@Runnable
-        if (keyOf(p.act) == null || sliding || picker) return@Runnable
-        openPicker(p.act)
-    }
 
     /** The own keys by slot: docked, the key after ☰ and the two right of Voice; floating, the one right of Voice. */
     private fun ownSlots() = if (floating) FLOAT_SLOTS else DOCKED_SLOTS
@@ -1584,7 +1566,7 @@ class DockView(context: Context, attrs: AttributeSet?) : View(context, attrs), K
     /** What an own key does (null for ☰, Cursor, ABC and Voice). */
     private fun keyOf(act: Act): Bar.ExtraKey? = own[act]
 
-    /** A press on this deletes: an own key set to Backspace (whose double-tap-and-hold keeps deleting). */
+    /** An extra key set to Backspace, in either layout. */
     private fun deletes(act: Act) = keyOf(act) == Bar.ExtraKey.BACKSPACE
 
     /** This key opens the ⋮ menu: whichever own keys are set to it. */
@@ -1594,27 +1576,9 @@ class DockView(context: Context, attrs: AttributeSet?) : View(context, attrs), K
     private fun lit(act: Act) = (opensMenu(act) && menuList) || (marks && act == marksFor)
 
 
-    /**
-     * An own key pressed: set to Backspace, a second press right after a tap deletes and keeps
-     * deleting while held; otherwise a hold opens its choices.
-     */
-    private fun ownKeyDown(act: Act) {
-        val now = SystemClock.uptimeMillis()
-        if (keyOf(act) == Bar.ExtraKey.BACKSPACE && lastBkspTap > 0L && now - lastBkspTap < DOUBLE_TAP_MS) {
-            lastBkspTap = 0L
-            consumed = true
-            listener?.onKey(Bar.Key.DELETE, false)
-            postDelayed(repeatRunnable, BKSP_REPEAT_START_MS)
-            return
-        }
-        postDelayed(pickerHoldRunnable, PICKER_HOLD_MS)
-    }
-
-    private fun openPicker(act: Act = Act.SPACE_ALT) {
-        removeCallbacks(pickerHoldRunnable)
+    private fun openPicker(act: Act) {
         pickerFor = act
         picker = true
-        pickerFlicked = false
         pickerAt = SystemClock.uptimeMillis()
         pickerHot = null
         consumed = true
@@ -1625,9 +1589,7 @@ class DockView(context: Context, attrs: AttributeSet?) : View(context, attrs), K
 
     private fun closePicker() {
         if (!picker) return
-        removeCallbacks(pickerHoldRunnable)
         picker = false
-        pickerFlicked = false
         pickerHot = null
         pickerTap = false
         requestLayout()
@@ -1657,7 +1619,7 @@ class DockView(context: Context, attrs: AttributeSet?) : View(context, attrs), K
             Bar.ExtraKey.SELECT_ALL -> l?.onEdit(Bar.EditAction.SELECT_ALL)
             Bar.ExtraKey.LAST_DICTATION -> l?.onRepeatDictation()
             // a tap: pressing it again right after and holding keeps deleting (see ownKeyDown)
-            Bar.ExtraKey.BACKSPACE -> { l?.onKey(Bar.Key.DELETE, false); lastBkspTap = SystemClock.uptimeMillis() }
+            Bar.ExtraKey.BACKSPACE -> l?.onKey(Bar.Key.DELETE, false)
             Bar.ExtraKey.FIX_LAST -> startFix()
             // mid-dictation a line break, never Send (as ↵ always is)
             Bar.ExtraKey.ENTER -> l?.onKey(Bar.Key.ENTER, false)
@@ -1721,7 +1683,7 @@ class DockView(context: Context, attrs: AttributeSet?) : View(context, attrs), K
 
     /** Touches while the column is up and no press of the key is under way: a tap on a choice, or anywhere to close. */
     private fun pickerTouch(e: MotionEvent): Boolean {
-        if (pressed != null && !pickerTap) return false // the press that opened it: onMove and onUp handle it
+        if (pressed != null) return false // finish the opening flick before accepting a tap
         val x = e.x
         val y = e.y - barTop
         when (e.actionMasked) {
@@ -2284,7 +2246,7 @@ class DockView(context: Context, attrs: AttributeSet?) : View(context, attrs), K
                 marksHot = k
                 if (k is MarkKey || k == MarkBksp || k == MarkSpace || k == MarkEnter) performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP)
                 if (k == MarkBksp) { listener?.onKey(Bar.Key.DELETE, false); postDelayed(marksRepeatRunnable, REPEAT_START_MS) }
-                if (k is MarkKey && !k.recent && k.mark in Marks.VARIANTS) postDelayed(marksHoldRunnable, PICKER_HOLD_MS)
+                if (k is MarkKey && !k.recent && k.mark in Marks.VARIANTS) postDelayed(marksHoldRunnable, MARK_VARIANT_HOLD_MS)
                 invalidate()
             }
             MotionEvent.ACTION_MOVE -> if (marksTap) {
@@ -2924,7 +2886,6 @@ class DockView(context: Context, attrs: AttributeSet?) : View(context, attrs), K
         swiping = false; swipeArmed = 0; swipeConfirmed = false; swipeDx = 0f; swipeTrail.clear()
         sliding = false
         consumed = false
-        repeatHalted = false
         val it = hit(x, y)
         pressed = it
         if (it == null) return
@@ -2938,16 +2899,8 @@ class DockView(context: Context, attrs: AttributeSet?) : View(context, attrs), K
             Act.PAD -> { padDown(x, y); return }
             Act.KEYBOARD -> postDelayed(abcHoldRunnable, ABC_HOLD_MS)
             Act.MIC -> if (!talking && voice == Bar.Voice.OFF && drawer == Drawer.NONE) postDelayed(micHoldRunnable, MIC_HOLD_MS)
-            // the own keys: a hold opens their choices (with a panel open, a Backspace one still keeps deleting)
-            Act.BACKSPACE, Act.SPACE_ALT, Act.ENTER -> if (drawer == Drawer.NONE) ownKeyDown(it.act) else if (deletes(it.act)) {
-                val now = SystemClock.uptimeMillis()
-                if (lastBkspTap > 0L && now - lastBkspTap < DOUBLE_TAP_MS) {
-                    // the second press of a double: delete now and keep deleting while it's held
-                    lastBkspTap = 0L
-                    consumed = true
-                    listener?.onKey(Bar.Key.DELETE, false)
-                    postDelayed(repeatRunnable, BKSP_REPEAT_START_MS)
-                }
+            Act.BACKSPACE, Act.SPACE_ALT, Act.ENTER -> if (deletes(it.act)) {
+                postDelayed(repeatRunnable, BKSP_REPEAT_START_MS)
             }
             else -> Unit
         }
@@ -3105,7 +3058,7 @@ class DockView(context: Context, attrs: AttributeSet?) : View(context, attrs), K
 
     private fun onMove(x: Float, y: Float) {
         val p = pressed ?: return
-        if (picker) { if (!pickerFlicked) pickerHover(x, y); return }
+        if (picker) return
         // the collapsed pill at rest follows a finger that moves off it (a press that stays put is a tap);
         // the open floating pill follows its grip
         val drags = (collapsed && !talking && (voice == Bar.Voice.OFF || voice == Bar.Voice.MESSAGE) && p.id != "notice" && (p.act == Act.MIC || p.act == Act.MORE || p.act == Act.GRIP)) ||
@@ -3129,10 +3082,13 @@ class DockView(context: Context, attrs: AttributeSet?) : View(context, attrs), K
             }
             return
         }
-        // a flick up from either of the bar's own keys opens its choices at once, as a hold does
-        // (where the finger goes after that chooses nothing: the column waits for a tap)
-        if (keyOf(p.act) != null && drawer == Drawer.NONE && !sliding &&
-            downY - y > dp(SWIPE_UP_DP) && downY - y > abs(x - downX)) { removeCallbacks(repeatRunnable); openPicker(p.act); pickerFlicked = true; return }
+        // The flick opens the column and leaves it waiting for a separate tap.
+        if (keyOf(p.act) != null && drawer == Drawer.NONE && !sliding && !consumed &&
+            downY - y > dp(SWIPE_UP_DP) && downY - y > abs(x - downX)) {
+            removeCallbacks(repeatRunnable)
+            openPicker(p.act)
+            return
+        }
         // the purple "voice bar" pill swiped up while dictating: not a command after all
         if (p.act == Act.MIC && talking && commandSaid != null && !swiping && !sliding &&
             downY - y > dp(SWIPE_UP_DP) && downY - y > abs(x - downX)) {
@@ -3160,7 +3116,6 @@ class DockView(context: Context, attrs: AttributeSet?) : View(context, attrs), K
         if ((spaceKey || (p.act == Act.MIC && !talking)) && !sliding && abs(x - downX) > dp(SLIDE_START_DP)) {
             sliding = true
             slideX = downX
-            removeCallbacks(pickerHoldRunnable) // moving the cursor, not choosing
             removeCallbacks(micHoldRunnable)
         }
         if (sliding) {
@@ -3182,7 +3137,6 @@ class DockView(context: Context, attrs: AttributeSet?) : View(context, attrs), K
         val p = pressed
         pressed = null
         removeCallbacks(repeatRunnable)
-        removeCallbacks(pickerHoldRunnable)
         removeCallbacks(abcHoldRunnable)
         removeCallbacks(micHoldRunnable)
         if (dragging) {
@@ -3225,9 +3179,7 @@ class DockView(context: Context, attrs: AttributeSet?) : View(context, attrs), K
             return
         }
         if (picker) {
-            // let go on a choice after a hold: that's it; after a flick, or anywhere else, the column stays up for a tap
-            if (pickerFlicked) { pickerFlicked = false; invalidate(); return }
-            pickerHot?.let { pick(it) } ?: invalidate()
+            invalidate()
             return
         }
         if (swiping) { swipeEnd(commit = true); return }
@@ -3237,6 +3189,10 @@ class DockView(context: Context, attrs: AttributeSet?) : View(context, attrs), K
         // flicked up off an own key: most of a flick comes with the lift, after the last move,
         // so it's caught here; its choices open and stay up for a tap, and the key doesn't run
         if (flickedUp(p, x, y)) { openPicker(p.act); return }
+        if (keyOf(p.act) != null && !deletes(p.act) && SystemClock.uptimeMillis() - downAt >= EXTRA_KEY_HOLD_MS) {
+            invalidate()
+            return
+        }
         act(p)
         invalidate()
     }
@@ -3251,7 +3207,6 @@ class DockView(context: Context, attrs: AttributeSet?) : View(context, attrs), K
 
     private fun onCancel() {
         removeCallbacks(repeatRunnable)
-        removeCallbacks(pickerHoldRunnable)
         removeCallbacks(abcHoldRunnable)
         removeCallbacks(micHoldRunnable)
         pickerTap = false
@@ -3291,7 +3246,7 @@ class DockView(context: Context, attrs: AttributeSet?) : View(context, attrs), K
             Act.MORE -> toggleMenu()
             Act.ENTER -> keyOf(Act.ENTER)?.let { pressExtra(it, Act.ENTER) } ?: l?.onKey(Bar.Key.ENTER, false)
             // a tap: on release, so a hold can open the tray (or, on the seven-button bar, its choices)
-            Act.BACKSPACE -> keyOf(Act.BACKSPACE)?.let { pressExtra(it, Act.BACKSPACE) } ?: run { listener?.onKey(Bar.Key.DELETE, false); lastBkspTap = SystemClock.uptimeMillis() }
+            Act.BACKSPACE -> keyOf(Act.BACKSPACE)?.let { pressExtra(it, Act.BACKSPACE) } ?: listener?.onKey(Bar.Key.DELETE, false)
             // the equal layout's own key (in the ⌫ tray, space is handled on release instead); mid-dictation
             // it acts at the cursor like any key, so a paste there keeps what's been said
             Act.SPACE_ALT -> pressExtra(keyOf(Act.SPACE_ALT) ?: Bar.ExtraKey.SPACE, Act.SPACE_ALT)
@@ -4515,7 +4470,6 @@ class DockView(context: Context, attrs: AttributeSet?) : View(context, attrs), K
         const val FLICK_DP = 10f
         const val FLICK_MS = 160L
         const val MESSAGE_ACTION_MS = 6000L
-        const val DOUBLE_TAP_MS = 350L
         const val REPEAT_START_MS = 400L
         const val REPEAT_MS = 50L
         /** Holding ABC this long gives the other keyboard (Gboard, or Voicebar's). */
@@ -4525,8 +4479,8 @@ class DockView(context: Context, attrs: AttributeSet?) : View(context, attrs), K
         const val RESUME_TRIES = 60
         /** The keyboard's grip goes no taller than this share of the screen's height (sideways, say), short of the default. */
         const val KEYS_MAX_SCREEN = 0.6f
-        /** Holding the seven-button bar's own key this long opens its choices. */
-        const val PICKER_HOLD_MS = 350L
+        const val MARK_VARIANT_HOLD_MS = 350L
+        const val EXTRA_KEY_HOLD_MS = 350L
         /** Holding Voice this long, at rest, starts a fix by voice. */
         const val MIC_HOLD_MS = 400L
         const val PICKER_W_DP = 210f
