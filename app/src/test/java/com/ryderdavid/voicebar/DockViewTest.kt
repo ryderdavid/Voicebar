@@ -977,6 +977,34 @@ class DockViewTest {
         assertTrue(keys.isEmpty(), "the tap that closes it does nothing else")
     }
 
+    @Test fun extraKeyChoicesCanBeDismissedFarAboveTheDockedOrFloatingBar() {
+        for (floatingBar in listOf(false, true)) {
+            if (floatingBar) floating()
+            val act = if (floatingBar) DockView.Act.ENTER else DockView.Act.BACKSPACE
+            flickUpFrom(act)
+            assertTrue(dock.testPicker)
+            assertTrue(dock.catchesEveryTouch())
+            assertEquals(activity.resources.displayMetrics.heightPixels, dock.height)
+            val away = PointF(dock.width - 2f, 2f)
+            if (floatingBar) assertTrue(dock.floatingInsets()!!.second.any { it.contains(away.x, away.y) })
+            touch(MotionEvent.ACTION_DOWN, away); touch(MotionEvent.ACTION_UP, away)
+            relayout()
+            assertFalse(dock.testPicker)
+            assertFalse(dock.catchesEveryTouch())
+            if (floatingBar) assertFalse(dock.floatingInsets()!!.second.any { it.contains(away.x, away.y) })
+            assertTrue(keys.isEmpty())
+        }
+    }
+
+    @Test fun tappingJustBesideAnExtraKeyChoiceDismissesWithoutSelectingIt() {
+        flickUpFrom(DockView.Act.BACKSPACE)
+        val undo = assertNotNull(dock.testPickerRow(Bar.ExtraKey.UNDO))
+        val beside = PointF(undo.x - 115 * d, undo.y)
+        touch(MotionEvent.ACTION_DOWN, beside); touch(MotionEvent.ACTION_UP, beside)
+        assertFalse(dock.testPicker)
+        assertNull(Prefs.get(activity).getString(Prefs.BAR_KEY_RIGHT, null))
+    }
+
     @Test fun slidingTheSpaceKeySidewaysStillMovesTheCursorAndOpensNothing() {
         sevenButtons()
         val key = at(DockView.Act.SPACE_ALT)
@@ -1057,7 +1085,8 @@ class DockViewTest {
         assertEquals(42L, dock.testMenuHeld)
         assertEquals(emptyList(), dictationActions, "a hold doesn't paste it")
         val opts = listOf(Bar.DictationAction.PASTE_HEARD, Bar.DictationAction.RECLEAN, Bar.DictationAction.DELETE).map { assertNotNull(dock.testMenuAt(DockView.DictOpt(42, it))) }
-        assertTrue(opts.all { it.y > row.y + 20 * d }, "under the row, with room")
+        val heldRow = assertNotNull(dock.testMenuAt(DockView.DictRow(42)))
+        assertTrue(opts.all { it.y > heldRow.y + 20 * d }, "under the row, with room")
         // clean up: again and copied, with the list left up to watch
         menu(DockView.DictOpt(42, Bar.DictationAction.RECLEAN))
         assertEquals(listOf("RECLEAN 42"), dictationActions)
@@ -1195,6 +1224,7 @@ class DockViewTest {
         tap(DockView.Act.MORE); relayout()
         assertTrue(dock.testMenu)
         assertTrue(dock.catchesEveryTouch(), "a tap above the bar comes to the bar, not the app")
+        assertEquals(activity.resources.displayMetrics.heightPixels, dock.height)
         touch(MotionEvent.ACTION_DOWN, PointF(10f, 2f)); touch(MotionEvent.ACTION_UP, PointF(10f, 2f)); idle(20)
         assertFalse(dock.testMenu, "a tap away closes it")
         assertFalse(dock.catchesEveryTouch())
@@ -1753,7 +1783,7 @@ class DockViewTest {
         assertTrue(dock.testMenu)
         assertEquals(DockView.Drawer.KEYS, dock.drawer, "over the keyboard, which stays up")
         val paste = assertNotNull(dock.testMenuAt(DockView.MenuItem.PASTE))
-        assertTrue(paste.y < k.y && paste.y >= 0, "above the key, on screen")
+        assertTrue(paste.y < keysMenuKey().y && paste.y >= 0, "above the key, on screen")
     }
 
     @Test fun everyStateDrawsMidAnimationToo() {

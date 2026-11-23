@@ -659,10 +659,8 @@ class DockView(context: Context, attrs: AttributeSet?) : View(context, attrs), K
 
     override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) {
         val w = MeasureSpec.getSize(widthMeasureSpec)
-        // floating, or docked with the palette up (a tap anywhere closes it, and goes no further)
-        if (collapsed || freeFloat || (marks && !preview)) {
-            // the whole screen, see-through: the pill can be anywhere, and the service passes every touch
-            // but the pill's (and its panels') to the app
+        // Open menus need the whole view so a tap above the docked bar can reach them.
+        if (collapsed || freeFloat || (catchesEveryTouch() && !preview)) {
             val h = if (MeasureSpec.getMode(heightMeasureSpec) == MeasureSpec.UNSPECIFIED) resources.displayMetrics.heightPixels
                 else MeasureSpec.getSize(heightMeasureSpec)
             setMeasuredDimension(w, h)
@@ -681,10 +679,7 @@ class DockView(context: Context, attrs: AttributeSet?) : View(context, attrs), K
      */
     fun floatRoom(): Int = when {
         collapsed -> max(0, height - bottomInset - barH.toInt())
-        // the list may reach above an open panel (the keyboard's ⋮): only what it adds is see-through
-        menuList -> max(0, menuNeed() - if (drawer != Drawer.NONE || drawerRoom) drawerPx.toInt() else 0)
-        marks -> max(0, height - bottomInset - barH.toInt() - if (drawer != Drawer.NONE || drawerRoom) drawerPx.toInt() else 0)
-        picker -> pickerRoom().toInt()
+        catchesEveryTouch() -> max(0, height - bottomInset - barH.toInt() - if (drawer != Drawer.NONE || drawerRoom) drawerPx.toInt() else 0)
         drawer != Drawer.NONE || drawerRoom -> 0
         tip != null -> tipRoom
         floatHint -> dp(FLOAT_DP).toInt()
@@ -1013,10 +1008,7 @@ class DockView(context: Context, attrs: AttributeSet?) : View(context, attrs), K
             touch += pillRect().apply { offset(0f, barTop) }
             for (id in listOf("padPanel", "padBack")) items.firstOrNull { it.id == id && it.alpha > 0f }?.let { touch += RectF(it.rect).apply { offset(0f, barTop) } }
         }
-        if (menuList) touch += menuBox().apply { offset(0f, barTop) }
-        // the palette or the menu up: every touch, so the tap away that closes it never reaches the app
-        if (marks || menuList) touch += RectF(0f, 0f, width.toFloat(), height.toFloat())
-        if (picker) pickerBox()?.let { touch += it.apply { offset(0f, barTop) } }
+        if (catchesEveryTouch()) touch += RectF(0f, 0f, width.toFloat(), height.toFloat())
         if (!collapsed) tipRect()?.let { touch += it }
         items.firstOrNull { it.id == "note" || it.id == "notice" }?.let { touch += RectF(it.rect).apply { offset(0f, barTop) } }
         // parked at the bottom, the app sits above the pill (the strip just above it is see-through, for its edge)
@@ -1618,7 +1610,6 @@ class DockView(context: Context, attrs: AttributeSet?) : View(context, attrs), K
             Bar.ExtraKey.UNDO -> l?.onKey(Bar.Key.UNDO, false)
             Bar.ExtraKey.SELECT_ALL -> l?.onEdit(Bar.EditAction.SELECT_ALL)
             Bar.ExtraKey.LAST_DICTATION -> l?.onRepeatDictation()
-            // a tap: pressing it again right after and holding keeps deleting (see ownKeyDown)
             Bar.ExtraKey.BACKSPACE -> l?.onKey(Bar.Key.DELETE, false)
             Bar.ExtraKey.FIX_LAST -> startFix()
             // mid-dictation a line break, never Send (as ↵ always is)
@@ -1629,7 +1620,6 @@ class DockView(context: Context, attrs: AttributeSet?) : View(context, attrs), K
 
     private val pickerRowH get() = dp(48f)
     private val pickerPad get() = dp(6f)
-    private fun pickerRoom() = Bar.ExtraKey.entries.size * pickerRowH + 2 * pickerPad + dp(PICKER_GAP_DP) + dp(8f)
 
     /**
      * The column, in bar coordinates (it sits above the bar, so its y's are negative): lined up with
@@ -1665,10 +1655,10 @@ class DockView(context: Context, attrs: AttributeSet?) : View(context, attrs), K
     private fun pickerRow(box: RectF, i: Int) =
         RectF(box.left + pickerPad, box.bottom - pickerPad - (i + 1) * pickerRowH, box.right - pickerPad, box.bottom - pickerPad - i * pickerRowH)
 
-    /** The choice at ([x], [y]) in bar coordinates: by row, with room either side for a drifting thumb. */
+    /** The choice at ([x], [y]) inside the visible column, in bar coordinates. */
     private fun pickerAtPoint(x: Float, y: Float): Bar.ExtraKey? {
         val box = pickerBox() ?: return null
-        if (x < box.left - dp(48f) || x > box.right + dp(48f)) return null
+        if (!box.contains(x, y)) return null
         return Bar.ExtraKey.entries.withIndex().firstOrNull { (i, _) -> pickerRow(box, i).let { y >= it.top && y < it.bottom } }?.value
     }
 
@@ -1701,14 +1691,6 @@ class DockView(context: Context, attrs: AttributeSet?) : View(context, attrs), K
             MotionEvent.ACTION_CANCEL -> { pickerTap = false; pickerHot = null; invalidate() }
         }
         return true
-    }
-
-    /** Where the column is on screen (view coordinates), for the touchable region; null when it's down. */
-    fun pickerRect(): RectF? = when {
-        menuList -> menuBox().apply { offset(0f, barTop) }
-        marks -> marksBox().apply { offset(0f, barTop) }
-        picker -> pickerBox()?.apply { offset(0f, barTop) }
-        else -> null
     }
 
     @VisibleForTesting internal val testPicker get() = picker
@@ -1892,7 +1874,6 @@ class DockView(context: Context, attrs: AttributeSet?) : View(context, attrs), K
     }
 
     /** The room the list needs above the bar's top edge (0 when it fits below it). */
-    private fun menuNeed(): Int = max(0f, -menuBox().top + dp(8f)).toInt()
 
     private fun menuAt(x: Float, y: Float): Any? = menuTargets(menuBox()).firstOrNull { it.second.contains(x, y) }?.first
 
@@ -2323,8 +2304,8 @@ class DockView(context: Context, attrs: AttributeSet?) : View(context, attrs), K
         return true
     }
 
-    /** The palette is up: the window takes every touch on screen, so a tap away only closes it. */
-    fun catchesEveryTouch() = marks || menuList
+    /** Modal menus take the dismissal tap before it can reach the app or another key. */
+    fun catchesEveryTouch() = picker || marks || menuList
 
     @VisibleForTesting internal val testMarks get() = marks
     @VisibleForTesting internal val testMarksPage get() = marksPage

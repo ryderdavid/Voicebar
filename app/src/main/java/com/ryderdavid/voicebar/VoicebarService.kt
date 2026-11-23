@@ -2756,14 +2756,14 @@ class VoicebarService : InputMethodService(), Bar.Listener {
             outInsets.contentTopInsets += room
             outInsets.visibleTopInsets += room
         }
-        // the punctuation palette or the menu up: the whole window takes touches, so a tap away only closes it
+        // Open menus take the tap from anywhere in the window.
         if (v.catchesEveryTouch()) { outInsets.touchableInsets = Insets.TOUCHABLE_INSETS_FRAME; return }
         if (room <= 0) return
         val h = window.window?.decorView?.height ?: return
         outInsets.touchableInsets = Insets.TOUCHABLE_INSETS_REGION
         outInsets.touchableRegion.set(0, outInsets.contentTopInsets, v.width, h)
-        // a tip's bubble, or the own key's column of choices, takes taps; the rest of the room stays the app's
-        (v.pickerRect() ?: v.tipRect())?.let { r ->
+        // A tip's bubble takes taps; the rest of the room stays the app's.
+        v.tipRect()?.let { r ->
             val loc = IntArray(2).also { v.getLocationInWindow(it) }
             outInsets.touchableRegion.op(android.graphics.Rect(r.left.toInt() + loc[0], r.top.toInt() + loc[1], r.right.toInt() + loc[0], r.bottom.toInt() + loc[1]),
                 android.graphics.Region.Op.UNION)
