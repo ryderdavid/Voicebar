@@ -1602,6 +1602,29 @@ class DockViewTest {
         assertTrue(dock.systemGestureExclusionRects.isEmpty())
     }
 
+    @Test fun dockedHintsAndMenusReserveTheirVisibleHeight() {
+        dock.tip = DockView.Tip("voice", "Tap Voice", "Speak into the microphone", 1, 1)
+        relayout()
+        assertTrue(dock.floatRoom() > 0)
+        assertEquals(0, dock.dockedContentTop())
+        dock.tip = null
+        tap(DockView.Act.MORE); relayout()
+        val menuControl = assertNotNull(dock.testMenuAt(DockView.MenuEdit.CUT))
+        assertTrue(dock.dockedContentTop() in 1 until menuControl.y.toInt())
+        assertTrue(dock.dockedContentTop() < dock.floatRoom())
+    }
+
+    @Test fun parkedPillReservesItsCursorPanelAndRestoresTheBarHeight() {
+        floating()
+        val parkedTop = assertNotNull(dock.floatingInsets()).first
+        tap(DockView.Act.CURSOR); relayout()
+        val chip = assertNotNull(dock.testItem(DockView.Act.CHIP_SELECT_ALL))
+        assertTrue(dock.floatingInsets()!!.first < chip.top)
+        assertTrue(chip.top < parkedTop)
+        tap(DockView.Act.CURSOR); relayout()
+        assertEquals(parkedTop, dock.floatingInsets()!!.first)
+    }
+
     @Test fun theOpenKeyboardIsAllKeyboardWindowDockedOrFloating() {
         for (float in listOf(false, true)) {
             if (float) floating()

@@ -2730,41 +2730,32 @@ class VoicebarService : InputMethodService(), Bar.Listener {
         super.onUnbindInput()
     }
 
-    /**
-     * A floating hint above the bar (DockView.floatRoom) grows the window, but the app stays
-     * where it was and touches there go to the app: content and visible insets start at the
-     * bar's surface, and only the bar is touchable.
-     */
+    /** Report the visible controls in IME-window coordinates. Transparent space has its own hit region. */
     override fun onComputeInsets(outInsets: Insets) {
         super.onComputeInsets(outInsets)
         val v = bar as? DockView ?: return
-        // floating: the app keeps the whole screen (or, the pill parked at the bottom, everything above it),
-        // and only the pill and what's open from it take touches
-        v.floatingInsets()?.takeIf { v.isShown }?.let { (content, rects) ->
-            val loc = IntArray(2).also { v.getLocationInWindow(it) }
-            outInsets.contentTopInsets = content + loc[1]
-            outInsets.visibleTopInsets = content + loc[1]
+        if (!v.isShown || !v.isLaidOut) return
+        val loc = IntArray(2).also { v.getLocationInWindow(it) }
+        val floating = v.floatingInsets()
+        val top = loc[1] + (floating?.first ?: v.dockedContentTop())
+        outInsets.contentTopInsets = top
+        outInsets.visibleTopInsets = top
+        if (floating != null) {
             outInsets.touchableInsets = Insets.TOUCHABLE_INSETS_REGION
             outInsets.touchableRegion.setEmpty()
-            for (r in rects) outInsets.touchableRegion.op(android.graphics.Rect(r.left.toInt() + loc[0], r.top.toInt() + loc[1], r.right.toInt() + loc[0], r.bottom.toInt() + loc[1]),
+            for (r in floating.second) outInsets.touchableRegion.op(android.graphics.Rect(r.left.toInt() + loc[0], r.top.toInt() + loc[1], r.right.toInt() + loc[0], r.bottom.toInt() + loc[1]),
                 android.graphics.Region.Op.UNION)
             return
         }
         val room = v.floatRoom()
-        if (!v.isShown) return
-        if (room > 0) {
-            outInsets.contentTopInsets += room
-            outInsets.visibleTopInsets += room
-        }
         // Open menus take the tap from anywhere in the window.
         if (v.catchesEveryTouch()) { outInsets.touchableInsets = Insets.TOUCHABLE_INSETS_FRAME; return }
         if (room <= 0) return
         val h = window.window?.decorView?.height ?: return
         outInsets.touchableInsets = Insets.TOUCHABLE_INSETS_REGION
-        outInsets.touchableRegion.set(0, outInsets.contentTopInsets, v.width, h)
+        outInsets.touchableRegion.set(loc[0], loc[1] + room, loc[0] + v.width, h)
         // A tip's bubble takes taps; the rest of the room stays the app's.
         v.tipRect()?.let { r ->
-            val loc = IntArray(2).also { v.getLocationInWindow(it) }
             outInsets.touchableRegion.op(android.graphics.Rect(r.left.toInt() + loc[0], r.top.toInt() + loc[1], r.right.toInt() + loc[0], r.bottom.toInt() + loc[1]),
                 android.graphics.Region.Op.UNION)
         }
@@ -2772,6 +2763,12 @@ class VoicebarService : InputMethodService(), Bar.Listener {
 
     /** Never an extract (fullscreen) editor: the bar sits under the app. */
     override fun onEvaluateFullscreenMode() = false
+
+    // Android configures the window again when input reopens, even when it reuses the same DockView.
+    override fun onConfigureWindow(win: android.view.Window, isFullscreen: Boolean, isCandidatesOnly: Boolean) {
+        super.onConfigureWindow(win, isFullscreen, isCandidatesOnly)
+        if (!isCandidatesOnly) win.setLayout(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT)
+    }
 
     /**
      * The docked bar is an ordinary bottom keyboard in a screen-high, see-through window, and it draws its own
@@ -2786,15 +2783,6 @@ class VoicebarService : InputMethodService(), Bar.Listener {
             val night = (resources.configuration.uiMode and android.content.res.Configuration.UI_MODE_NIGHT_MASK) ==
                 android.content.res.Configuration.UI_MODE_NIGHT_YES
             androidx.core.view.WindowCompat.getInsetsController(w, view).isAppearanceLightNavigationBars = !night
-            // the window is the screen's height, see-through above the keyboard, as Gboard's is: apps
-            // that look for the keyboard by its window (edge-gesture apps) find it there from the
-            // start, not bar-high and then growing when ABC opens. The app still only moves out of the
-            // way of what's showing, and only that takes touches (onComputeInsets).
-            val lp = w.attributes
-            if (lp.height != ViewGroup.LayoutParams.MATCH_PARENT) {
-                lp.height = ViewGroup.LayoutParams.MATCH_PARENT
-                w.attributes = lp
-            }
             if (android.os.Build.VERSION.SDK_INT >= 35) {
                 runCatching { w.insetsController?.hide(android.view.WindowInsets.Type.captionBar()) }
             }

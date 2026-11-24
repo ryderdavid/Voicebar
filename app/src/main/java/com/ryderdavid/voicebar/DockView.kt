@@ -672,11 +672,7 @@ class DockView(context: Context, attrs: AttributeSet?) : View(context, attrs), K
         setMeasuredDimension(w, ((if (room) drawerPx else 0f) + floatRoom() + barH + bottomInset + previewRoom).toInt())
     }
 
-    /**
-     * Room at the top of the view that's see-through and floats over the app (the window grows
-     * by it, but the service keeps the app where it was and lets touches through): the "swipe up"
-     * hint above the purple pill. 0 when there's none (or a drawer has the room).
-     */
+    /** Transparent space above the dock surface, used for drawing and hit testing. */
     fun floatRoom(): Int = when {
         collapsed -> max(0, height - bottomInset - barH.toInt())
         catchesEveryTouch() -> max(0, height - bottomInset - barH.toInt() - if (drawer != Drawer.NONE || drawerRoom) drawerPx.toInt() else 0)
@@ -685,6 +681,18 @@ class DockView(context: Context, attrs: AttributeSet?) : View(context, attrs), K
         floatHint -> dp(FLOAT_DP).toInt()
         else -> 0
     }
+
+    /** An open menu can extend above either the keyboard or the bar. Its dismissal area is screen-high. */
+    private fun panelTop(): Float = barTop + when {
+        menuList -> menuBox().top
+        marks -> marksBox().top
+        picker -> pickerBox()?.top ?: 0f
+        else -> 0f
+    }
+
+    /** The dock wraps its visible controls except when a menu needs the whole window for outside taps. */
+    fun dockedContentTop(): Int = if (catchesEveryTouch())
+        min(floatRoom(), panelTop().toInt()).coerceAtLeast(0) else 0
 
     // ---------------------------------------------------------------- first-run tips
 
@@ -1008,11 +1016,16 @@ class DockView(context: Context, attrs: AttributeSet?) : View(context, attrs), K
             touch += pillRect().apply { offset(0f, barTop) }
             for (id in listOf("padPanel", "padBack")) items.firstOrNull { it.id == id && it.alpha > 0f }?.let { touch += RectF(it.rect).apply { offset(0f, barTop) } }
         }
-        if (catchesEveryTouch()) touch += RectF(0f, 0f, width.toFloat(), height.toFloat())
-        if (!collapsed) tipRect()?.let { touch += it }
+        if (!collapsed && drawer == Drawer.NONE && !drawerRoom && !picker && !marks) tipRect()?.let { touch += it }
         items.firstOrNull { it.id == "note" || it.id == "notice" }?.let { touch += RectF(it.rect).apply { offset(0f, barTop) } }
-        // parked at the bottom, the app sits above the pill (the strip just above it is see-through, for its edge)
-        val content = if (!collapsed && parked && !vert) (barTop - dp(FLOAT_EDGE_DP)).toInt() else height
+        val content = if (!collapsed && parked && !vert) {
+            var top = barTop - dp(FLOAT_EDGE_DP)
+            if (drawer != Drawer.NONE || drawerRoom) top = min(top, barTop - drawerPx)
+            if (floatHint) top = min(top, barTop - dp(FLOAT_DP))
+            for (rect in touch) top = min(top, rect.top)
+            min(top, panelTop()).toInt().coerceAtLeast(0)
+        } else height
+        if (catchesEveryTouch()) touch += RectF(0f, 0f, width.toFloat(), height.toFloat())
         return content to touch
     }
 
