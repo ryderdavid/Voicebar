@@ -1135,6 +1135,8 @@ class VoicebarService : InputMethodService(), Bar.Listener {
         }
     }
 
+    override fun onHideKeyboard() = requestHideSelf(0)
+
     override fun onKeysShown(open: Boolean) {
         keysOpen = open
         if (!open) cancelSemanticCheck()

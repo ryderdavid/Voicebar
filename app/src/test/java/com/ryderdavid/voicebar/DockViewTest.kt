@@ -58,6 +58,7 @@ class DockViewTest {
             override fun onEdit(action: Bar.EditAction) { edits.add(action) }
             override fun onDeleteAll() { cleared = true }
             override fun onSwitchToGboard() { toGboard++ }
+            override fun onHideKeyboard() { talk.add("hide") }
             override fun onTypeAfterTalk() { talk.add("type") }
             override fun onSendAfterTalk() { talk.add("send") }
             override fun onDismissCommand() { talk.add("dismiss") }
@@ -129,7 +130,7 @@ class DockViewTest {
     }
 
     @Test fun atRestSevenButtonsInOneRowWithVoiceTheWideOne() {
-        assertEquals((52 * d).toInt(), dock.height)
+        assertEquals((70 * d).toInt(), dock.height)
         val order = listOf(DockView.Act.MORE, DockView.Act.SPACE_ALT, DockView.Act.CURSOR, DockView.Act.KEYBOARD, DockView.Act.MIC, DockView.Act.BACKSPACE, DockView.Act.ENTER)
         val rects = order.map { assertNotNull(dock.testItem(it), "$it") }
         rects.zipWithNext().forEach { (a, b) -> assertTrue(a.right < b.left, "⋮ · space · Cursor ABC Voice · ⌫ · ↵") }
@@ -137,7 +138,7 @@ class DockViewTest {
         assertTrue(rects.first().left < 8 * d && rects.last().right > dock.width - 8 * d, "edge to edge")
         dock.testSetBottomInset((24 * d).toInt())
         relayout()
-        assertEquals((76 * d).toInt(), dock.height, "plus the navigation area under it, in the same surface")
+        assertEquals((94 * d).toInt(), dock.height, "plus the navigation area under it, in the same surface")
     }
 
     private fun floating(collapsed: Boolean = false) {
@@ -795,7 +796,7 @@ class DockViewTest {
         assertFalse(dock.testMarks)
         assertFalse(dock.catchesEveryTouch())
         relayout()
-        assertEquals((52 * d).toInt(), dock.height, "and the window is just the bar again")
+        assertEquals((70 * d).toInt(), dock.height, "and the window is just the bar again")
     }
 
     @Test fun thePalettesPagesSwipeAcrossAndItsDotsJumpToOne() {
@@ -1641,6 +1642,47 @@ class DockViewTest {
             pullKeysDown(); relayout()
             assertTrue(dock.systemGestureExclusionRects.isEmpty(), "floating=$float: none once it's closed")
         }
+    }
+
+    private fun dragVoiceHandle(dx: Float, dy: Float, finish: Int = MotionEvent.ACTION_UP) {
+        val start = PointF(dock.width / 2f, dock.testBarTop - 9 * d)
+        val end = PointF(start.x + dx * d, start.y + dy * d)
+        touch(MotionEvent.ACTION_DOWN, start)
+        touch(MotionEvent.ACTION_MOVE, end)
+        touch(finish, end)
+    }
+
+    @Test fun handleOpensLocalKeyboardReturnsToVoiceThenDismisses() {
+        Prefs.get(activity).edit().putString(Prefs.ABC_TAP, Prefs.ABC_TAP_GBOARD).commit()
+        dock.reloadSettings()
+        relayout()
+        dragVoiceHandle(0f, -24f)
+        relayout()
+        assertEquals(DockView.Drawer.KEYS, dock.drawer)
+        assertEquals(0, toGboard)
+        assertEquals(((52 + PopKeys.DEFAULT_HEIGHT_DP) * d).toInt(), dock.height)
+        pullKeysDown(); relayout()
+        assertEquals((70 * d).toInt(), dock.height)
+        dragVoiceHandle(0f, 32f)
+        assertEquals(listOf("keys open", "keys closed", "hide"), talk)
+    }
+
+    @Test fun handleIgnoresTapsSidewaysDragsAndCancelledGestures() {
+        dragVoiceHandle(0f, 2f)
+        dragVoiceHandle(40f, 17f)
+        dragVoiceHandle(0f, -32f, MotionEvent.ACTION_CANCEL)
+        assertTrue(talk.isEmpty())
+        assertEquals(DockView.Drawer.NONE, dock.drawer)
+    }
+
+    @Test fun handleWhileDictatingUsesTheExistingPauseForTypingFlow() {
+        tap(DockView.Act.MIC); relayout()
+        idle(5000)
+        assertEquals((70 * d).toInt(), dock.height)
+        dragVoiceHandle(0f, -24f)
+        assertEquals(DockView.Drawer.KEYS, dock.drawer)
+        assertTrue("polish" in talk)
+        assertFalse("send" in talk)
     }
 
     @Test fun abcTapOpensOurKeyboardAndAHoldHandsOffToGboard() {

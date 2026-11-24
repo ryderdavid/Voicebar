@@ -902,20 +902,25 @@ class PopKeys(private val host: Host) {
     /** The keys and swipe trail share the bar's app-colored surface, without a separate card. */
     fun cardColor(pal: Palette) = pal.disc
 
+    private fun keyboardPalette(source: Palette): Palette {
+        tonalPalette?.let { if (tonalSource === source) return it }
+        tonalSource = source
+        return Palette.keyboardPalette(source).also { tonalPalette = it }
+    }
+
+    /** The same 36 × 4 dp grip marks the voice bar and the keyboard. */
+    fun drawHandle(canvas: Canvas, cx: Float, cy: Float, source: Palette, al: Float) {
+        fill.color = alpha(keyboardPalette(source).onCardinal, al * 0.45f)
+        val hw = host.dp(18f)
+        val radius = host.dp(2f)
+        canvas.drawRoundRect(cx - hw, cy - radius, cx + hw, cy + radius, radius, radius, fill)
+    }
+
     fun draw(canvas: Canvas, source: Palette, al: Float) {
         if (card.isEmpty) return
-        if (tonalSource !== source) {
-            tonalSource = source
-            tonalPalette = Palette.keyboardPalette(source)
-        }
-        val pal = tonalPalette ?: return
-        // the handle: pull it down to close, or hold it for the grip
-        if (resizing) drawGrip(canvas, pal, al) else {
-            fill.color = alpha(pal.onCardinal, al * 0.45f)
-            val hw = host.dp(18f)
-            val cx = (keysLeft + keysRight) / 2
-            canvas.drawRoundRect(cx - hw, handle.centerY() - host.dp(2f), cx + hw, handle.centerY() + host.dp(2f), host.dp(2f), host.dp(2f), fill)
-        }
+        val pal = keyboardPalette(source)
+        if (resizing) drawGrip(canvas, pal, al)
+        else drawHandle(canvas, (keysLeft + keysRight) / 2, handle.centerY(), source, al)
         drawStrip(canvas, pal, al)
         val pressedKeys = touches.values.filter { !it.done && it.choices == null && !it.swiping }.mapNotNull { it.key }.toSet()
         for (row in rows) for (k in row) if (k.kind != Kind.SPACER && k !in pressedKeys) drawKey(canvas, pal, al, k, down = false)

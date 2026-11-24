@@ -54,6 +54,7 @@ object Bar {
         fun onOffer(yes: Boolean) {}
         /** Voicebar's keyboard opened or closed (suggestions and capitals are kept up to date while it's open). */
         fun onKeysShown(open: Boolean) {}
+        fun onHideKeyboard() {}
         /**
          * A swipe across the keyboard's letters, to type as a word: its points and the a-to-z key
          * centers in the [0, 1] frame of the letter rows; [caps] 0 none, 1 a capital, 2 all capitals.

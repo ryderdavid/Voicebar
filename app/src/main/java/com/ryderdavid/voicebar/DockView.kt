@@ -275,6 +275,7 @@ class DockView(context: Context, attrs: AttributeSet?) : View(context, attrs), K
     }
 
     override fun reset() {
+        handleGesture = false
         if (padActive) endPad()
         if (talking) endTalk(cancel = true, polish = false)
         removeCallbacks(repeatRunnable)
@@ -480,6 +481,7 @@ class DockView(context: Context, attrs: AttributeSet?) : View(context, attrs), K
     private var roomFor = Drawer.NONE
     /** The drawer's room stays while a closing panel shrinks back into its pill. */
     private var drawerRoom = false
+    private val handleHeight get() = if (!floating && drawer == Drawer.NONE && !drawerRoom) dp(PopKeys.HANDLE_DP) else 0f
     private val barTop get() = when {
         freeFloat -> floatTop()
         // a settings preview of the floating pill: in the middle of its room
@@ -669,13 +671,13 @@ class DockView(context: Context, attrs: AttributeSet?) : View(context, attrs), K
         val room = drawer != Drawer.NONE || drawerRoom
         // a settings preview of the floating pill gets room above and below, for its edge and shadow
         val previewRoom = if (preview && inPill) 2 * dp(PREVIEW_ROOM_DP) else 0f
-        setMeasuredDimension(w, ((if (room) drawerPx else 0f) + floatRoom() + barH + bottomInset + previewRoom).toInt())
+        setMeasuredDimension(w, ((if (room) drawerPx else 0f) + floatRoom() + handleHeight + barH + bottomInset + previewRoom).toInt())
     }
 
     /** Transparent space above the dock surface, used for drawing and hit testing. */
     fun floatRoom(): Int = when {
         collapsed -> max(0, height - bottomInset - barH.toInt())
-        catchesEveryTouch() -> max(0, height - bottomInset - barH.toInt() - if (drawer != Drawer.NONE || drawerRoom) drawerPx.toInt() else 0)
+        catchesEveryTouch() -> max(0, height - bottomInset - barH.toInt() - handleHeight.toInt() - if (drawer != Drawer.NONE || drawerRoom) drawerPx.toInt() else 0)
         drawer != Drawer.NONE || drawerRoom -> 0
         tip != null -> tipRoom
         floatHint -> dp(FLOAT_DP).toInt()
@@ -725,7 +727,7 @@ class DockView(context: Context, attrs: AttributeSet?) : View(context, attrs), K
         val w = tipWidth()
         val h = tipHeight(t)
         val left = (a.centerX() - w / 2).coerceIn(dp(8f), width - w - dp(8f))
-        val bottom = barTop - dp(14f)
+        val bottom = barTop - handleHeight - dp(14f)
         return RectF(left, bottom - h, left + w, bottom)
     }
 
@@ -754,7 +756,7 @@ class DockView(context: Context, attrs: AttributeSet?) : View(context, attrs), K
         val h = tipHeight(t)
         val ax = a.centerX()
         val left = (ax - w / 2).coerceIn(dp(8f), width - w - dp(8f))
-        val bottom = barTop - dp(14f) + dp(10f) * (1f - e)
+        val bottom = barTop - handleHeight - dp(14f) + dp(10f) * (1f - e)
         val box = RectF(left, bottom - h, left + w, bottom)
         val r = dp(22f)
         // the control it's about: a soft ring that breathes
@@ -1465,7 +1467,7 @@ class DockView(context: Context, attrs: AttributeSet?) : View(context, attrs), K
         if (p.act != Act.KEYBOARD) return@Runnable
         consumed = true
         performHapticFeedback(HapticFeedbackConstants.LONG_PRESS)
-        abc(hold = true)
+        abc(toGboard = !abcTapGboard)
     }
 
     /**
@@ -1473,17 +1475,17 @@ class DockView(context: Context, attrs: AttributeSet?) : View(context, attrs), K
      * tap gives and which a hold is the ABC setting. Dictating, what's been said is finished first,
      * unless listening only just started: then it was probably incidental, and is thrown away.
      */
-    private fun abc(hold: Boolean) {
+    private fun abc(toGboard: Boolean) {
         val l = listener
         if (talking && SystemClock.uptimeMillis() - talkStartedAt < EARLY_KEYS_MS) {
             AppLog.log("bar", "keyboard within ${EARLY_KEYS_MS / 1000} s of listening: dictation dropped")
             endTalk(cancel = true, polish = false)
             onUsed?.invoke("abc")
             resumeAfterDrawer = false
-            if (hold != abcTapGboard) { setDrawer(Drawer.NONE); l?.onSwitchToGboard() } else setDrawer(Drawer.KEYS)
+            if (toGboard) { setDrawer(Drawer.NONE); l?.onSwitchToGboard() } else setDrawer(Drawer.KEYS)
             return
         }
-        if (hold != abcTapGboard) {
+        if (toGboard) {
             // typing is Gboard's: ABC hands the field over
             if (voice == Bar.Voice.CLEANING && !talking) l?.onTypeAfterTalk() else if (talking) {
                 endTalk(cancel = false, polish = true)
@@ -2821,13 +2823,40 @@ class DockView(context: Context, attrs: AttributeSet?) : View(context, attrs), K
     /** The press already did its thing (a hold); its release does nothing more. */
     private var consumed = false
 
+    private var handleGesture = false
+
+    /** Claim only gestures that start on the strip. Screen coordinates stay stable if the IME relayouts. */
+    private fun voiceHandleTouch(e: MotionEvent): Boolean {
+        if (e.actionMasked == MotionEvent.ACTION_DOWN) {
+            handleGesture = e.y >= barTop - handleHeight && e.y < barTop
+            if (handleGesture) {
+                downX = e.rawX
+                downY = e.rawY
+                consumed = false
+            }
+        }
+        if (!handleGesture) return false
+        when (e.actionMasked) {
+            MotionEvent.ACTION_POINTER_DOWN -> consumed = true
+            MotionEvent.ACTION_CANCEL -> handleGesture = false
+            MotionEvent.ACTION_UP -> {
+                handleGesture = false
+                val dy = e.rawY - downY
+                if (!consumed && handleHeight > 0f && abs(dy) >= dp(PopKeys.PULL_FLICK_MIN_DP) && abs(dy) > abs(e.rawX - downX)) {
+                    if (dy < 0f) abc(toGboard = false) else listener?.onHideKeyboard()
+                }
+            }
+        }
+        return true
+    }
+
     @android.annotation.SuppressLint("ClickableViewAccessibility")
     override fun onTouchEvent(e: MotionEvent): Boolean {
         if (preview) return false
         if (menuList && menuTouch(e)) return true
         if (marks && marksTouch(e)) return true
         if (picker && pickerTouch(e)) return true
-        if (keysTouch(e)) return true
+        if (voiceHandleTouch(e) || keysTouch(e)) return true
         if (e.actionMasked == MotionEvent.ACTION_DOWN && tip != null && e.y < barTop) return true
         if (e.actionMasked == MotionEvent.ACTION_UP && tip != null && e.y < barTop && pressed == null) return tipTap(e.x, e.y)
         val oy = barTop
@@ -3236,7 +3265,7 @@ class DockView(context: Context, attrs: AttributeSet?) : View(context, attrs), K
             Act.CHIP_COPY -> if (hasSelection) l?.onEdit(Bar.EditAction.COPY)
             Act.CHIP_DELETE -> l?.onEdit(Bar.EditAction.DELETE)
             Act.CURSOR -> if (talking) pauseFor(Drawer.PAD) else { onUsed?.invoke("cursor"); setDrawer(if (drawer == Drawer.PAD) Drawer.NONE else Drawer.PAD) }
-            Act.KEYBOARD -> abc(hold = false)
+            Act.KEYBOARD -> abc(toGboard = abcTapGboard)
             Act.MORE -> toggleMenu()
             Act.ENTER -> keyOf(Act.ENTER)?.let { pressExtra(it, Act.ENTER) } ?: l?.onKey(Bar.Key.ENTER, false)
             // a tap: on release, so a hold can open the tray (or, on the seven-button bar, its choices)
@@ -3289,6 +3318,7 @@ class DockView(context: Context, attrs: AttributeSet?) : View(context, attrs), K
                 val surfTop = floatRoom().toFloat()
                 fill.color = pal.disc
                 canvas.drawRect(0f, surfTop, width.toFloat(), height.toFloat(), fill)
+                if (handleHeight > 0f) keys.drawHandle(canvas, width / 2f, barTop - handleHeight / 2f, pal, 1f)
             }
         }
         if (talking && commandSaid != null && !collapsed && !vert) drawWaveOffHint(canvas, now)
@@ -4081,7 +4111,7 @@ class DockView(context: Context, attrs: AttributeSet?) : View(context, attrs), K
         val cw = dp(14f) + iw + dp(6f) + text.measureText(label) + dp(16f)
         val ch = dp(30f)
         val cx = (v.centerX()).coerceIn(cw / 2 + dp(8f), width - cw / 2 - dp(8f))
-        val bottom = barTop - dp(8f) + dp(10f) * (1f - e)
+        val bottom = barTop - handleHeight - dp(8f) + dp(10f) * (1f - e)
         tmp.set(cx - cw / 2, bottom - ch, cx + cw / 2, bottom)
         // a soft shadow, then the chip
         for (i in 1..4) {
