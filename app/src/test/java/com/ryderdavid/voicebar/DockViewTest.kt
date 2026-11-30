@@ -1,6 +1,9 @@
 package com.ryderdavid.voicebar
 
 import android.app.Activity
+import android.graphics.Bitmap
+import android.graphics.Canvas
+import android.graphics.Color
 import android.graphics.PointF
 import android.graphics.RectF
 import android.os.Looper
@@ -15,6 +18,7 @@ import org.robolectric.Robolectric
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
+import org.robolectric.annotation.GraphicsMode
 import java.time.Duration
 import kotlin.math.abs
 import kotlin.test.Test
@@ -1683,6 +1687,97 @@ class DockViewTest {
         assertEquals(DockView.Drawer.KEYS, dock.drawer)
         assertTrue("polish" in talk)
         assertFalse("send" in talk)
+    }
+
+    /** The dock drawn into a bitmap its own size, as the keyboard window shows it (nothing above it). */
+    private fun frame(): Bitmap {
+        relayout()
+        return Bitmap.createBitmap(dock.width, dock.height, Bitmap.Config.ARGB_8888).also { dock.draw(Canvas(it)) }
+    }
+
+    /**
+     * The docked surface's soft top edge: its top row a little darker than [surface] (by at most
+     * [maxDarken]) across the whole width, lighter row by row, and exactly [surface] from 1.5 dp down.
+     */
+    private fun assertSoftTopEdge(surface: Int, maxDarken: Float): Bitmap {
+        val top = assertNotNull(dock.testEdgeFadeTop(), "the docked voice bar draws its soft edge").toInt()
+        assertEquals(dock.floatRoom(), top, "at the surface's own top edge")
+        val b = frame()
+        val x = (4 * d).toInt() // clear of the centered handle
+        val rgb = listOf<(Int) -> Int>(Color::red, Color::green, Color::blue)
+        for (px in listOf(x, dock.width - 1 - x)) {
+            val edge = b.getPixel(px, top)
+            for (c in rgb) {
+                assertTrue(c(edge) < c(surface), "the top row is darker: ${Integer.toHexString(edge)} on ${Integer.toHexString(surface)}")
+                assertTrue(c(edge) >= c(surface) * (1 - maxDarken) - 1, "and barely: ${Integer.toHexString(edge)} on ${Integer.toHexString(surface)}")
+            }
+        }
+        val gone = top + kotlin.math.ceil(1.5f * d).toInt()
+        for (y in top until gone) assertTrue(Color.red(b.getPixel(x, y + 1)) >= Color.red(b.getPixel(x, y)), "fading out at row ${y - top}")
+        for (y in gone..gone + 3) assertEquals(surface, b.getPixel(x, y), "the plain surface ${y - top} px down")
+        return b
+    }
+
+    @GraphicsMode(GraphicsMode.Mode.NATIVE)
+    @Test fun theDockedVoiceBarHasASoftTopEdgeIdleAndDictating() {
+        val surface = Palette(activity).disc
+        assertSoftTopEdge(surface, 0.10f)
+        assertEquals((70 * d).toInt(), dock.height, "the bar and its handle, no taller")
+        tap(DockView.Act.MIC); dock.showListening(); idle(500)
+        assertSoftTopEdge(surface, 0.10f)
+        assertEquals((70 * d).toInt(), dock.height)
+    }
+
+    @Config(qualifiers = "+night")
+    @GraphicsMode(GraphicsMode.Mode.NATIVE)
+    @Test fun theSoftTopEdgeStaysFaintInTheDark() {
+        val pal = Palette(activity)
+        assertTrue(pal.dark)
+        assertSoftTopEdge(pal.disc, 0.20f)
+    }
+
+    @GraphicsMode(GraphicsMode.Mode.NATIVE)
+    @Test fun theSoftTopEdgeSitsOnTheAppsMatchedColor() {
+        val seed = 0xFFE8F0E0.toInt()
+        dock.setAppColor(seed)
+        idle(1000)
+        val matched = Palette.seeded(seed, Palette(activity))
+        assertFalse(matched.dark)
+        assertTrue(matched.disc != Palette(activity).disc, "a different surface than the theme's")
+        assertSoftTopEdge(matched.disc, 0.10f)
+    }
+
+    @GraphicsMode(GraphicsMode.Mode.NATIVE)
+    @Test fun theSoftTopEdgeStartsBelowATipsRoom() {
+        dock.tip = DockView.Tip("voice", "Tap Voice", "Speak into the microphone", 1, 1)
+        relayout(); idle(1000)
+        assertTrue(dock.floatRoom() > 0)
+        val b = assertSoftTopEdge(Palette(activity).disc, 0.10f)
+        val top = dock.floatRoom()
+        for (x in listOf((4 * d).toInt(), dock.width - 1 - (4 * d).toInt()))
+            assertEquals(0, Color.alpha(b.getPixel(x, top - 1)), "the tip's room above the edge stays see-through")
+    }
+
+    @GraphicsMode(GraphicsMode.Mode.NATIVE)
+    @Test fun theOpenKeyboardCursorPadFloatingAndCollapsedBarsHaveNoSoftEdge() {
+        val surface = Palette(activity).disc
+        tap(DockView.Act.KEYBOARD); relayout(); idle(1000)
+        assertEquals(DockView.Drawer.KEYS, dock.drawer)
+        assertNull(dock.testEdgeFadeTop())
+        val keys = frame()
+        val x = (4 * d).toInt()
+        for (y in 0..(3 * d).toInt()) assertEquals(surface, keys.getPixel(x, y), "the keyboard's top is its plain surface, row $y")
+        pullKeysDown(); relayout(); idle(1000)
+        assertEquals((70 * d).toInt(), dock.height, "back to the bar and its handle")
+        assertEquals(0f, dock.testEdgeFadeTop(), "and its soft edge")
+        tap(DockView.Act.CURSOR); relayout()
+        assertEquals(DockView.Drawer.PAD, dock.drawer)
+        assertNull(dock.testEdgeFadeTop(), "the cursor pad open")
+        tap(DockView.Act.CURSOR); relayout(); idle(1000)
+        floating()
+        assertNull(dock.testEdgeFadeTop(), "floating")
+        floating(collapsed = true)
+        assertNull(dock.testEdgeFadeTop(), "collapsed")
     }
 
     @Test fun abcTapOpensOurKeyboardAndAHoldHandsOffToGboard() {

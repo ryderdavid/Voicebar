@@ -3294,6 +3294,37 @@ class DockView(context: Context, attrs: AttributeSet?) : View(context, attrs), K
     private val icon = Path()
     private val tmp = RectF()
 
+    /** The docked bar's soft top edge: a shader cached with its height and alpha, rebuilt only when they change. */
+    private val edgeFadePaint = Paint().apply { style = Paint.Style.FILL }
+    private var edgeFadeHeight = -1f
+    private var edgeFadeAlpha = -1
+
+    /**
+     * Where the docked voice bar's soft top edge starts: the surface's own top (below any see-through
+     * room for a tip, the floating hint or a menu), or null where it isn't drawn. That is exactly when
+     * the pull handle shows: not floating or collapsed, nothing open above the bar.
+     */
+    private fun edgeFadeTop(): Float? =
+        if (!collapsed && !floating && drawer == Drawer.NONE && !drawerRoom) floatRoom().toFloat() else null
+
+    @VisibleForTesting internal fun testEdgeFadeTop(): Float? = edgeFadeTop()
+
+    /** Darkest on the surface's top row, gone within [EDGE_FADE_DP]; drawn inside, so nothing above the window is needed. */
+    private fun drawEdgeFade(canvas: Canvas, top: Float) {
+        val h = dp(EDGE_FADE_DP)
+        val a = if (palette.dark) EDGE_FADE_ALPHA_DARK else EDGE_FADE_ALPHA_LIGHT
+        if (h != edgeFadeHeight || a != edgeFadeAlpha) {
+            edgeFadePaint.shader = android.graphics.LinearGradient(0f, 0f, 0f, h, Color.argb(a, 0, 0, 0), Color.TRANSPARENT,
+                android.graphics.Shader.TileMode.CLAMP)
+            edgeFadeHeight = h
+            edgeFadeAlpha = a
+        }
+        canvas.save()
+        canvas.translate(0f, top)
+        canvas.drawRect(0f, 0f, width.toFloat(), h, edgeFadePaint)
+        canvas.restore()
+    }
+
     private val night get() = (resources.configuration.uiMode and android.content.res.Configuration.UI_MODE_NIGHT_MASK) ==
         android.content.res.Configuration.UI_MODE_NIGHT_YES
     /** Letter keys: white on a light panel; in the dark, a step lighter than the panel so they read. */
@@ -3318,6 +3349,7 @@ class DockView(context: Context, attrs: AttributeSet?) : View(context, attrs), K
                 val surfTop = floatRoom().toFloat()
                 fill.color = pal.disc
                 canvas.drawRect(0f, surfTop, width.toFloat(), height.toFloat(), fill)
+                edgeFadeTop()?.let { drawEdgeFade(canvas, it) }
                 if (handleHeight > 0f) keys.drawHandle(canvas, width / 2f, barTop - handleHeight / 2f, pal, 1f)
             }
         }
@@ -4390,6 +4422,10 @@ class DockView(context: Context, attrs: AttributeSet?) : View(context, attrs), K
 
     private companion object {
         const val BAR_DP = 52f
+        /** The docked bar's soft top edge: how far down it fades out, and its top row's black, light and dark. */
+        const val EDGE_FADE_DP = 1.5f
+        const val EDGE_FADE_ALPHA_LIGHT = 20
+        const val EDGE_FADE_ALPHA_DARK = 46
         /** The floating pill's gap to the screen's edges. */
         const val FLOAT_MARGIN_DP = 8f
         /** The menu list's width (less on a narrow screen). */
