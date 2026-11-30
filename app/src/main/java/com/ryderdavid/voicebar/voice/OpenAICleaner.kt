@@ -96,12 +96,12 @@ class OpenAICleaner(
                 problem = "ChatGPT answered ${response.code}" + (ClaudeCleanupRequest.errorMessage(body)?.let { ": $it" } ?: "")
                 return null to passing(response.code)
             }
-            val parsed = OpenAICleanupRequest.text(body ?: "")?.let { ClaudeCleanupRequest.parseText(it) }?.let { ClaudeCleanupRequest.dropAnswer(it, cleaned, raw) }
-                ?.let { ClaudeCleanupRequest.trimAround(it, aroundNow) }?.ifBlank { null }
+            val reply = body?.let(OpenAICleanupRequest::text)
+            val parsed = reply?.let { ClaudeCleanupRequest.cleanedReply(it, cleaned, raw, aroundNow) }
             when {
                 parsed == null -> { problem = "ChatGPT's reply wasn't the cleaned text"; notUsed(body); null to true }
                 !ClaudeCleanupRequest.plausible(parsed, cleaned, raw) -> { problem = "ChatGPT's reply was far longer than what you said"; notUsed(body); null to true }
-                else -> parsed.also { if (aroundNow != null) seam = Infill.seam(OpenAICleanupRequest.text(body ?: "")) } to false
+                else -> parsed.also { if (aroundNow != null) seam = Infill.seam(reply) } to false
             }
         }
     }

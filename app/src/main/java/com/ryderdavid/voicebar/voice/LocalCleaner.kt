@@ -14,11 +14,13 @@ import com.ryderdavid.voicebar.AppLog
  * sentence goes on).
  */
 class LocalCleaner(
-    private val context: Context,
+    context: Context,
     private val dictionary: () -> String = { "" },
     private val screen: () -> String = { "" },
     private val children: () -> Boolean = { false },
     private val sending: () -> Boolean = { false },
+    private val generate: (system: String, user: String, maxOutput: Int, timeoutMs: Long) -> LocalLm.Reply =
+        { system, user, maxOutput, timeoutMs -> LocalLm.generate(context, system, user, maxOutput, timeoutMs) },
 ) : Cleaner {
     override val service: String get() = SERVICE
 
@@ -32,8 +34,7 @@ class LocalCleaner(
     private fun run(cleaned: String, raw: String, paused: Boolean): String? {
         val screenNow = screen()
         problem = null
-        val r = LocalLm.generate(
-            context,
+        val r = generate(
             ClaudeCleanupRequest.system(dictionary(), screenNow, children(), sending = !paused && sending()),
             ClaudeCleanupRequest.user(cleaned, raw, screenNow, paused = paused),
             maxOutput(cleaned, raw),
@@ -41,7 +42,7 @@ class LocalCleaner(
         )
         val reply = r.text
         if (reply == null) { problem = r.problem; return null }
-        val parsed = ClaudeCleanupRequest.parseText(reply)?.let { ClaudeCleanupRequest.dropAnswer(it, cleaned, raw) }?.ifBlank { null }
+        val parsed = ClaudeCleanupRequest.cleanedReply(reply, cleaned, raw)
         return when {
             parsed == null -> { problem = "$SERVICE's reply wasn't the cleaned text"; notUsed(reply); null }
             !ClaudeCleanupRequest.plausible(parsed, cleaned, raw) -> { problem = "$SERVICE's reply was far longer than what you said"; notUsed(reply); null }
