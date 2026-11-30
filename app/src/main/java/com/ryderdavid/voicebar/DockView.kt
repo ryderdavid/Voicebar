@@ -3300,12 +3300,18 @@ class DockView(context: Context, attrs: AttributeSet?) : View(context, attrs), K
     private var edgeFadeAlpha = -1
 
     /**
-     * Where the docked voice bar's soft top edge starts: the surface's own top (below any see-through
-     * room for a tip, the floating hint or a menu), or null where it isn't drawn. That is exactly when
-     * the pull handle shows: not floating or collapsed, nothing open above the bar.
+     * Where the docked surface's soft top edge starts: the surface's own top (below any see-through
+     * room for a tip, the floating hint or a menu), or null where it isn't drawn. The docked voice bar
+     * (not floating or collapsed, nothing open above it, or the keyboard closing back into it) and the
+     * open tap keyboard, which is that same edge-to-edge surface even when opened from the floating
+     * pill. The cursor pad keeps its plain top.
      */
-    private fun edgeFadeTop(): Float? =
-        if (!collapsed && !floating && drawer == Drawer.NONE && !drawerRoom) floatRoom().toFloat() else null
+    private fun edgeFadeTop(): Float? {
+        if (collapsed) return null
+        val keys = drawer == Drawer.KEYS
+        val bar = !floating && drawer == Drawer.NONE && (!drawerRoom || roomFor == Drawer.KEYS)
+        return if (keys || bar) floatRoom().toFloat() else null
+    }
 
     @VisibleForTesting internal fun testEdgeFadeTop(): Float? = edgeFadeTop()
 

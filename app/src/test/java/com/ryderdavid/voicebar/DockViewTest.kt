@@ -1759,14 +1759,33 @@ class DockViewTest {
     }
 
     @GraphicsMode(GraphicsMode.Mode.NATIVE)
-    @Test fun theOpenKeyboardCursorPadFloatingAndCollapsedBarsHaveNoSoftEdge() {
+    @Test fun theOpenTapKeyboardHasTheSameSoftTopEdge() {
         val surface = Palette(activity).disc
         tap(DockView.Act.KEYBOARD); relayout(); idle(1000)
         assertEquals(DockView.Drawer.KEYS, dock.drawer)
-        assertNull(dock.testEdgeFadeTop())
-        val keys = frame()
-        val x = (4 * d).toInt()
-        for (y in 0..(3 * d).toInt()) assertEquals(surface, keys.getPixel(x, y), "the keyboard's top is its plain surface, row $y")
+        assertTrue(dock.height > (200 * d).toInt(), "the keyboard's full surface")
+        assertSoftTopEdge(surface, 0.10f)
+        // its menu takes the whole screen, see-through above the keyboard: the edge stays at the surface's top
+        val p = keysMenuKey()
+        touch(MotionEvent.ACTION_DOWN, p); touch(MotionEvent.ACTION_UP, p); relayout(); idle(1000)
+        assertTrue(dock.testMenu)
+        assertTrue(dock.floatRoom() > 0, "room above the keyboard")
+        val b = assertSoftTopEdge(surface, 0.10f)
+        assertEquals(0, Color.alpha(b.getPixel((4 * d).toInt(), dock.floatRoom() - 1)), "the room above the edge stays see-through")
+    }
+
+    @GraphicsMode(GraphicsMode.Mode.NATIVE)
+    @Test fun theTapKeyboardOpenedFromTheFloatingPillHasTheSoftTopEdgeToo() {
+        floating()
+        assertNull(dock.testEdgeFadeTop(), "the floating pill has none")
+        tap(DockView.Act.KEYBOARD); relayout(); idle(1000)
+        assertEquals(DockView.Drawer.KEYS, dock.drawer)
+        assertSoftTopEdge(Palette(activity).disc, 0.10f)
+    }
+
+    @GraphicsMode(GraphicsMode.Mode.NATIVE)
+    @Test fun theCursorPadFloatingAndCollapsedBarsHaveNoSoftEdge() {
+        tap(DockView.Act.KEYBOARD); relayout(); idle(1000)
         pullKeysDown(); relayout(); idle(1000)
         assertEquals((70 * d).toInt(), dock.height, "back to the bar and its handle")
         assertEquals(0f, dock.testEdgeFadeTop(), "and its soft edge")
