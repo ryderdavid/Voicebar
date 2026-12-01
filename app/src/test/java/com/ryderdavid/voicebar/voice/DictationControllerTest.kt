@@ -2,6 +2,7 @@ package com.ryderdavid.voicebar.voice
 
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertTrue
 
 class DictationControllerTest {
     private val events = mutableListOf<String>()
@@ -363,5 +364,76 @@ class DictationControllerTest {
         assertEquals("live:Meet on Tuesday.", events.last())
         transcriber.listener.onPartial("and bring snacks")
         assertEquals("live:Meet on Tuesday. and bring snacks", events.last())
+    }
+
+    // voicebar-16o: a cleanup that drops most of what was said is never typed, at a pause or at the end
+
+    @Test fun aFinishThatDropsMostOfTheDictationTypesItAllAsHeard() {
+        val raw = CleanupGuardTest.LONG_RAW
+        val rec = Recorder { _, _ -> CleanupGuardTest.SHORT_REPLY }
+        cleaner = rec
+        controller.start()
+        transcriber.finalText = raw
+        controller.stop(cancel = false)
+        val tail = events.takeLast(3)
+        assertTrue(tail[0].startsWith("notCleaned:"), "said first, so a swipe to send doesn't go: $tail")
+        assertTrue("left out" in tail[0], tail[0])
+        assertEquals("result:$raw", tail[1], "every word, exactly as heard")
+        assertEquals("idle", tail[2])
+        assertEquals(1, events.count { it.startsWith("result:") })
+    }
+
+    @Test fun aFinishAfterAnAcceptedPauseKeepsThePauseTextAndTheRestAsHeard() {
+        val first = "so I was looking at the kitchen remodel estimate this morning"
+        val firstClean = "So I was looking at the kitchen remodel estimate this morning."
+        val rest = CleanupGuardTest.LONG_RAW.substringAfter("this morning ")
+        val rec = Recorder { cleaned, _ -> if (cleaned.isEmpty()) firstClean else firstClean }
+        cleaner = rec
+        controller.start()
+        transcriber.listener.onPartial(first)
+        transcriber.commitText = first
+        controller.pause()
+        assertEquals("live:$firstClean", events.last(), "the pause's faithful cleanup is used")
+        transcriber.finalText = rest
+        controller.stop(cancel = false)
+        assertEquals(firstClean to rest, rec.calls.last())
+        val result = events.single { it.startsWith("result:") }
+        assertEquals("result:$firstClean $rest", result, "the accepted prefix, then the remaining raw words, nothing lost")
+        assertTrue(events.any { it.startsWith("notCleaned:") })
+    }
+
+    @Test fun aRejectedPauseLeavesTheRawWordsAndDoesNotSeedLaterCleanups() {
+        val said = CleanupGuardTest.LONG_RAW.substringBefore(" let me know")
+        var finalReply = ""
+        val rec = Recorder { cleaned, raw -> if (cleaned.isEmpty() && raw == said) CleanupGuardTest.SHORT_REPLY else finalReply }
+        cleaner = rec
+        controller.start()
+        transcriber.listener.onPartial(said)
+        transcriber.commitText = said
+        controller.pause()
+        assertEquals("live:$said", events.last(), "the shortened pause text never replaces the words")
+        assertTrue(events.none { it.startsWith("notCleaned:") }, "a pause doesn't warn; the end does")
+        val more = "let me know what you think"
+        transcriber.finalText = more
+        // the end gets everything raw again (no cleaned part), and a faithful cleanup of it is used
+        finalReply = said.replaceFirstChar { it.uppercase() } + ". Let me know what you think."
+        controller.stop(cancel = false)
+        assertEquals("" to "$said $more", rec.calls.last())
+        assertEquals(listOf("result:$finalReply", "idle"), events.takeLast(2))
+    }
+
+    @Test fun aCleanerThatReturnsTheWrongTextWhateverItIsIsCaughtHere() {
+        // a cleaner that doesn't check itself (any provider): the controller checks
+        cleaner = object : Cleaner {
+            override fun clean(raw: String) = "Sounds good."
+            override val service = "Gemma"
+        }
+        controller.start()
+        transcriber.finalText = "please move the dentist appointment to friday and pick up the dry cleaning on the way home"
+        controller.stop(cancel = false)
+        assertEquals(listOf(
+            "notCleaned:Gemma's reply left out 17 of your 17 words",
+            "result:please move the dentist appointment to friday and pick up the dry cleaning on the way home", "idle",
+        ), events.takeLast(3))
     }
 }

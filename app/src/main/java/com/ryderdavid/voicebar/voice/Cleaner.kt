@@ -158,6 +158,30 @@ object ClaudeCleanupRequest {
     /** A reply far longer than what was said is commentary or invention, not a cleanup. */
     fun plausible(result: String, cleaned: String, raw: String): Boolean =
         result.length <= (cleaned.length + raw.length) * 2 + 60
+
+    /**
+     * Why a parsed reply can't be typed for what was said, or null when it can: far longer than what
+     * was said, or leaving out words no cleanup edit explains ([CleanupGuard]). Shared by every provider.
+     */
+    fun rejection(parsed: String, cleaned: String, raw: String, service: String): String? = when {
+        !plausible(parsed, cleaned, raw) -> "$service's reply was far longer than what you said"
+        else -> CleanupGuard.problem(parsed, cleaned, raw)?.let { "$service's reply $it" }
+    }
+
+    /** Stop reasons for a reply the model finished; any other (max_tokens, refusal, pause_turn…) is cut short. */
+    private val FINISHED = setOf("end_turn", "stop_sequence")
+
+    /**
+     * Why a Claude reply is unfinished, or null when it's whole: a stop reason other than a finished
+     * turn, or a <text> that never closes without the reply saying it finished.
+     */
+    fun unfinished(response: String, reply: String?): String? {
+        val stop = stopReason(response)
+        if (stop != null && stop !in FINISHED) return stop
+        val open = reply?.indexOf("<text>") ?: -1
+        if (stop == null && open >= 0 && reply!!.indexOf("</text>", open) < 0) return "no </text>"
+        return null
+    }
     const val DEFAULT_MODEL = "claude-haiku-5-5"
 
     val SYSTEM = """
@@ -395,10 +419,15 @@ class ClaudeCleaner(
                 return null to passing(response.code)
             }
             val reply = body?.let(ClaudeCleanupRequest::replyText)
+            // a reply cut short (max_tokens, a refusal…) is never typed, however it reads (voicebar-16o)
+            ClaudeCleanupRequest.unfinished(body.orEmpty(), reply)?.let { why ->
+                problem = "Claude's reply was cut short ($why)"; notUsed(body); return null to false
+            }
             val parsed = reply?.let { ClaudeCleanupRequest.cleanedReply(it, cleaned, raw, aroundNow) }
+            val rejected = parsed?.let { ClaudeCleanupRequest.rejection(it, cleaned, raw, "Claude") }
             when {
                 parsed == null -> { problem = "Claude's reply wasn't the cleaned text"; notUsed(body); null to true }
-                !ClaudeCleanupRequest.plausible(parsed, cleaned, raw) -> { problem = "Claude's reply was far longer than what you said"; notUsed(body); null to true }
+                rejected != null -> { problem = rejected; notUsed(body); null to true }
                 else -> parsed.also { if (aroundNow != null) seam = Infill.seam(reply) } to false
             }
         }

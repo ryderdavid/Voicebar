@@ -184,10 +184,12 @@ class VoicebarService : InputMethodService(), Bar.Listener {
                     val app = currentInputEditorInfo?.packageName?.let { pkg ->
                         runCatching { packageManager.getApplicationLabel(packageManager.getApplicationInfo(pkg, 0)).toString() }.getOrNull()
                     }.orEmpty()
-                    DictationHistory.of(this@VoicebarService).add(heardAll ?: text, Dictionary.of(this@VoicebarService).applySure(text).trim(), app)
+                    val heard = heardAll ?: text
                     heardAll = null
+                    DictationHistory.of(this@VoicebarService).add(heard, Dictionary.of(this@VoicebarService).applySure(text).trim(), app)
                     bar?.dictations = DictationHistory.of(this@VoicebarService).all()
-                    AppLog.log("result", "heard " + AppLog.excerpt(heardAll ?: text) + " → " + AppLog.excerpt(text) +
+                    // what was heard, logged before it's cleared (it used to log the result twice)
+                    AppLog.log("result", "heard " + AppLog.excerpt(heard) + " → " + AppLog.excerpt(text) +
                         " toClipboard=$toClipboard field=${hasTextField()} hold=${guard.hold(endedBySilence)} live=$liveTyping")
                     if (!hasTextField()) {
                         // nowhere to type it right now: try to get back to the text box, and only then
@@ -239,6 +241,8 @@ class VoicebarService : InputMethodService(), Bar.Listener {
                 }
                 override fun onNotCleaned(why: String) {
                     CleanupProblem.save(this@VoicebarService, why)
+                    // the words go in as heard: no leftover words come out of the field for a reply not used
+                    fieldCleaner = null
                     // swiped to send: an uncleaned message isn't sent; it's typed for a look first
                     val held = sendAfterTalk
                     if (held) { sendAfterTalk = false; AppLog.log("send", "not sent: the cleanup failed ($why)") }
@@ -3412,10 +3416,14 @@ class VoicebarService : InputMethodService(), Bar.Listener {
             val t0 = System.currentTimeMillis()
             AppLog.log("cleanup", "again from the menu, start with ${cleaner.service}: " + AppLog.excerpt(raw))
             // the spoken formatting ("title case … end title case") the same way as when it was said
-            val attempt = runCatching { cleaner.clean(com.ryderdavid.voicebar.voice.SpokenFormat.mark(raw)) }
-            val result = attempt.getOrNull()?.takeIf { it.isNotBlank() }?.let { com.ryderdavid.voicebar.voice.SpokenFormat.render(it) }
+            val marked = com.ryderdavid.voicebar.voice.SpokenFormat.mark(raw)
+            val attempt = runCatching { cleaner.clean(marked) }
+            val text = attempt.getOrNull()?.takeIf { it.isNotBlank() }
+            // the same check as a dictation's: a cleanup that left words out isn't put anywhere (voicebar-16o)
+            val rejected = text?.let { com.ryderdavid.voicebar.voice.ClaudeCleanupRequest.rejection(it, "", marked, cleaner.service) }
+            val result = text?.takeIf { rejected == null }?.let { com.ryderdavid.voicebar.voice.SpokenFormat.render(it) }
             val why = if (result != null) null
-                else attempt.exceptionOrNull()?.let { com.ryderdavid.voicebar.voice.cleanupFailure(it, cleaner.service) } ?: cleaner.problem ?: "no reply from ${cleaner.service}"
+                else rejected ?: attempt.exceptionOrNull()?.let { com.ryderdavid.voicebar.voice.cleanupFailure(it, cleaner.service) } ?: cleaner.problem ?: "no reply from ${cleaner.service}"
             AppLog.log("cleanup", "again from the menu, " + (if (why == null) "ok" else "failed ($why)") + " in ${System.currentTimeMillis() - t0} ms" +
                 (result?.let { ": " + AppLog.excerpt(it) } ?: ""))
             main.post {

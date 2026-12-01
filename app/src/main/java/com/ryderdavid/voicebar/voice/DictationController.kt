@@ -168,9 +168,7 @@ class DictationController(
             val t0 = System.currentTimeMillis()
             com.ryderdavid.voicebar.AppLog.log("cleanup", "at a pause, start with ${cleaner.service}: " + com.ryderdavid.voicebar.AppLog.excerpt(raw))
             val attempt = runCatching { cleaner.cleanAtPause(before, raw) }
-            val result = attempt.getOrNull()?.takeIf { it.isNotBlank() }
-            val why = if (result != null) null
-                else attempt.exceptionOrNull()?.let { cleanupFailure(it, cleaner.service) } ?: cleaner.problem ?: "no reply from ${cleaner.service}"
+            val (result, why) = checked(attempt, cleaner, before, raw)
             com.ryderdavid.voicebar.AppLog.log("cleanup", "at a pause, " + (if (why == null) "ok" else "failed ($why)") + " in ${System.currentTimeMillis() - t0} ms" +
                 (result?.let { ": " + com.ryderdavid.voicebar.AppLog.excerpt(it) } ?: ""))
             main(Runnable {
@@ -291,9 +289,7 @@ class DictationController(
                     val t0 = System.currentTimeMillis()
                     com.ryderdavid.voicebar.AppLog.log("cleanup", "start with ${cleaner.service}: " + com.ryderdavid.voicebar.AppLog.excerpt(all))
                     val attempt = runCatching { cleaner.clean(before, raw) }
-                    val cleanedText = attempt.getOrNull()?.takeIf { it.isNotBlank() }
-                    val why = if (cleanedText != null) null
-                        else attempt.exceptionOrNull()?.let { cleanupFailure(it, cleaner.service) } ?: cleaner.problem ?: "no reply from ${cleaner.service}"
+                    val (cleanedText, why) = checked(attempt, cleaner, before, raw)
                     com.ryderdavid.voicebar.AppLog.log("cleanup", (if (why == null) "ok" else "failed ($why)") + " in ${System.currentTimeMillis() - t0} ms" +
                         (cleanedText?.let { ": " + com.ryderdavid.voicebar.AppLog.excerpt(it) } ?: ""))
                     main(Runnable {
@@ -306,6 +302,19 @@ class DictationController(
                 })
             })
         }
+    }
+
+    /**
+     * A cleanup's text, or null and why not: it failed, gave nothing, or (whichever cleaner it was)
+     * left out part of what was said ([ClaudeCleanupRequest.rejection]). A rejected text is never
+     * used, at a pause or at the end: what was said goes on as heard (voicebar-16o).
+     */
+    private fun checked(attempt: Result<String?>, cleaner: Cleaner, before: String, raw: String): Pair<String?, String?> {
+        val text = attempt.getOrNull()?.takeIf { it.isNotBlank() }
+            ?: return null to (attempt.exceptionOrNull()?.let { cleanupFailure(it, cleaner.service) } ?: cleaner.problem ?: "no reply from ${cleaner.service}")
+        val rejected = ClaudeCleanupRequest.rejection(text, before, raw, cleaner.service) ?: return text to null
+        com.ryderdavid.voicebar.AppLog.log("cleanup", "${cleaner.service}'s text not used ($rejected): " + com.ryderdavid.voicebar.AppLog.excerpt(text))
+        return null to rejected
     }
 
     private fun deliver(tagged: String) {

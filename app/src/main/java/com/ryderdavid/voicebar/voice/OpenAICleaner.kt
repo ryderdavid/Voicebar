@@ -39,6 +39,9 @@ object OpenAICleanupRequest {
         sb.toString()
     }.getOrNull()?.ifBlank { null }
 
+    /** Why the response is unfinished (status incomplete, failed…), or null when it completed or doesn't say. */
+    fun unfinished(response: String): String? = status(response)?.takeUnless { it == "completed" }
+
     /** The response's status (completed, incomplete…) and, when incomplete, why. */
     fun status(response: String): String? = runCatching {
         val o = JSONObject(response)
@@ -96,11 +99,16 @@ class OpenAICleaner(
                 problem = "ChatGPT answered ${response.code}" + (ClaudeCleanupRequest.errorMessage(body)?.let { ": $it" } ?: "")
                 return null to passing(response.code)
             }
+            // an incomplete response (max_output_tokens, content filter…) is never typed (voicebar-16o)
+            body?.let(OpenAICleanupRequest::unfinished)?.let { why ->
+                problem = "ChatGPT's reply was cut short ($why)"; notUsed(body); return null to false
+            }
             val reply = body?.let(OpenAICleanupRequest::text)
             val parsed = reply?.let { ClaudeCleanupRequest.cleanedReply(it, cleaned, raw, aroundNow) }
+            val rejected = parsed?.let { ClaudeCleanupRequest.rejection(it, cleaned, raw, service) }
             when {
                 parsed == null -> { problem = "ChatGPT's reply wasn't the cleaned text"; notUsed(body); null to true }
-                !ClaudeCleanupRequest.plausible(parsed, cleaned, raw) -> { problem = "ChatGPT's reply was far longer than what you said"; notUsed(body); null to true }
+                rejected != null -> { problem = rejected; notUsed(body); null to true }
                 else -> parsed.also { if (aroundNow != null) seam = Infill.seam(reply) } to false
             }
         }
