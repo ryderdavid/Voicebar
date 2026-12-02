@@ -74,6 +74,16 @@ class RenderApostropheCycleTest {
         shot(keys2, "2-through-apostrophe")
     }
 
+    @org.robolectric.annotation.Config(qualifiers = "night")
+    @Test fun midSwipeDark() {
+        val keys = keyboard()
+        swipeHeld(keys, "don")
+        shot(keys, "4-swiping-dark")
+        val keys2 = keyboard()
+        swipeHeld(keys2, "don'")
+        shot(keys2, "5-through-apostrophe-dark")
+    }
+
     @Test fun cycleKey() {
         val keys = keyboard()
         keys.suggestions = listOf("well", "wall", "will")

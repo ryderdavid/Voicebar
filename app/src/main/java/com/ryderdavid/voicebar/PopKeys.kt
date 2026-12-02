@@ -1132,10 +1132,14 @@ class PopKeys(private val host: Host) {
             fn -> min(r.height() / 2, keyRadius * FN_ROUNDNESS)
             else -> keyRadius
         }
+        // while swiping, the comma is the apostrophe: a magenta key, in the function keys' tone
+        val apostrophe = k === apostropheKey() && touches.values.any { it.swiping }
         val colors = when {
+            !down && apostrophe -> keyColors(pal, magenta(pal.diagonal), magenta(pal.onDiagonal))
             !down -> keyColors(pal, bg, fg)
-            // a letter, or the apostrophe a swipe went through, in the press's own color
-            k.kind == Kind.CHAR || k === apostropheKey() -> keyColors(pal, pal.pressed, pal.onPressed)
+            // the apostrophe a swipe dipped into: the press's tone, in magenta; a letter, the press's own color
+            k === apostropheKey() -> keyColors(pal, magenta(pal.pressed), magenta(pal.onPressed))
+            k.kind == Kind.CHAR -> keyColors(pal, pal.pressed, pal.onPressed)
             else -> keyColors(pal, ColorUtils.blendARGB(bg, fg, 0.16f), fg)
         }
         val saved = canvas.save()
@@ -1156,15 +1160,13 @@ class PopKeys(private val host: Host) {
         val r = k.rect
         val c = alpha(fgNow, al)
         when (k.kind) {
-            // while swiping, the comma is the apostrophe, and says so; bigger and bolder, set by its
+            // while swiping, the comma is the apostrophe, and says so, at a letter's size, set by its
             // own middle (an apostrophe sits high on its line)
             Kind.CHAR -> if (k === apostropheKey() && touches.values.any { it.swiping }) {
-                label.textSize = host.dp(40f)
+                label.textSize = host.dp(22f)
                 label.color = c
-                label.typeface = Typeface.DEFAULT_BOLD
                 label.getTextBounds("'", 0, 1, bounds)
                 canvas.drawText("'", r.centerX(), r.centerY() - bounds.exactCenterY(), label)
-                label.typeface = Typeface.DEFAULT
             } else {
                 val s = if (upper) k.label.uppercase() else k.label
                 label.textSize = host.dp(if (s.length > 1) 15f else 22f)
@@ -1204,6 +1206,17 @@ class PopKeys(private val host: Host) {
             Kind.SPACER -> Unit
         }
     }
+
+    /**
+     * [c] turned magenta: the same lightness and colorfulness, at [APOSTROPHE_HUE_OF]'s hue, so the
+     * apostrophe key is the keyboard's own tones in pink (its function-key tone, its press's tone).
+     */
+    private fun magenta(c: Int): Int = magentaCache.getOrPut(c) {
+        val lab = Palette.Lab.of(c)
+        ColorUtils.setAlphaComponent(Palette.Lab.color(lab.l, lab.c, magentaHue), Color.alpha(c))
+    }
+    private val magentaHue by lazy { Palette.Lab.of(APOSTROPHE_HUE_OF).h }
+    private val magentaCache = HashMap<Int, Int>()
 
     /** Whether the hints fit, cached for a key size and case. */
     private var hintsFitFor: Triple<Float, Float, Boolean>? = null
@@ -1474,6 +1487,8 @@ class PopKeys(private val host: Host) {
         const val FLICK_MS = 300L
         /** At most this much of Space's upper edge favors the letter directly above it. */
         const val SPACE_TOP_GUARD_DP = 6f
+        /** The apostrophe's magenta: the hue the keyboard's blues are turned to for it (a Material pink-magenta). */
+        val APOSTROPHE_HUE_OF = Color.rgb(0xB0, 0x27, 0x7F)
         /** A swipe in the comma key counts as the apostrophe below this share of its height (its top edge doesn't). */
         const val APOSTROPHE_TOP_EDGE = 0.2f
         /** The straight way into and out of the apostrophe key: points this many letter widths from the line. */
