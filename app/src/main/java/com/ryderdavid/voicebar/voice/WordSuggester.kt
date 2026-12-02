@@ -34,7 +34,11 @@ class WordSuggester(
     /** Words by use: in the usage list at least [KNOWN_FREQ] (two letters, [SHORT_KNOWN_FREQ]), not a known misspelling. */
     private val inUse = if (freqs == null) emptySet() else frequency.filter { (w, f) -> usedEnough(w, f, KNOWN_FREQ) }.keys
     /** Every word that counts as one: listed spellings and words by use. */
-    private val real: Set<String> = HashSet(valid).apply { addAll(inUse) }
+    private val real: Set<String> = HashSet(valid).apply {
+        addAll(inUse)
+        // a name Wiktionary has that's in the usage list is a name, however rare ("Abercromby")
+        if (freqs != null) addAll(cased.keys.filter { it in frequency && it.length >= 3 })
+    }
     /** What a slip may be corrected to: listed spellings, words by use of three letters up, and less common listed words ([MIN_FREQ], four letters up). */
     private val targets: Set<String> = HashSet(valid).apply {
         // two-letter words by use ("de", "st", "tv") are left alone when typed, never offered as a fix;

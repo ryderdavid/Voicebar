@@ -121,6 +121,16 @@ dependencies {
     testImplementation("com.squareup.okhttp3:mockwebserver:4.12.0")
 }
 
+// Wiktionary's names (how "English", "FYI", "iPhone" are written) are fetched again with a release
+// build when they're over 90 days old, and the word list rebuilt from them. It never fails the build:
+// offline, or without python3, the current lists stay (scripts/build-lexicon.py says why).
+val refreshLexicon = tasks.register<Exec>("refreshLexicon") {
+    workingDir = rootDir
+    commandLine("sh", "-c", "python3 scripts/build-lexicon.py --refresh 90 || echo 'lexicon: refresh skipped'")
+    isIgnoreExitValue = true
+}
+tasks.matching { it.name == "preReleaseBuild" }.configureEach { dependsOn(refreshLexicon) }
+
 composeCompiler {
     // the mapping task doesn't survive Gradle's configuration cache here, and we don't ship mappings
     includeComposeMappingFile.set(false)

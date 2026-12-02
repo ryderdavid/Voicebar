@@ -37,12 +37,18 @@ The app shows these, with the license texts the Apache and MIT licenses ask to t
   [swipe.futo.org](https://huggingface.co/datasets/futo-org/swipe.futo.org) test split (MIT).
 - **ExecuTorch 1.5.1** (Meta Platforms, Inc. and affiliates), BSD License — runs the swipe models; with **fbjni** and
   **SoLoader** (Meta), Apache License 2.0.
-- **Word list** for the keyboard's suggestions and swipe dictionary — `app/src/main/assets/words_en.txt`, the 60,000 most
-  common English words (letters and apostrophes only) in order, each with how common it is (0 to 255, in proportion to
-  the log of its frequency, as Android's dictionaries have it), taken from the `large_en` data of
+- **Word list** for the keyboard's suggestions, autocorrect and swipe dictionary — `app/src/main/assets/words_en.txt`,
+  about 112,000 English words (letters and apostrophes only) in order, each with how common it is (0 to 255, in
+  proportion to the log of its frequency), taken from the `large` English list of
   [wordfreq](https://github.com/rspeer/wordfreq) 3.1.1 by Robyn Speer, which is licensed under
-  [CC BY-SA 4.0](https://creativecommons.org/licenses/by-sa/4.0/); this list is shared under the same license.
-  "I" and its contractions, and first names that aren't also ordinary words, are capitalized.
+  [CC BY-SA 4.0](https://creativecommons.org/licenses/by-sa/4.0/); this list is shared under the same license. Its rarer
+  words are kept only where SCOWL, Wiktionary's names or our own modern list vouch for them. The derived export is
+  `tools/lexicon/wordfreq_en.tsv`; rebuild with `scripts/build-lexicon.py` (see its notes).
+- **Wiktionary** (Wiktionary contributors), via [kaikki.org](https://kaikki.org/dictionary/English/)'s Wiktextract
+  extracts of English proper names and phrases, licensed under [CC BY-SA 4.0](https://creativecommons.org/licenses/by-sa/4.0/):
+  how names, places, brands and abbreviations are written (`app/src/main/assets/casing_en.txt`, and the capitals in
+  `words_en.txt`), shared under the same license. The derived list is `tools/lexicon/wiktionary_casing_en.tsv`; a release
+  build fetches it again when it's over 90 days old (`scripts/build-lexicon.py --refresh 90`).
 
 - **SCOWL 2020.12.07** (Kevin Atkinson and contributors), the permissive SCOWL collective license
   and source notices, reproduced in full at `app/src/main/assets/licenses/scowl.txt` and accessible

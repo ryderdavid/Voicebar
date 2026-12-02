@@ -1,0 +1,26 @@
+{
+  "wiktionary": {
+    "fetched": "2026-12-02",
+    "forms": 163776,
+    "last_modified": {},
+    "license": "CC BY-SA 4.0",
+    "parts": [
+      "name",
+      "phrase",
+      "adj",
+      "noun",
+      "adv"
+    ],
+    "url": "https://kaikki.org/dictionary/English/",
+    "via": "kaikki.org"
+  },
+  "wordfreq": {
+    "exported": "2026-12-02",
+    "license": "CC BY-SA 4.0",
+    "list": "en large",
+    "min_zipf": 1.5,
+    "url": "https://github.com/rspeer/wordfreq",
+    "version": "3.1.1",
+    "words": 168302
+  }
+}
