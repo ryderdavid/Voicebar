@@ -11,7 +11,7 @@ import java.io.File
 import kotlin.test.Test
 
 /**
- * Not a check: renders Voicebar's keyboard mid-swipe (?123 as the apostrophe, lit once swiped
+ * Not a check: renders Voicebar's keyboard mid-swipe (the comma as the apostrophe, lit once swiped
  * through) and with a word entered (⋮ as the cycle key) into app/build/previews/apostrophe/.
  */
 @RunWith(RobolectricTestRunner::class)
@@ -57,9 +57,9 @@ class RenderApostropheCycleTest {
         override fun gboard() {}
     }
 
-    /** Down on [word]'s first letter and through the rest (' is ?123), still held. */
+    /** Down on [word]'s first letter and through the rest (' is the comma), still held. */
     private fun swipeHeld(keys: PopKeys, word: String) {
-        val pts = word.map { ch -> (if (ch == '\'') keys.testKind(PopKeys.Kind.PAGE) else keys.testKey(ch.toString()))!!.let { it.centerX() to it.centerY() } }
+        val pts = word.map { ch -> keys.testKey(if (ch == '\'') "," else ch.toString())!!.let { it.centerX() to it.centerY() } }
         keys.down(0, pts[0].first, pts[0].second)
         var t = 1000L
         for ((a, b) in pts.zipWithNext()) for (i in 1..6) { t += 16; keys.move(0, a.first + (b.first - a.first) * i / 6, a.second + (b.second - a.second) * i / 6, t) }

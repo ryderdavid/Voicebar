@@ -458,9 +458,9 @@ class PopKeysTest {
         assertEquals(listOf("menu", "gboard"), out)
     }
 
-    /** A finger down on [word]'s first letter, through each of its letters (' is ?123), and up on the last. */
+    /** A finger down on [word]'s first letter, through each of its letters (' is a dip to the comma), and up on the last. */
     private fun swipeThrough(word: String) {
-        val pts = word.map { if (it == '\'') center(keys.testKind(PopKeys.Kind.PAGE)!!) else center(keys.testKey(it.toString())!!) }
+        val pts = word.map { center(keys.testKey(if (it == '\'') "," else it.toString())!!) }
         keys.down(0, pts[0].first, pts[0].second)
         var time = 1000L
         for ((a, b) in pts.zipWithNext()) for (i in 1..6) {
@@ -499,33 +499,43 @@ class PopKeysTest {
         assertEquals(1, swipes.size, "swiping off: no swipe")
     }
 
-    @Test fun whileSwipingQuestion123IsTheApostropheAndItsDetourIsCut() {
+    @Test fun whileSwipingTheCommaIsTheApostropheAndItsDetourIsCut() {
         swipeThrough("hello")
-        assertEquals(listOf(false), swipeApostrophes, "no apostrophe: not through ?123")
+        assertEquals(listOf(false), swipeApostrophes, "no apostrophe: no dip to the comma")
         swipeThrough("don't")
         assertEquals(listOf(false, true), swipeApostrophes)
-        assertEquals(PopKeys.Page.LETTERS, keys.page, "?123 swiped through doesn't turn the page")
-        assertEquals(emptyList(), out, "nothing typed key by key")
+        assertEquals(emptyList(), out, "nothing typed key by key: no comma")
         val points = swipes.last().first
         // the trip down to ?123 and back is gone: the path stays in the letter rows, from d to t
         assertTrue(points.all { it.y < 1.05f }, "nothing below the letter rows: ${points.maxOf { it.y }}")
         val centers = swipes.last().second
         assertTrue(kotlin.math.abs(points.last().x - centers[2 * ('t' - 'a')]) < 0.02f && kotlin.math.abs(points.last().y - centers[2 * ('t' - 'a') + 1]) < 0.05f, "ends on t")
         assertTrue(kotlin.math.abs(points.first().x - centers[2 * ('d' - 'a')]) < 0.02f, "starts on d")
-        // only the swipe's: a tap on ?123 still turns the page
-        tapKind(PopKeys.Kind.PAGE)
-        assertEquals(PopKeys.Page.NUMBERS, keys.page)
+        // ?123 isn't the apostrophe (a swipe out to it is none), and a tap on the comma still types one
+        val (dx, dy) = center(keys.testKey("d")!!)
+        val (px, py) = center(keys.testKind(PopKeys.Kind.PAGE)!!)
+        keys.down(0, dx, dy)
+        var time = 5000L
+        for (i in 1..12) { time += 16; keys.move(0, dx + (px - dx) * i / 12, dy + (py - dy) * i / 12, time) }
+        keys.up(0, px, py, time + 16)
+        assertEquals(listOf(false, true, false), swipeApostrophes)
+        assertEquals(PopKeys.Page.LETTERS, keys.page, "a swipe out to ?123 doesn't turn the page")
+        tapKind(PopKeys.Kind.SPACE)
+        out.clear()
+        val (cx, cy) = center(keys.testKey(",")!!)
+        keys.down(0, cx, cy); keys.up(0, cx, cy)
+        assertEquals(listOf(","), out)
     }
 
-    @Test fun aSwipeOvershootingZIntoQuestion123sTopEdgeIsNoApostrophe() {
-        val z = keys.testKey("z")!!; val page = keys.testKind(PopKeys.Kind.PAGE)!!
+    @Test fun aSwipeOvershootingXIntoTheCommasTopEdgeIsNoApostrophe() {
+        val comma = keys.testKey(",")!!
         val (sx, sy) = center(keys.testKey("s")!!)
         keys.down(0, sx, sy)
         var time = 1000L
-        // s down to z, and on just past it into ?123's very top
-        val endY = page.top + page.height() * 0.1f
-        for (i in 1..12) { time += 16; keys.move(0, sx + (z.centerX() - sx) * i / 12, sy + (endY - sy) * i / 12, time) }
-        keys.up(0, z.centerX(), endY, time + 16)
+        // s down past x, just into the comma's very top
+        val endY = comma.top + comma.height() * 0.1f
+        for (i in 1..12) { time += 16; keys.move(0, sx + (comma.centerX() - sx) * i / 12, sy + (endY - sy) * i / 12, time) }
+        keys.up(0, comma.centerX(), endY, time + 16)
         assertEquals(listOf(false), swipeApostrophes)
     }
 

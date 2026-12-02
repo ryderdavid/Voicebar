@@ -21,7 +21,7 @@ import kotlin.math.min
  * handle down to put the bar back (hold it still instead and it's a grip that sets the keyboard's
  * height); ⋮ opens the bar's menu, and held, hands over to Gboard (with a word just entered, ⋮ is
  * a cycle arrow instead: a tap swaps the word for the next suggestion, and held, it opens the menu).
- * While swiping, ?123 is the apostrophe: a swipe through it spells the word with one ("we'll").
+ * While swiping, the comma is the apostrophe: a dip down to it spells the word with one ("we'll").
  * Suggestions across the top; shift (tap once, double-tap to lock) and the field's own
  * capitals; ?123 and =\< pages; hold a key for its accents or number and slide to one; slide on
  * space to move the cursor; hold ⌫ to keep deleting; a second thumb types the first thumb's key at
@@ -60,8 +60,8 @@ class PopKeys(private val host: Host) {
         /**
          * A swipe across the letters: its [points] and the a-to-z key centers ([keys], x, y pairs),
          * both in the [0, 1] frame of the letter rows. [caps]: 0 none, 1 a capital, 2 all capitals.
-         * [apostrophe]: it went through ?123, the apostrophe while swiping (that detour is already
-         * cut out of [points]).
+         * [apostrophe]: it dipped down to the comma, the apostrophe while swiping (that detour is
+         * already cut out of [points]).
          */
         fun swipe(points: List<com.ryderdavid.voicebar.swipe.SwipeDecoder.Point>, keys: FloatArray, caps: Int, apostrophe: Boolean) {}
         /** ⋮ tapped while it's the cycle key ([cycleReady]): the word just entered becomes its next suggestion. */
@@ -375,7 +375,7 @@ class PopKeys(private val host: Host) {
         val path = mutableListOf(Triple(x0, y0, android.os.SystemClock.uptimeMillis()))
         /** The finger slid off its letter: a swipe, typed as a whole word when it lifts. */
         var swiping = false
-        /** The swipe went through ?123, the apostrophe while swiping. */
+        /** The swipe dipped down to the comma, the apostrophe while swiping. */
         var apostrophe = false
         /** Came down on ⋮ while it was the cycle key: a tap cycles, a hold opens the menu. */
         var cycle = false
@@ -643,7 +643,7 @@ class PopKeys(private val host: Host) {
             host.invalidate()
         }
         if (t.swiping) {
-            // through ?123: the apostrophe, lit (and a tick) the first time the finger gets there
+            // down to the comma: the apostrophe, lit (and a tick) the first time the finger gets there
             if (!t.apostrophe && inApostrophe(x, y)) { t.apostrophe = true; host.haptic(HapticFeedbackConstants.CLOCK_TICK) }
             host.invalidate()
             return
@@ -827,7 +827,7 @@ class PopKeys(private val host: Host) {
         val w = max(1f, r - l); val h = max(1f, bottom - top)
         val keys = FloatArray(52)
         for (k in letters) { val i = k.label[0] - 'a'; keys[2 * i] = (k.rect.centerX() - l) / w; keys[2 * i + 1] = (k.rect.centerY() - top) / h }
-        // through ?123: an apostrophe, and the trip down there and back isn't part of the word's shape
+        // a dip to the comma: an apostrophe, and the trip down there and back isn't part of the word's shape
         val raw = t.path.map { (x, y, ms) -> com.ryderdavid.voicebar.swipe.SwipeDecoder.Point(x, y, ms) }
         val inKey = raw.map { inApostrophe(it.x, it.y) }
         val apostrophe = t.apostrophe || inKey.any { it }
@@ -839,17 +839,19 @@ class PopKeys(private val host: Host) {
         host.swipe(pts, keys, caps, apostrophe)
     }
 
-    /** ?123 on the letters: the apostrophe while swiping. */
+    /** The comma on the letters: the apostrophe while swiping. */
     private fun apostropheKey(): Key? = if (page != Page.LETTERS) null
-        else rows.lastOrNull()?.firstOrNull()?.takeIf { it.kind == Kind.PAGE }
+        else rows.lastOrNull()?.firstOrNull { it.kind == Kind.CHAR && it.label == "," }
 
     /**
-     * Whether a swiping finger at ([x], [y]) is on the apostrophe: in ?123, out to the screen's edge
-     * beside it and below it, but not just its top edge (a swipe overshooting z or x).
+     * Whether a swiping finger at ([x], [y]) is on the apostrophe: in the comma key (and half the gap
+     * either side of it), down to the panel's bottom, but not just its top edge (a swipe
+     * overshooting x or c).
      */
     private fun inApostrophe(x: Float, y: Float): Boolean {
         val r = apostropheKey()?.rect ?: return false
-        return x < r.right && y >= r.top + r.height() * APOSTROPHE_TOP_EDGE
+        val half = host.dp(KEY_GAP_DP) / 2
+        return x >= r.left - half && x < r.right + half && y >= r.top + r.height() * APOSTROPHE_TOP_EDGE
     }
 
     /** ⋮ is the cycle key: a word's entered with others to cycle through, on the letters. */
@@ -1154,7 +1156,16 @@ class PopKeys(private val host: Host) {
         val r = k.rect
         val c = alpha(fgNow, al)
         when (k.kind) {
-            Kind.CHAR -> {
+            // while swiping, the comma is the apostrophe, and says so; bigger and bolder, set by its
+            // own middle (an apostrophe sits high on its line)
+            Kind.CHAR -> if (k === apostropheKey() && touches.values.any { it.swiping }) {
+                label.textSize = host.dp(40f)
+                label.color = c
+                label.typeface = Typeface.DEFAULT_BOLD
+                label.getTextBounds("'", 0, 1, bounds)
+                canvas.drawText("'", r.centerX(), r.centerY() - bounds.exactCenterY(), label)
+                label.typeface = Typeface.DEFAULT
+            } else {
                 val s = if (upper) k.label.uppercase() else k.label
                 label.textSize = host.dp(if (s.length > 1) 15f else 22f)
                 label.color = c
@@ -1166,15 +1177,10 @@ class PopKeys(private val host: Host) {
                 }
             }
             Kind.PAGE -> {
-                // while swiping, ?123 is the apostrophe, and says so
-                val apostrophe = k === apostropheKey() && touches.values.any { it.swiping }
-                label.textSize = host.dp(if (apostrophe) 44f else 15f)
+                label.textSize = host.dp(15f)
                 label.color = c
                 label.typeface = Typeface.DEFAULT_BOLD
-                val text = if (apostrophe) "'" else k.label
-                // the apostrophe sits high on its line: drawn by its own middle, not the line's
-                val mid = if (apostrophe) { label.getTextBounds(text, 0, 1, bounds); bounds.exactCenterY() } else (label.ascent() + label.descent()) / 2
-                canvas.drawText(text, r.centerX(), r.centerY() - mid, label)
+                canvas.drawText(k.label, r.centerX(), r.centerY() - (label.ascent() + label.descent()) / 2, label)
                 label.typeface = Typeface.DEFAULT
             }
             // on the number pad space is a key among keys, so it says what it is: ␣
@@ -1468,7 +1474,7 @@ class PopKeys(private val host: Host) {
         const val FLICK_MS = 300L
         /** At most this much of Space's upper edge favors the letter directly above it. */
         const val SPACE_TOP_GUARD_DP = 6f
-        /** A swipe in ?123 counts as the apostrophe below this share of its height (its top edge doesn't). */
+        /** A swipe in the comma key counts as the apostrophe below this share of its height (its top edge doesn't). */
         const val APOSTROPHE_TOP_EDGE = 0.2f
         /** The straight way into and out of the apostrophe key: points this many letter widths from the line. */
         const val DETOUR_TOLERANCE_KEYS = 0.35f
