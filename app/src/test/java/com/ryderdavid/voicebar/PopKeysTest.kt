@@ -865,4 +865,133 @@ class PopKeysTest {
         keys.up(8, left.centerX(), left.centerY())
         assertEquals(listOf(manual), acceptedChoices, "an empty slot stays empty for the duration of the tap")
     }
+
+    // ---------------------------------------------------------------- the gap over Space, the strip's cells
+
+    @Test fun theLettersPageHasSixDpMoreUnderItsLastRowAndTheBottomRowNeverMoves() {
+        val z = keys.testKey("z")!!; val a = keys.testKey("a")!!; val q = keys.testKey("q")!!
+        val space = RectF(keys.testKind(PopKeys.Kind.SPACE)!!)
+        val page = RectF(keys.testKey("?123")!!)
+        assertEquals(PopKeys.ROW_GAP_DP + PopKeys.LETTER_ROW_EXTRA_GAP_DP, space.top - z.bottom, .001f)
+        assertEquals(PopKeys.ROW_GAP_DP, z.top - a.bottom, .001f)
+        assertEquals(PopKeys.ROW_GAP_DP, a.top - q.bottom, .001f)
+        assertEquals(q.height(), z.height(), .001f)
+        // ?123: the other pages keep their even rows, and Space and the page key stay exactly put
+        tapKind(PopKeys.Kind.PAGE)
+        assertEquals(PopKeys.Page.NUMBERS, keys.page)
+        val one = keys.testKey("1")!!; val at = keys.testKey("@")!!; val star = keys.testKey("*")!!
+        assertEquals(PopKeys.ROW_GAP_DP, at.top - one.bottom, .001f)
+        assertEquals(PopKeys.ROW_GAP_DP, keys.testKind(PopKeys.Kind.SPACE)!!.top - star.bottom, .001f)
+        assertEquals(space, keys.testKind(PopKeys.Kind.SPACE))
+        assertEquals(page, keys.testKey("ABC"))
+    }
+
+    @Test fun inTheGapTheLetterAboveTypesAndSpacesWholeVisibleKeyIsSpace() {
+        val space = keys.testKind(PopKeys.Kind.SPACE)!!
+        val over = "zxcvbnm".map { it.toString() }.filter { keys.testKey(it)!!.centerX().let { x -> x > space.left && x < space.right } }
+        assertTrue("n" in over && "b" in over, "n and b sit over Space: $over")
+        for (label in over) {
+            val r = keys.testKey(label)!!
+            fun at(y: Float): String { out.clear(); tapAt(r.centerX(), y); return out.single() }
+            assertEquals(label, at(r.centerY()))
+            assertEquals(label, at(r.bottom + 1f), "$label: just under its key")
+            assertEquals(label, at((r.bottom + space.top) / 2), "$label: the middle of the gap")
+            assertEquals(label, at(space.top - 0.5f), "$label: the gap's last pixel")
+            assertEquals(" ", at(space.top + 0.5f), "$label: Space's drawn top edge")
+            assertEquals(" ", at(space.top + 3f), "$label: Space's upper edge")
+        }
+        // a swipe across the bottom letters still starts and reads as a swipe
+        swipeThrough("vbnm")
+        assertEquals(1, swipes.size)
+    }
+
+    @Test fun eachSuggestionCellIsWhollyItsWordsTargetEdgeToEdge() {
+        keys.suggestions = listOf("the", "they", "them")
+        val words = listOf("they", "the", "them")
+        for (i in 0..2) {
+            val r = keys.testSlot(i)
+            for ((x, y) in listOf(r.left to r.top, r.left + 0.01f to r.bottom - 0.5f, r.right - 0.01f to r.centerY(), r.centerX() to r.top + 1f)) {
+                out.clear(); tapAt(x, y)
+                assertEquals(listOf("suggest:${words[i]}"), out, "cell $i at ($x, $y)")
+            }
+            if (i > 0) assertEquals(keys.testSlot(i - 1).right, r.left, "no seam between cells")
+        }
+        // the strip's two ends reach the screen's edge and the microphone, not past it
+        out.clear(); tapAt(-6f, keys.testSlot(0).centerY())
+        assertEquals(listOf("suggest:they"), out)
+        out.clear(); val mic = keys.testVoiceButton; tapAt(mic.left, mic.centerY())
+        assertEquals(listOf("voice"), out)
+    }
+
+    @Test fun anAcceptedSuggestionTapsOnceAndEmptyOrCanceledOnesDoNot() {
+        keys.suggestions = listOf("the", "they")
+        val mid = keys.testSlot(1); val right = keys.testSlot(2)
+        haptics.clear()
+        tapAt(mid.centerX(), mid.centerY())
+        assertEquals(listOf("suggest:the"), out)
+        assertEquals(listOf(HapticFeedbackConstants.KEYBOARD_TAP), haptics)
+        // an empty cell: nothing goes in, nothing is felt
+        out.clear(); haptics.clear()
+        tapAt(right.centerX(), right.centerY())
+        assertTrue(out.isEmpty()); assertTrue(haptics.isEmpty())
+        // slid off its cell, or canceled: nothing
+        keys.down(0, mid.centerX(), mid.centerY()); keys.move(0, right.centerX(), mid.centerY()); keys.up(0, right.centerX(), mid.centerY())
+        keys.down(0, mid.centerX(), mid.centerY()); keys.cancel(); keys.up(0, mid.centerX(), mid.centerY())
+        assertTrue(out.isEmpty()); assertTrue(haptics.isEmpty())
+        // structured choices: one tap of feel per accepted choice, the choice unchanged
+        val choice = StripChoice("made", "ma kde", 4, 10, 1, 2, 3, StripChoice.Role.AUTOMATIC)
+        keys.showStripChoices(listOf(choice))
+        tapAt(mid.centerX(), mid.centerY())
+        assertEquals(listOf(choice), acceptedChoices)
+        assertEquals(listOf(HapticFeedbackConstants.KEYBOARD_TAP), haptics)
+    }
+
+    @Test fun theStripHasThinRulesNoRestingPillAndAHeldCellLightsOnlyWhileHeld() {
+        val source = Palette(ApplicationProvider.getApplicationContext())
+        val rounds = mutableListOf<RectF>(); val rects = mutableListOf<RectF>()
+        val canvas = object : Canvas() {
+            override fun drawRoundRect(l: Float, t: Float, r: Float, b: Float, rx: Float, ry: Float, paint: Paint) { rounds += RectF(l, t, r, b) }
+            override fun drawRect(l: Float, t: Float, r: Float, b: Float, paint: Paint) { rects += RectF(l, t, r, b) }
+        }
+        val strip = RectF(keys.testSlot(0).left, keys.testSlot(0).top, keys.testSlot(2).right, keys.testSlot(2).bottom)
+        fun inStrip(r: RectF) = r.top >= strip.top && r.bottom <= strip.bottom && r.left >= strip.left && r.right <= strip.right
+        fun draw() { rounds.clear(); rects.clear(); keys.draw(canvas, source, 1f) }
+        keys.suggestions = listOf("the", "they", "them")
+        for (pending in listOf(false, true)) {
+            keys.correctionPending = pending
+            draw()
+            assertTrue(rounds.none(::inStrip), "no pill at rest (correction pending: $pending)")
+            val rules = rects.filter(::inStrip)
+            assertEquals(listOf(keys.testSlot(1).left, keys.testSlot(2).left), rules.map { it.centerX() })
+            assertTrue(rules.all { it.width() == 1f && it.height() < strip.height() }, "1 dp rules, not borders")
+        }
+        val mid = keys.testSlot(1)
+        keys.down(0, mid.centerX(), mid.centerY())
+        draw()
+        val lit = rounds.filter(::inStrip)
+        assertEquals(1, lit.size)
+        assertTrue(lit.single().left > keys.testSlot(1).left && lit.single().right < keys.testSlot(1).right)
+        keys.move(0, keys.testSlot(2).centerX(), mid.centerY())
+        draw()
+        assertTrue(rounds.none(::inStrip), "slid off, the light goes")
+        keys.up(0, keys.testSlot(2).centerX(), mid.centerY())
+        // no words: no rules either
+        keys.suggestions = emptyList()
+        draw()
+        assertTrue(rects.none(::inStrip))
+    }
+
+    @GraphicsMode(GraphicsMode.Mode.NATIVE)
+    @Test fun theGapOverSpaceRendersEmpty() {
+        val source = Palette(ApplicationProvider.getApplicationContext())
+        val top = 240f
+        val bitmap = Bitmap.createBitmap(440, 300, Bitmap.Config.ARGB_8888)
+        keys.draw(Canvas(bitmap).apply { translate(0f, top) }, source, 1f)
+        val n = keys.testKey("n")!!; val space = keys.testKind(PopKeys.Kind.SPACE)!!
+        val x = n.centerX().toInt()
+        fun alphaAt(y: Float) = android.graphics.Color.alpha(bitmap.getPixel(x, (y + top).toInt()))
+        assertTrue(alphaAt(n.centerY()) > 0, "n is drawn")
+        assertTrue(alphaAt(space.centerY()) > 0, "space is drawn")
+        for (y in (n.bottom + 1f).toInt() until (space.top - 1f).toInt()) assertEquals(0, alphaAt(y.toFloat()), "gap pixel at $y")
+    }
 }

@@ -274,13 +274,21 @@ class PopKeys(private val host: Host) {
         val top = strip.bottom + host.dp(4f)
         val bottom = card.bottom - host.dp(8f)
         val kh = (bottom - top - (rows.size - 1) * rowGap) / rows.size
+        // The letters page has a little more room under its last letter row, so z–m and Space are
+        // easier to tell apart. The bottom row keeps the size and place it has on every page (paging
+        // never moves Space or ?123); the letter rows above give up the room between them.
+        val extra = if (page == Page.LETTERS && rows.size > 1) host.dp(LETTER_ROW_EXTRA_GAP_DP) else 0f
+        val lastTop = bottom - kh
+        val upperH = if (extra == 0f) kh else (lastTop - rowGap - extra - top - (rows.size - 2) * rowGap) / (rows.size - 1)
         for ((r, row) in rows.withIndex()) {
             val flex = row.sumOf { it.flex.toDouble() }.toFloat()
             val unit = (kw - (row.size - 1) * gap) / flex
             var x = keysLeft
-            val y = top + r * (kh + rowGap)
+            val last = r == rows.lastIndex
+            val y = if (extra == 0f) top + r * (kh + rowGap) else if (last) lastTop else top + r * (upperH + rowGap)
+            val h = if (last) kh else upperH
             for (k in row) {
-                k.rect.set(x, y, x + unit * k.flex, y + kh)
+                k.rect.set(x, y, x + unit * k.flex, y + h)
                 x += unit * k.flex + gap
             }
         }
@@ -293,8 +301,8 @@ class PopKeys(private val host: Host) {
             val m = min((room - bw) / 2, host.dp(HAND_KEY_GAP_DP))
             val bx = if (hand == Hand.RIGHT) keysLeft - m - bw else keysRight + m
             for ((i, k) in handKeys.withIndex()) {
-                val y = top + (1 + i) * (kh + rowGap)
-                k.rect.set(bx, y, bx + bw, y + kh)
+                val y = top + (1 + i) * (upperH + rowGap)
+                k.rect.set(bx, y, bx + bw, y + upperH)
             }
         }
     }
@@ -342,6 +350,8 @@ class PopKeys(private val host: Host) {
         var slot = -1
         var useCapturedChoice = false
         var stripChoice: StripChoice? = null
+        /** On a suggestion with a word in it, and still over its cell: the cell shows the press. */
+        var slotLit = false
         /** Held: the choices above the key, which one's under the finger. */
         var choices: List<String>? = null
         val choiceRects = mutableListOf<RectF>()
@@ -385,12 +395,16 @@ class PopKeys(private val host: Host) {
 
     /** Low taps on the bottom letters get the gap and a small strip at Space's upper edge.
      * This is geometric, independent of word predictions; Space's center stays unchanged.
+     * The letters' reach is measured from their own bottom edge (a row gap and the guard below
+     * it), so the letters page's extra room under them goes to Space's visible key, not to them.
      */
     private fun letterAboveSpace(x: Float, y: Float): Key? {
         if (page != Page.LETTERS) return null
         val space = rows.lastOrNull()?.firstOrNull { it.kind == Kind.SPACE } ?: return null
-        if (x < space.rect.left || x >= space.rect.right ||
-            y >= space.rect.top + min(host.dp(SPACE_TOP_GUARD_DP), space.rect.height() * 0.15f)) return null
+        val guard = min(host.dp(SPACE_TOP_GUARD_DP), space.rect.height() * 0.15f)
+        val letterBottom = rows.getOrNull(2)?.firstOrNull { it.isLetter() }?.rect?.bottom ?: return null
+        val reach = min(space.rect.top + guard, letterBottom + host.dp(ROW_GAP_DP) + guard)
+        if (x < space.rect.left || x >= space.rect.right || y >= reach) return null
         var nearest: Key? = null
         var distance = Float.POSITIVE_INFINITY
         for (key in rows.getOrNull(2) ?: return null) if (key.isLetter()) {
@@ -534,6 +548,9 @@ class PopKeys(private val host: Host) {
                     t.useCapturedChoice = true
                     t.stripChoice = stripChoices.getOrNull(slotWord(t.slot))
                 }
+                // a word's whole cell lights while it's held there (an empty one doesn't)
+                t.slotLit = offer == null && t.slot >= 0 &&
+                    (if (t.useCapturedChoice) t.stripChoice != null else suggestions.getOrNull(slotWord(t.slot)) != null)
             }
             else -> {
                 val base = keyAt(x, y)
@@ -589,6 +606,13 @@ class PopKeys(private val host: Host) {
                 if (now != null) host.haptic(HapticFeedbackConstants.CLOCK_TICK)
                 host.invalidate()
             }
+            return
+        }
+        if (t.slot >= 0) {
+            // slid off its cell, the press lets go (lifting there takes nothing); back on, it's held again
+            val lit = offer == null && slots[t.slot].contains(stripX(x), y) &&
+                (if (t.useCapturedChoice) t.stripChoice != null else suggestions.getOrNull(slotWord(t.slot)) != null)
+            if (lit != t.slotLit) { t.slotLit = lit; host.invalidate() }
             return
         }
         val k = t.key ?: return
@@ -651,8 +675,9 @@ class PopKeys(private val host: Host) {
             }
             t.slot == OFFER_YES || t.slot == OFFER_NO -> if (strip.contains(stripX(x), y)) host.offer(t.slot == OFFER_YES)
             t.slot >= 0 -> if (offer == null && slots[t.slot].contains(stripX(x), y)) {
-                if (t.useCapturedChoice) t.stripChoice?.let(host::suggest)
-                else suggestions.getOrNull(slotWord(t.slot))?.let(host::suggest)
+                // one tap of feel, only when a word actually goes in (not for an empty cell)
+                if (t.useCapturedChoice) t.stripChoice?.let { host.haptic(HapticFeedbackConstants.KEYBOARD_TAP); host.suggest(it) }
+                else suggestions.getOrNull(slotWord(t.slot))?.let { host.haptic(HapticFeedbackConstants.KEYBOARD_TAP); host.suggest(it) }
             }
             t.choices != null -> t.choices?.getOrNull(t.hot)?.let { typeChar(it) }
             t.pageFrom != null -> pageSlid(t, x, y)
@@ -974,23 +999,32 @@ class PopKeys(private val host: Host) {
         canvas.drawLine(cx - 4 * d, cy + 10 * d, cx + 4 * d, cy + 10 * d, stroke)
         offer?.let { drawOffer(canvas, pal, al, it); return }
         if (suggestions.isEmpty()) return
+        // Gboard's strip: three equal cells, each wholly the word's target, parted by thin rules
+        // (not boxed); no resting pill. A held cell lights for as long as the finger is on it.
+        for (t in touches.values) if (t.slotLit && t.slot in 0..2) {
+            val r = slots[t.slot]
+            val inset = host.dp(STRIP_PRESS_INSET_DP)
+            fill.color = alpha(pal.onCardinal, al * STRIP_PRESS_ALPHA)
+            val radius = host.dp(STRIP_PRESS_RADIUS_DP)
+            canvas.drawRoundRect(r.left + inset, r.top + inset, r.right - inset, r.bottom - inset, radius, radius, fill)
+        }
+        fill.color = alpha(pal.outline, al)
+        val rule = max(1f, host.dp(1f))
+        for (i in 1..2) {
+            val x = slots[i].left
+            canvas.drawRect(x - rule / 2, strip.top + host.dp(STRIP_RULE_INSET_DP), x + rule / 2, strip.bottom - host.dp(STRIP_RULE_INSET_DP), fill)
+        }
         label.textSize = host.dp(16f)
         for (i in 0..2) {
             val word = suggestions.getOrNull(slotWord(i)) ?: continue
             val r = slots[i]
             val best = i == 1
+            // the best word is set in bold; a correction about to go in, in the accent where it reads
             label.typeface = if (best) Typeface.DEFAULT_BOLD else Typeface.DEFAULT
-            label.color = alpha(if (best && correctionPending) pal.onPressed else if (best) pal.onCenter else pal.onCardinal, al)
+            label.color = alpha(if (best && correctionPending) KeyContrast.inkFor(pal.pressed, pal.disc) else pal.onCardinal, al)
             var shown = word
             while (shown.length > 1 && label.measureText(shown) > r.width() - host.dp(28f)) shown = shown.dropLast(1)
             if (shown != word) shown = shown.dropLast(1) + "…"
-            // the best word sits in a filled pill (Expressive's emphasis), so no dividers are needed
-            if (best) {
-                val hw = min(r.width() / 2 - host.dp(4f), label.measureText(shown) / 2 + host.dp(16f))
-                val hh = min(r.height() / 2 - host.dp(5f), host.dp(15f))
-                fill.color = alpha(if (correctionPending) pal.pressed else pal.center, al)
-                canvas.drawRoundRect(r.centerX() - hw, r.centerY() - hh, r.centerX() + hw, r.centerY() + hh, hh, hh, fill)
-            }
             canvas.drawText(shown, r.centerX(), r.centerY() - (label.ascent() + label.descent()) / 2, label)
         }
         label.typeface = Typeface.DEFAULT
@@ -1326,6 +1360,14 @@ class PopKeys(private val host: Host) {
         const val STRIP_DP = 40f
         const val KEY_GAP_DP = 5f
         const val ROW_GAP_DP = 8f
+        /** The letters page's extra room under its last letter row (z–m), over Space. */
+        const val LETTER_ROW_EXTRA_GAP_DP = 6f
+        /** The suggestion strip's rules between its cells: 1 dp, this far in from its top and bottom. */
+        const val STRIP_RULE_INSET_DP = 10f
+        /** A held suggestion cell's light: inset from the cell, its corners, and its strength. */
+        const val STRIP_PRESS_INSET_DP = 3f
+        const val STRIP_PRESS_RADIUS_DP = 10f
+        const val STRIP_PRESS_ALPHA = 0.12f
         /**
          * A key's corner radius for a keyboard [widthDp] wide, as Gboard picks it (its default theme's
          * style sheets): 6 dp on a narrow phone keyboard, 8 on most phones, 10 on a foldable's or small
