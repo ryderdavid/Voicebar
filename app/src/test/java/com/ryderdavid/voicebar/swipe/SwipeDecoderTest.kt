@@ -45,9 +45,10 @@ class SwipeDecoderTest {
             val flat = f.getJSONArray("logp").floats()
             val logp = Array(SwipeDecoder.T_OUT) { t -> FloatArray(27) { flat[t * 27 + it] } }
             val got = SwipeDecoder.search(logp, lexicon, params, 3).map { it.word }
-            // the reference shows a node's commonest spelling; here, with no apostrophe swiped, "its"
-            // (179) is shown over "it's" (188), as their frequencies are too close to assume one
-            val want = f.getJSONArray("expect").let { a -> List(a.length()) { a.getString(it) } }.map { if (it == "it's") "its" else it }
+            // the reference shows a node's commonest spelling, at that spelling's frequency; here, with no
+            // apostrophe swiped, "its" is shown over "it's" (their frequencies are too close to assume
+            // one) and weighed at its own 179, not 188, which puts "his" just ahead of it
+            val want = f.getJSONArray("expect").let { a -> List(a.length()) { a.getString(it) } }.map { if (it == "it's") "his" else it }
             assertEquals(want, got, f.getString("word"))
             if (got.firstOrNull()?.replace("'", "").equals(f.getString("word").replace("'", ""), ignoreCase = true)) right++
         }
@@ -83,6 +84,20 @@ class SwipeDecoderTest {
         val wall = SwipeDecoder.search(spelled("wall"), lex, p, 1, true).first()
         assertEquals("wall", wall.word)
         assertEquals(null, wall.other)
+    }
+
+    @Test fun aRareApostropheSpellingDoesntBorrowItsPlainTwinsFrequency() {
+        // "is" and the stray "i's" share a node; "I'd" is its own. A swipe through the apostrophe that
+        // reads a little more like s than d must still give "I'd": "i's" is weighed as the rare thing it is
+        val lex = SwipeDecoder.Lexicon(sequenceOf("is" to 224, "i's" to 35, "id" to 106, "I'd" to 142))
+        val logp = Array(SwipeDecoder.T_OUT) { t ->
+            FloatArray(27) { c -> if (c == SwipeDecoder.BLANK) -0.01f else -20f }.also { r ->
+                if (t == 4) { r['i' - 'a'] = -0.01f; r[SwipeDecoder.BLANK] = -10f }
+                if (t == 10) { r['s' - 'a'] = -0.5f; r['d' - 'a'] = -1.2f; r[SwipeDecoder.BLANK] = -10f }
+            }
+        }
+        val p = SwipeDecoder.Params(0.5949, 0.0134, 0.7271, 0.1902, 1.2727)
+        assertEquals("I'd", SwipeDecoder.spellings(SwipeDecoder.search(logp, lex, p, 4, true), true).first().word)
     }
 
     @Test fun throughTheApostropheTheWordsWithOneComeFirst() {

@@ -153,6 +153,16 @@ object SwipeDecoder {
             return if (apostrophe || aposFreq[n] - plainFreq[n] > PLAIN_MARGIN) a else p
         }
 
+        /**
+         * How common the spelling [spelling] picks is: its own frequency, not the node's best. "is"
+         * (224) and the list's stray "i's" (35) share a node; swiped through the apostrophe, "i's" must
+         * be weighed as the rare thing it is, not borrow "is"'s place above "I'd" (142).
+         */
+        internal fun spellingFreq(n: Int, apostrophe: Boolean): Int {
+            val w = spelling(n, apostrophe) ?: return freq[n]
+            return when (w) { apos[n] -> aposFreq[n]; plain[n] -> plainFreq[n]; else -> freq[n] }
+        }
+
         /** Node [n]'s other spelling (the one [spelling] didn't pick), if it has two. */
         internal fun otherSpelling(n: Int, apostrophe: Boolean): String? {
             val p = plain[n] ?: return null
@@ -305,7 +315,7 @@ object SwipeDecoder {
         return beams.mapNotNull { (node, s) ->
             val w = lex.spelling(node, apostrophe) ?: return@mapNotNull null
             val len = lex.depth(node)
-            Candidate(w, lse(s[0], s[1]) / len.toDouble().pow(p.gamma) + p.lambda * lex.freq(node) + p.beta * len, lex.otherSpelling(node, apostrophe))
+            Candidate(w, lse(s[0], s[1]) / len.toDouble().pow(p.gamma) + p.lambda * lex.spellingFreq(node, apostrophe) + p.beta * len, lex.otherSpelling(node, apostrophe))
         }.sortedByDescending { it.score }.take(n)
     }
 }
