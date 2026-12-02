@@ -22,6 +22,8 @@ object Secrets {
     const val ANTHROPIC = "anthropic_api_key"
     /** Optional: cleanup with GPT-6 Luna instead of (or as well as) Claude. */
     const val OPENAI = "openai_api_key"
+    /** Optional, opt-in: AssemblyAI Dictation finishes dictations from their recording (voicebar-6z8). */
+    const val ASSEMBLYAI = "assemblyai_api_key"
 
     private const val KEY_ALIAS = "voicebar_secrets"
     private const val PREFIX = "secret_"

@@ -208,6 +208,9 @@ object Prefs {
     const val DEFAULT_LOCAL_CLEANUP = LOCAL_CLEANUP_FALLBACK
 
     const val DEFAULT_CLEANUP = true
+    /** Opt-in: send each dictation's recording to AssemblyAI Dictation at Finish (audio leaves the phone). Off by default. */
+    const val ASSEMBLYAI_DICTATION = "assemblyai_dictation"
+    const val DEFAULT_ASSEMBLYAI_DICTATION = false
     const val DEFAULT_VOICE_LIVE = true
     const val DEFAULT_MILLENNIAL = false
     const val DEFAULT_SILENCE_TIMEOUT = 10 // seconds of quiet before hands-free dictation finishes

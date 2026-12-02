@@ -763,6 +763,7 @@ private fun CleanupPage(onBack: () -> Unit, openLogs: () -> Unit = {}) {
     val (sendFinder, setSendFinder) = boolPref(Prefs.SEND_FINDER, Prefs.DEFAULT_SEND_FINDER)
     val (sendCheck, setSendCheck) = boolPref(Prefs.SEND_CHECK, Prefs.DEFAULT_SEND_CHECK)
     val (sendHold, setSendHold) = boolPref(Prefs.SEND_HOLD, Prefs.DEFAULT_SEND_HOLD)
+    val (assembly, setAssembly) = boolPref(Prefs.ASSEMBLYAI_DICTATION, Prefs.DEFAULT_ASSEMBLYAI_DICTATION)
     var keysVersion by remember { mutableIntStateOf(0) }
     var editing by remember { mutableStateOf<String?>(null) }
     var model by remember { mutableStateOf(CleanupModels.chosen(context)) }
@@ -770,6 +771,7 @@ private fun CleanupPage(onBack: () -> Unit, openLogs: () -> Unit = {}) {
     @Suppress("UNUSED_EXPRESSION") keysVersion
     val hasClaude = Secrets.has(context, Secrets.ANTHROPIC)
     val hasOpenAI = Secrets.has(context, Secrets.OPENAI)
+    val hasAssembly = Secrets.has(context, Secrets.ASSEMBLYAI)
     val localRows = LocalCleanupRows(enabled = cleanup)
 
     SettingsPage(stringResource(R.string.page_cleanup), onBack) {
@@ -803,6 +805,26 @@ private fun CleanupPage(onBack: () -> Unit, openLogs: () -> Unit = {}) {
             },
         ))
         group(R.string.local_cleanup_group, localRows)
+        group(R.string.assemblyai_group, listOf<@Composable () -> Unit>(
+            {
+                SettingRow(
+                    stringResource(R.string.voice_assemblyai_key),
+                    stringResource(if (hasAssembly) R.string.voice_key_saved_summary else R.string.voice_assemblyai_summary),
+                    enabled = cleanup,
+                    leading = { RowIcon(Icons.Rounded.Key, cs.surfaceContainerHighest, cs.onSurfaceVariant) },
+                    trailing = { if (hasAssembly) KeyBadge(true) },
+                    onClick = { editing = Secrets.ASSEMBLYAI },
+                )
+            },
+            {
+                // opt-in only: the summary says plainly that the audio leaves the phone
+                SwitchRow(
+                    stringResource(R.string.assemblyai_dictation),
+                    stringResource(if (hasAssembly) R.string.assemblyai_dictation_summary else R.string.assemblyai_needs_key),
+                    assembly && hasAssembly, enabled = cleanup && hasAssembly, onChange = setAssembly,
+                )
+            },
+        ))
         group(R.string.send_finder_group, listOf<@Composable () -> Unit>(
             { SwitchRow(stringResource(R.string.send_hold), stringResource(if (sendHold) R.string.send_hold_on else R.string.send_hold_off), sendHold, onChange = setSendHold) },
             {
@@ -839,8 +861,8 @@ private fun CleanupPage(onBack: () -> Unit, openLogs: () -> Unit = {}) {
 
     editing?.let { name ->
         KeyDialog(
-            title = stringResource(if (name == Secrets.OPENAI) R.string.voice_openai_key else R.string.voice_anthropic_key),
-            help = stringResource(if (name == Secrets.OPENAI) R.string.voice_openai_help else R.string.voice_anthropic_help),
+            title = stringResource(when (name) { Secrets.OPENAI -> R.string.voice_openai_key; Secrets.ASSEMBLYAI -> R.string.voice_assemblyai_key; else -> R.string.voice_anthropic_key }),
+            help = stringResource(when (name) { Secrets.OPENAI -> R.string.voice_openai_help; Secrets.ASSEMBLYAI -> R.string.voice_assemblyai_help; else -> R.string.voice_anthropic_help }),
             has = Secrets.has(context, name),
             onSave = { v ->
                 if (!Secrets.put(context, name, v)) Toast.makeText(context, R.string.voice_key_failed, Toast.LENGTH_LONG).show()
