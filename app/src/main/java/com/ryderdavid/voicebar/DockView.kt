@@ -1424,6 +1424,16 @@ class DockView(context: Context, attrs: AttributeSet?) : View(context, attrs), K
         }
         override fun handChanged(hand: PopKeys.Hand?) { saveHand(hand); invalidate() }
         override fun offer(yes: Boolean) { listener?.onOffer(yes) }
+        // the cursor pad (space held): the voice bar's pad, over the letters
+        override fun stickStart() { listener?.onStickStart() }
+        override fun stickStep(cols: Int, lines: Int, selecting: Boolean) { listener?.onStickStep(cols, lines, selecting) }
+        override fun stickTap() { listener?.onStickTap() }
+        override fun stickSelect() { listener?.onStickSelect() }
+        override fun stickEnd() { listener?.onStickEnd() }
+        override fun edit(action: Bar.EditAction) { listener?.onEdit(action) }
+        override fun hasSelection() = this@DockView.hasSelection
+        override fun canPaste() = this@DockView.canPaste
+        override fun string(res: Int): String = context.getString(res)
     })
 
     override var keySuggestions: List<String>

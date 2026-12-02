@@ -37,6 +37,7 @@ class PopKeysTest {
     private val evidence = mutableListOf<TapEvidence>()
     private val acceptedChoices = mutableListOf<StripChoice>()
     private var lastGrid: com.ryderdavid.voicebar.voice.KeyGrid? = null
+    private var selection = false
 
     @Before fun setUp() {
         keys = PopKeys(object : PopKeys.Host {
@@ -61,6 +62,14 @@ class PopKeysTest {
                 swipes += Triple(points, keys, caps); swipeApostrophes += apostrophe
             }
             override fun cycle() { out += "cycle" }
+            override fun stickStart() { out += "stick:start" }
+            override fun stickStep(cols: Int, lines: Int, selecting: Boolean) { out += "stick:$cols,$lines${if (selecting) ",sel" else ""}" }
+            override fun stickTap() { out += "stick:tap" }
+            override fun stickSelect() { out += "stick:select" }
+            override fun stickEnd() { out += "stick:end" }
+            override fun edit(action: Bar.EditAction) { out += "edit:$action" }
+            override fun hasSelection() = selection
+            override fun canPaste() = true
             override fun letterTap(tap: com.ryderdavid.voicebar.voice.Tap, grid: com.ryderdavid.voicebar.voice.KeyGrid) { letterTaps += tap; lastGrid = grid }
             override fun keysHeight() = height
             override fun resizeTo(dp: Float, done: Boolean) { height = dp; resizes += dp to done }
@@ -576,6 +585,59 @@ class PopKeysTest {
         tapKind(PopKeys.Kind.MENU)
         keys.down(0, x, y); elapse(); keys.up(0, x, y)
         assertEquals(listOf("menu", "gboard"), out)
+    }
+
+    @Test fun holdingSpaceOpensTheCursorPadAndTheSameFingerDrivesIt() {
+        val (sx, sy) = center(keys.testKind(PopKeys.Kind.SPACE)!!)
+        keys.down(0, sx, sy)
+        elapse() // held still: the pad
+        assertEquals(PopKeys.Page.CURSOR, keys.page)
+        assertEquals(listOf("stick:start"), out, "no space typed; the pad started")
+        // still down: the drag moves the cursor, 8 a column (here dp = px)
+        keys.move(0, sx + 17f, sy)
+        assertEquals("stick:2,0", out.last())
+        keys.up(0, sx + 17f, sy)
+        assertEquals(listOf("stick:start", "stick:2,0", "stick:tap", "stick:end"), out)
+        assertEquals(PopKeys.Page.CURSOR, keys.page, "let go: the pad stays")
+        // the bottom row is still there; ABC goes back to the letters
+        assertNotNull(keys.testKind(PopKeys.Kind.SPACE))
+        tap("ABC")
+        assertEquals(PopKeys.Page.LETTERS, keys.page)
+    }
+
+    @Test fun theCursorPadsArrowsStepAndItsHoldSelectsAndItsChipsEdit() {
+        val (sx, sy) = center(keys.testKind(PopKeys.Kind.SPACE)!!)
+        keys.down(0, sx, sy); elapse(); keys.up(0, sx, sy)
+        out.clear()
+        val pad = keys.testCursorPad
+        assertTrue(!pad.isEmpty && pad.bottom <= keys.testKind(PopKeys.Kind.SPACE)!!.top, "the pad over the bottom row")
+        // a tap at its right edge: one step right
+        keys.down(1, pad.right - 12f, pad.centerY()); keys.up(1, pad.right - 12f, pad.centerY())
+        assertEquals(listOf("stick:start", "stick:1,0", "stick:end"), out)
+        // held still, then dragged: a selection
+        out.clear()
+        keys.down(2, pad.centerX(), pad.centerY()); elapse()
+        keys.move(2, pad.centerX() - 9f, pad.centerY())
+        keys.up(2, pad.centerX() - 9f, pad.centerY())
+        assertEquals(listOf("stick:start", "stick:select", "stick:-1,0,sel", "stick:end"), out)
+        // the chips: cut needs a selection
+        out.clear()
+        fun chip(i: Int) { val r = keys.testPadChip(i); keys.down(3, r.centerX(), r.centerY()); keys.up(3, r.centerX(), r.centerY()) }
+        chip(1)
+        assertEquals(emptyList(), out, "nothing selected: no cut")
+        selection = true
+        chip(1); chip(0); chip(3)
+        assertEquals(listOf("edit:CUT", "edit:SELECT_ALL", "edit:PASTE"), out)
+    }
+
+    @Test fun slidingOnSpaceStillMovesTheCursorAndNeverOpensThePad() {
+        val (sx, sy) = center(keys.testKind(PopKeys.Kind.SPACE)!!)
+        keys.down(0, sx, sy)
+        keys.move(0, sx - 40f, sy, android.os.SystemClock.uptimeMillis() + 400)
+        elapse()
+        keys.up(0, sx - 40f, sy)
+        assertEquals(PopKeys.Page.LETTERS, keys.page)
+        assertTrue(out.isNotEmpty() && out.all { it == "LEFT+" }, "$out")
     }
 
     @Test fun theGapsBetweenKeysStillType() {

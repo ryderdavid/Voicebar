@@ -22,6 +22,8 @@ import kotlin.math.min
  * height); ⋮ opens the bar's menu, and held, hands over to Gboard (with a word just entered, ⋮ is
  * a cycle arrow instead: a tap swaps the word for the next suggestion, and held, it opens the menu).
  * While swiping, the comma is the apostrophe: a dip down to it spells the word with one ("we'll").
+ * Hold space for the cursor pad (the voice bar's, over the letters): drag to move, hold to select,
+ * and the edit chips above it; ABC goes back to the letters.
  * Suggestions across the top; shift (tap once, double-tap to lock) and the field's own
  * capitals; ?123 and =\< pages; hold a key for its accents or number and slide to one; slide on
  * space to move the cursor; hold ⌫ to keep deleting; a second thumb types the first thumb's key at
@@ -80,9 +82,24 @@ class PopKeys(private val host: Host) {
         fun handChanged(hand: Hand?) {}
         /** The strip's offer ([offer]) was answered: yes, or ✕. */
         fun offer(yes: Boolean) {}
+        /** The cursor pad (space held), as the voice bar's pad drives it: a drag started, moved, ended. */
+        fun stickStart() {}
+        fun stickStep(cols: Int, lines: Int, selecting: Boolean) {}
+        /** A drag let go (not selecting): the cursor goes where it was aimed. */
+        fun stickTap() {}
+        /** Held still: a selection starts at the cursor. */
+        fun stickSelect() {}
+        fun stickEnd() {}
+        /** One of the cursor pad's chips: select all, cut, copy, paste, delete. */
+        fun edit(action: Bar.EditAction) {}
+        fun hasSelection(): Boolean = false
+        fun canPaste(): Boolean = true
+        /** An app string (the pad's labels). */
+        fun string(res: Int): String = ""
     }
 
-    enum class Page { LETTERS, NUMBERS, SYMBOLS, PAD }
+    /** [CURSOR]: the cursor pad (space held) in the letters' place, over the bottom row. */
+    enum class Page { LETTERS, NUMBERS, SYMBOLS, PAD, CURSOR }
     /** A field for numbers, by what it takes: its number pad's extra keys differ. */
     enum class Pad { NUMBER, PHONE, DATETIME }
     enum class Shift { OFF, ONCE, LOCK }
@@ -204,6 +221,9 @@ class PopKeys(private val host: Host) {
     private val strip = RectF()
     private val voiceButton = RectF()
     private val slots = List(3) { RectF() }
+    /** The cursor pad's chips (select all, cut, copy, paste, delete) and the pad, on [Page.CURSOR]. */
+    private val padChips = List(5) { RectF() }
+    private val cursorPad = RectF()
     private var rows: List<List<Key>> = emptyList()
     private var cachedLetterGrid: com.ryderdavid.voicebar.voice.KeyGrid? = null
     /** Where the keys are across the panel: all of it, or one-handed, the part against [hand]'s edge. */
@@ -250,6 +270,9 @@ class PopKeys(private val host: Host) {
                 listOf(Key(Kind.PAGE, "=\\<", flex = 1.5f, to = Page.SYMBOLS)) + chars("*\"':;!?") + back,
                 listOf(Key(Kind.PAGE, "ABC", flex = 1.3f, to = Page.LETTERS), menu, Key(Kind.CHAR, ","), space, Key(Kind.CHAR, "."), enter),
             )
+            // the cursor pad takes the three rows' room (laid out in [layout]); the bottom row stays
+            Page.CURSOR -> listOf(emptyList(), emptyList(), emptyList(),
+                listOf(Key(Kind.PAGE, "ABC", flex = 1.3f, to = Page.LETTERS), menu, Key(Kind.CHAR, ","), space, Key(Kind.CHAR, "."), enter))
             Page.SYMBOLS -> listOf(
                 chars("~`|•√π÷×¶∆"),
                 chars("£¢€¥^°={}\\"),
@@ -291,7 +314,7 @@ class PopKeys(private val host: Host) {
         // The letters page has a little more room under its last letter row, so z–m and Space are
         // easier to tell apart. The bottom row keeps the size and place it has on every page (paging
         // never moves Space or ?123); the letter rows above give up the room between them.
-        val extra = if (page == Page.LETTERS && rows.size > 1) host.dp(LETTER_ROW_EXTRA_GAP_DP) else 0f
+        val extra = if ((page == Page.LETTERS || page == Page.CURSOR) && rows.size > 1) host.dp(LETTER_ROW_EXTRA_GAP_DP) else 0f
         val lastTop = bottom - kh
         val upperH = if (extra == 0f) kh else (lastTop - rowGap - extra - top - (rows.size - 2) * rowGap) / (rows.size - 1)
         for ((r, row) in rows.withIndex()) {
@@ -305,6 +328,15 @@ class PopKeys(private val host: Host) {
                 k.rect.set(x, y, x + unit * k.flex, y + h)
                 x += unit * k.flex + gap
             }
+        }
+        // the cursor pad: its chips where the suggestions are, the pad down to the bottom row
+        for (r in padChips) r.setEmpty()
+        cursorPad.setEmpty()
+        if (page == Page.CURSOR) {
+            val cg = host.dp(8f)
+            val cw = (keysRight - keysLeft - (padChips.size - 1) * cg) / padChips.size
+            for ((i, r) in padChips.withIndex()) r.set(keysLeft + i * (cw + cg), strip.top + host.dp(2f), keysLeft + i * (cw + cg) + cw, strip.bottom - host.dp(2f))
+            cursorPad.set(keysLeft, top, keysRight, lastTop - rowGap)
         }
         // one-handed: its two keys stacked in the room beside the letters, against them (on a wide
         // screen the room is wide, and the far edge is out of reach), level with the middle rows
@@ -380,6 +412,12 @@ class PopKeys(private val host: Host) {
         var apostrophe = false
         /** Came down on ⋮ while it was the cycle key: a tap cycles, a hold opens the menu. */
         var cycle = false
+        /** On the cursor pad (or space held into it), and on which of its chips. */
+        var onPad = false
+        var chip = -1
+        /** Where the finger is now (the cursor pad's other fingers take over from here). */
+        var nowX = x0
+        var nowY = y0
         /** Physical key and layout when the contact began, even when predictions choose another key. */
         var base: Key? = null
         var grid: KeyGrid? = null
@@ -442,7 +480,7 @@ class PopKeys(private val host: Host) {
         val all = rows.flatten().filter { it.kind != Kind.SPACER }
         // inside a key, else the nearest one (the gaps between keys still type)
         all.firstOrNull { it.rect.contains(x, y) }?.let { return it }
-        if (y < (rows.firstOrNull()?.firstOrNull()?.rect?.top ?: 0f) - host.dp(4f)) return null
+        if (y < (rows.firstOrNull { it.isNotEmpty() }?.firstOrNull()?.rect?.top ?: 0f) - host.dp(4f)) return null
         // beside a row (its end spacer, the card's margin, out to the screen's edge): that row's end key
         val ends = HashSet<Key>()
         for (row in rows) row.filter { it.kind != Kind.SPACER }.let { r -> r.firstOrNull()?.let { if (x < it.rect.left) ends += it }; r.lastOrNull()?.let { if (x > it.rect.right) ends += it } }
@@ -553,6 +591,12 @@ class PopKeys(private val host: Host) {
                 // held still, it turns into the grip
                 host.post(t.hold, HANDLE_HOLD_MS)
             }
+            page == Page.CURSOR && padChips.any { it.contains(x, y) } -> {
+                t.chip = padChips.indexOfFirst { it.contains(x, y) }
+                if (chipEnabled(t.chip)) host.haptic(HapticFeedbackConstants.KEYBOARD_TAP)
+            }
+            page == Page.CURSOR && cursorPad.contains(x, y) -> padDown(t, x, y, arrows = true)
+            page == Page.CURSOR && y < cursorPad.top -> Unit
             voiceButton.contains(x.coerceIn(keysLeft, keysRight - 0.5f), y) && !inRoom(x) -> {
                 t.onVoice = true
                 host.haptic(HapticFeedbackConstants.KEYBOARD_TAP)
@@ -597,6 +641,8 @@ class PopKeys(private val host: Host) {
                         t.useCapturedChoice = structuredSuggestions
                         t.stripChoice = stripChoices.firstOrNull().takeIf { offer == null }
                         host.spacePressed()
+                        // held still: the cursor pad
+                        if (page != Page.PAD) host.post(t.hold, SPACE_HOLD_MS)
                     }
                     Kind.MENU -> { t.cycle = cycleShown; host.post(t.hold, HOLD_MS) }
                     else -> Unit
@@ -608,6 +654,9 @@ class PopKeys(private val host: Host) {
 
     fun move(id: Int, x: Float, y: Float, time: Long = android.os.SystemClock.uptimeMillis(), screenY: Float = y) {
         val t = touches[id] ?: return
+        t.nowX = x; t.nowY = y
+        if (t.onPad) { if (id == padTouch) padMove(x, y); return }
+        if (t.chip >= 0) return
         if (t.resizing) { resizeTo(t, screenY, done = false); return }
         if (t.onHandle) {
             // moved before the hold: a pull, as ever
@@ -660,6 +709,8 @@ class PopKeys(private val host: Host) {
             // a quick flick right is the next word (lifting decides); held, slow, leftward, or with no
             // word to put in, a slide moves the cursor, from where the finger came down
             val mayFlick = x > t.x0 && time - t.downAt < FLICK_MS && flickWord(t) != null
+            // moving isn't holding still: no cursor pad
+            if (abs(x - t.x0) > host.dp(SLIDE_START_DP) || abs(y - t.y0) > host.dp(SLIDE_START_DP)) host.cancel(t.hold)
             if (!t.sliding && abs(x - t.x0) > host.dp(SLIDE_START_DP) && !mayFlick) { t.sliding = true; t.slideX = t.x0 }
             if (t.sliding) {
                 val step = host.dp(SLIDE_STEP_DP)
@@ -688,6 +739,8 @@ class PopKeys(private val host: Host) {
         host.cancel(t.hold)
         host.cancel(t.repeat)
         when {
+            t.onPad -> padUp(t)
+            t.chip >= 0 -> if (padChips[t.chip].contains(x, y)) chipTap(t.chip)
             t.onVoice -> if (!inRoom(x) && voiceButton.contains(x.coerceIn(keysLeft, keysRight - 0.5f), y)) host.voice()
             t.swiping -> { t.path += Triple(x, y, time); sendSwipe(t) }
             t.resizing -> resizeTo(t, screenY, done = true)
@@ -742,6 +795,7 @@ class PopKeys(private val host: Host) {
         for (t in touches.values) { host.cancel(t.hold); host.cancel(t.repeat) }
         for (t in touches.values) finishSpace(t)
         touches.clear()
+        if (padFingers.isNotEmpty()) { host.cancel(padHold); padFingers.clear(); padTouch = -1; padArrow = null; padSelecting = false; host.stickEnd() }
         previousOrdinaryDown = null
         host.cancel(settle)
         pull = 0f
@@ -858,10 +912,142 @@ class PopKeys(private val host: Host) {
     /** ⋮ is the cycle key: a word's entered with others to cycle through, on the letters. */
     private val cycleShown get() = cycleReady && page == Page.LETTERS
 
+    // ---------------------------------------------------------------- the cursor pad (space held)
+
+    /** The fingers on the cursor pad, the one driving it, and the drag's state (as the voice bar's pad). */
+    private val padFingers = LinkedHashSet<Int>()
+    private var padTouch = -1
+    private var padSelecting = false
+    private var padMoved = false
+    private var padX = 0f
+    private var padY = 0f
+    private var padAccX = 0f
+    private var padAccY = 0f
+    /** The arrow target a tap landed on (one step that way), or null. */
+    private var padArrow: IntArray? = null
+    private val padHold = Runnable {
+        if (padFingers.isEmpty() || padMoved) return@Runnable
+        padSelecting = true
+        host.haptic(HapticFeedbackConstants.LONG_PRESS)
+        host.stickSelect()
+        host.invalidate()
+    }
+
+    /** Space held: the letters give way to the cursor pad, and [t] (still down) drives it from where it is. */
+    private fun openCursorPad(t: Touch) {
+        t.done = true
+        finishSpace(t) // the space was never typed: its press is over
+        t.key = null
+        host.haptic(HapticFeedbackConstants.LONG_PRESS)
+        page = Page.CURSOR
+        build()
+        padDown(t, t.nowX, t.nowY, arrows = false)
+        host.invalidate()
+    }
+
+    /** The cursor pad's arrow targets: (dx, dy) and where each is drawn, as the voice bar's pad has them. */
+    private fun padArrows(r: RectF): List<Pair<IntArray, RectF>> {
+        val cx = r.centerX()
+        val i = host.dp(8f); val long = host.dp(64f)
+        val col = long / 2 + host.dp(6f)
+        return listOf(
+            intArrayOf(-1, 0) to RectF(r.left + i, r.top + i, cx - col, r.bottom - i),
+            intArrayOf(1, 0) to RectF(cx + col, r.top + i, r.right - i, r.bottom - i),
+            intArrayOf(0, -1) to RectF(cx - long / 2, r.top + i, cx + long / 2, r.top + i + host.dp(30f)),
+            intArrayOf(0, 1) to RectF(cx - long / 2, r.bottom - i - host.dp(30f), cx + long / 2, r.bottom - i),
+        )
+    }
+
+    private fun padArrowAt(x: Float, y: Float): IntArray? {
+        if (!cursorPad.contains(x, y)) return null
+        val a = padArrows(cursorPad)
+        return when {
+            x < a[0].second.right -> a[0].first
+            x > a[1].second.left -> a[1].first
+            y < cursorPad.centerY() -> a[2].first
+            else -> a[3].first
+        }
+    }
+
+    private fun padDown(t: Touch, x: Float, y: Float, arrows: Boolean) {
+        t.onPad = true
+        t.nowX = x; t.nowY = y
+        if (padFingers.isNotEmpty()) {
+            // another finger takes over the dragging while the first stays down: a selection can run
+            // longer than one sweep of the thumb
+            padFingers += t.id
+            padTouch = t.id; padX = x; padY = y
+            padMoved = true
+            host.cancel(padHold)
+            host.invalidate()
+            return
+        }
+        padFingers += t.id
+        padTouch = t.id
+        padArrow = if (arrows) padArrowAt(x, y) else null
+        padSelecting = false
+        padMoved = false
+        padX = x; padY = y; padAccX = 0f; padAccY = 0f
+        host.stickStart()
+        host.post(padHold, PAD_HOLD_MS)
+        host.invalidate()
+    }
+
+    private fun padMove(x: Float, y: Float) {
+        padAccX += x - padX
+        padAccY += y - padY
+        padX = x; padY = y
+        if (!padMoved && (abs(padAccX) > host.dp(4f) || abs(padAccY) > host.dp(4f))) {
+            padMoved = true
+            host.cancel(padHold)
+        }
+        val cs = host.dp(PAD_COL_DP)
+        val ls = host.dp(PAD_LINE_DP)
+        val cols = (padAccX / cs).toInt()
+        val lines = (padAccY / ls).toInt()
+        if (cols != 0 || lines != 0) {
+            padAccX -= cols * cs
+            padAccY -= lines * ls
+            host.stickStep(cols, lines, padSelecting)
+        }
+        host.invalidate()
+    }
+
+    private fun padUp(t: Touch) {
+        padFingers -= t.id
+        if (padFingers.isNotEmpty()) {
+            // the finger left down drives it now, from where it is
+            if (padTouch == t.id) touches[padFingers.last()]?.let { o -> padTouch = o.id; padX = o.nowX; padY = o.nowY }
+            return
+        }
+        host.cancel(padHold)
+        val arrow = padArrow
+        // a tap on an arrow: one step that way
+        if (arrow != null && !padMoved && !padSelecting) host.stickStep(arrow[0], arrow[1], false)
+        if (padMoved && !padSelecting) host.stickTap()
+        padArrow = null
+        padSelecting = false
+        padTouch = -1
+        host.stickEnd()
+    }
+
+    private val chipActions = listOf(Bar.EditAction.SELECT_ALL, Bar.EditAction.CUT, Bar.EditAction.COPY, Bar.EditAction.PASTE, Bar.EditAction.DELETE)
+
+    private fun chipEnabled(i: Int) = when (chipActions.getOrNull(i)) {
+        Bar.EditAction.CUT, Bar.EditAction.COPY -> host.hasSelection()
+        Bar.EditAction.PASTE -> host.canPaste()
+        null -> false
+        else -> true
+    }
+
+    private fun chipTap(i: Int) { if (chipEnabled(i)) host.edit(chipActions[i]) }
+
     private fun held(t: Touch) {
         if (t.onHandle) { if (touches[t.id] === t) startResize(t); return }
         val k = t.key ?: return
         if (t.done || touches[t.id] !== t) return
+        // space held still: the cursor pad, the holding finger already driving it
+        if (k.kind == Kind.SPACE) { if (!t.sliding && page != Page.PAD) openCursorPad(t); return }
         // ⋮ held: Gboard; held as the cycle key, the menu it stands in for
         if (k.kind == Kind.MENU) {
             t.done = true
@@ -999,7 +1185,7 @@ class PopKeys(private val host: Host) {
         val pal = keyboardPalette(source)
         if (resizing) drawGrip(canvas, pal, al)
         else drawHandle(canvas, (keysLeft + keysRight) / 2, handle.centerY(), source, al)
-        drawStrip(canvas, pal, al)
+        if (page == Page.CURSOR) drawCursorPad(canvas, pal, al) else drawStrip(canvas, pal, al)
         val pressedKeys = touches.values.filter { !it.done && it.choices == null && !it.swiping }.mapNotNull { it.key }.toSet() +
             touches.values.filter { it.swiping && it.apostrophe }.mapNotNull { apostropheKey() }
         for (row in rows) for (k in row) if (k.kind != Kind.SPACER && k !in pressedKeys) drawKey(canvas, pal, al, k, down = false)
@@ -1082,6 +1268,72 @@ class PopKeys(private val host: Host) {
             canvas.drawText(shown, r.centerX(), r.centerY() - (label.ascent() + label.descent()) / 2, label)
         }
         label.typeface = Typeface.DEFAULT
+    }
+
+    /** The cursor pad: its chips across the top (as the voice bar's), the pad with its faint arrows and hint. */
+    private fun drawCursorPad(canvas: Canvas, pal: Palette, al: Float) {
+        val glyphs = listOf(Icons.Glyph.SELECT_ALL, Icons.Glyph.CUT, Icons.Glyph.COPY, Icons.Glyph.PASTE, Icons.Glyph.BACKSPACE)
+        val names = listOf(R.string.dock_select_all, R.string.dock_cut, R.string.dock_copy, R.string.dock_paste, R.string.dock_delete)
+        for ((i, r) in padChips.withIndex()) {
+            val down = touches.values.any { it.chip == i && padChips[i].contains(it.nowX, it.nowY) }
+            val a = al * if (chipEnabled(i)) 1f else CHIP_DISABLED_ALPHA
+            fill.color = alpha(if (down) pal.pressed else pal.diagonal, a)
+            canvas.drawRoundRect(r, r.height() / 2, r.height() / 2, fill)
+            val fg = alpha(if (down) pal.onPressed else pal.onDiagonal, a)
+            val iw = host.dp(18f)
+            label.textSize = host.dp(13f)
+            var name = host.string(names[i])
+            if (i == 0 && iw + host.dp(6f) + label.measureText(name) > r.width() - host.dp(16f)) name = host.string(R.string.dock_all)
+            if (iw + host.dp(6f) + label.measureText(name) > r.width() - host.dp(12f)) name = ""
+            val total = if (name.isEmpty()) iw else iw + host.dp(6f) + label.measureText(name)
+            val x0 = r.centerX() - total / 2
+            fill.color = fg
+            Icons.draw(canvas, glyphs[i], x0 + iw / 2, r.centerY(), iw, fill)
+            if (name.isNotEmpty()) {
+                label.color = fg
+                label.textAlign = Paint.Align.LEFT
+                canvas.drawText(name, x0 + iw + host.dp(6f), r.centerY() - (label.ascent() + label.descent()) / 2, label)
+                label.textAlign = Paint.Align.CENTER
+            }
+        }
+        val r = cursorPad
+        if (r.isEmpty) return
+        fill.color = alpha(pal.bloomKey, al)
+        canvas.drawRoundRect(r, keyRadius * FN_ROUNDNESS, keyRadius * FN_ROUNDNESS, fill)
+        val active = padFingers.isNotEmpty()
+        if (!padSelecting) for ((d, a) in padArrows(r)) {
+            val hot = active && !padMoved && padArrow?.contentEquals(d) == true
+            fill.color = alpha(if (hot) pal.pressed else pal.onBloomKey, (if (hot) 0.22f else if (d[0] != 0) 0.03f else 0.045f) * al)
+            canvas.drawRoundRect(a, host.dp(20f), host.dp(20f), fill)
+            stroke.color = alpha(if (hot) pal.pressed else pal.onBloomKey, (if (hot) 1f else 0.28f) * al)
+            stroke.strokeWidth = host.dp(2f)
+            val c = host.dp(5f)
+            val ax = when { d[0] < 0 -> a.left + host.dp(20f); d[0] > 0 -> a.right - host.dp(20f); else -> a.centerX() }
+            val ay = a.centerY()
+            path.reset()
+            when {
+                d[0] < 0 -> { path.moveTo(ax + c * 0.6f, ay - c); path.lineTo(ax - c * 0.6f, ay); path.lineTo(ax + c * 0.6f, ay + c) }
+                d[0] > 0 -> { path.moveTo(ax - c * 0.6f, ay - c); path.lineTo(ax + c * 0.6f, ay); path.lineTo(ax - c * 0.6f, ay + c) }
+                d[1] < 0 -> { path.moveTo(ax - c, ay + c * 0.6f); path.lineTo(ax, ay - c * 0.6f); path.lineTo(ax + c, ay + c * 0.6f) }
+                else -> { path.moveTo(ax - c, ay - c * 0.6f); path.lineTo(ax, ay + c * 0.6f); path.lineTo(ax + c, ay - c * 0.6f) }
+            }
+            canvas.drawPath(path, stroke)
+        }
+        label.textSize = host.dp(13f)
+        label.color = alpha(pal.onBloomKey, 0.8f * al)
+        val msg = host.string(if (padSelecting) R.string.dock_pad_selecting_more else R.string.dock_pad_hint)
+        val room = r.width() - host.dp(80f)
+        val shown = android.text.TextUtils.ellipsize(msg, android.text.TextPaint(label), room, android.text.TextUtils.TruncateAt.END).toString()
+        canvas.drawText(shown, r.centerX(), r.centerY() - (label.ascent() + label.descent()) / 2, label)
+        // the finger driving it, where it is on the pad
+        if (active) touches[padTouch]?.let { t ->
+            val px = t.nowX.coerceIn(r.left, r.right)
+            val py = t.nowY.coerceIn(r.top, r.bottom)
+            fill.color = alpha(pal.pressed, 0.22f * al)
+            canvas.drawCircle(px, py, host.dp(26f), fill)
+            fill.color = alpha(pal.pressed, al)
+            canvas.drawCircle(px, py, host.dp(6f), fill)
+        }
     }
 
     /** The offer in the strip: ✕ at its start, then what it offers, with a check, in the strip's bold. */
@@ -1378,6 +1630,10 @@ class PopKeys(private val host: Host) {
     @androidx.annotation.VisibleForTesting internal fun testSlot(i: Int): RectF = slots[i]
     @androidx.annotation.VisibleForTesting internal fun testHandKey(kind: Kind): RectF? = handKeys.firstOrNull { it.kind == kind }?.rect?.takeIf { hand != null }
     @androidx.annotation.VisibleForTesting internal val testHandle get() = RectF(handle)
+    @androidx.annotation.VisibleForTesting internal val testCursorPad get() = RectF(cursorPad)
+    /** Fires touch [id]'s hold now, as if it had been held long enough. */
+    @androidx.annotation.VisibleForTesting internal fun testHoldNow(id: Int) { touches[id]?.let { host.cancel(it.hold); held(it) } }
+    @androidx.annotation.VisibleForTesting internal fun testPadChip(i: Int) = RectF(padChips[i])
     @androidx.annotation.VisibleForTesting internal fun testChoices(id: Int): List<RectF>? = touches[id]?.choiceRects?.takeIf { touches[id]?.choices != null }
 
     companion object {
@@ -1495,6 +1751,13 @@ class PopKeys(private val host: Host) {
         const val SPACE_TOP_GUARD_DP = 6f
         /** The apostrophe's magenta: the hue the keyboard's blues are turned to for it (a Material pink-magenta). */
         val APOSTROPHE_HUE_OF = Color.rgb(0xB0, 0x27, 0x7F)
+        /** Space held this long without moving opens the cursor pad. */
+        const val SPACE_HOLD_MS = 450L
+        /** The cursor pad, as the voice bar's: held still this long it selects; a column and a line per this far. */
+        const val PAD_HOLD_MS = 350L
+        const val PAD_COL_DP = 8f
+        const val PAD_LINE_DP = 22f
+        const val CHIP_DISABLED_ALPHA = 0.38f
         /** A swipe in the comma key counts as the apostrophe below this share of its height (its top edge doesn't). */
         const val APOSTROPHE_TOP_EDGE = 0.2f
         /** The straight way into and out of the apostrophe key: points this many letter widths from the line. */

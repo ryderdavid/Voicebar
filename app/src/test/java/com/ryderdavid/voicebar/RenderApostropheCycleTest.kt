@@ -31,6 +31,7 @@ class RenderApostropheCycleTest {
         override fun close() {}
         override fun menu(anchor: RectF) {}
         override fun gboard() {}
+        override fun string(res: Int): String = ApplicationProvider.getApplicationContext<android.content.Context>().getString(res)
     }).also { it.layout(RectF(0f, 0f, 411 * s, 280 * s)) }
 
     private fun shot(keys: PopKeys, name: String) {
@@ -83,6 +84,21 @@ class RenderApostropheCycleTest {
         swipeHeld(keys2, "don'")
         shot(keys2, "5-through-apostrophe-dark")
     }
+
+    private fun cursorPad(name: String) {
+        val keys = keyboard()
+        val sp = keys.testKind(PopKeys.Kind.SPACE)!!
+        // the pad waits on a real hold; here, the hold fires through the test hook
+        keys.down(0, sp.centerX(), sp.centerY())
+        keys.testHoldNow(0)
+        keys.move(0, sp.centerX() + 30 * s, sp.centerY() - 20 * s)
+        shot(keys, name)
+    }
+
+    @Test fun cursorPadLight() = cursorPad("6-cursor-pad")
+
+    @org.robolectric.annotation.Config(qualifiers = "night")
+    @Test fun cursorPadDark() = cursorPad("7-cursor-pad-dark")
 
     @Test fun cycleKey() {
         val keys = keyboard()
