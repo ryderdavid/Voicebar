@@ -224,6 +224,23 @@ class PopKeysTest {
         }
     }
 
+    @Test fun theLowerRowsHoldGboardsSymbolsFirstThenAccents() {
+        for ((letter, symbol) in "asdfghjklzxcvbnm".zip("@#\$_&-+()*\"':;!?")) {
+            val (x, y) = center(keys.testKey(letter.toString())!!)
+            keys.down(0, x, y); elapse()
+            keys.move(0, x + 1f, y)
+            keys.up(0, x + 1f, y)
+            assertEquals(symbol.toString(), out.last(), "$letter held")
+        }
+        // the accents still follow the symbol: a's à is next to its @
+        val (ax, ay) = center(keys.testKey("a")!!)
+        keys.down(0, ax, ay); elapse()
+        assertEquals("@àáâäæãåā".length, keys.testChoices(0)!!.size)
+        val r = keys.testChoices(0)!![1]
+        keys.move(0, r.centerX(), r.centerY()); keys.up(0, r.centerX(), r.centerY())
+        assertEquals("à", out.last())
+    }
+
     @Test fun slidingToAnAccentAndBackToTheHeldKeyRestoresTheNumber() {
         val (x, y) = center(keys.testKey("o")!!)
         keys.down(0, x, y); elapse()

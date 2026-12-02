@@ -225,8 +225,9 @@ class PopKeys(private val host: Host) {
         rows = when (page) {
             Page.LETTERS -> listOf(
                 chars("qwertyuiop", "1234567890"),
-                listOf(Key(Kind.SPACER, "", flex = 0.5f)) + chars("asdfghjkl") + Key(Kind.SPACER, "", flex = 0.5f),
-                listOf(Key(Kind.SHIFT, "⇧", flex = 1.5f)) + chars("zxcvbnm") + back,
+                // Gboard's held symbols (its "long press for symbols"), hinted in each key's corner
+                listOf(Key(Kind.SPACER, "", flex = 0.5f)) + chars("asdfghjkl", "@#\$_&-+()") + Key(Kind.SPACER, "", flex = 0.5f),
+                listOf(Key(Kind.SHIFT, "⇧", flex = 1.5f)) + chars("zxcvbnm", "*\"':;!?") + back,
                 listOf(Key(Kind.PAGE, "?123", flex = 1.3f, to = if (pad != null) Page.PAD else Page.NUMBERS), menu, Key(Kind.CHAR, ","), space, Key(Kind.CHAR, "."), enter),
             )
             // a phone-style pad: big digits in three columns, the field's few other characters at the
@@ -1172,7 +1173,7 @@ class PopKeys(private val host: Host) {
                 label.textSize = host.dp(if (s.length > 1) 15f else 22f)
                 label.color = c
                 canvas.drawText(s, r.centerX(), r.centerY() - (label.ascent() + label.descent()) / 2, label)
-                if (k.sub.isNotEmpty() && hintsFit(r)) {
+                if (k.sub.isNotEmpty() && hintsFit(r, rowLetters(k))) {
                     label.textSize = host.dp(HINT_TEXT_DP)
                     label.color = alpha(hint, al)
                     canvas.drawText(k.sub, r.right - host.dp(HINT_IN_DP), r.top + host.dp(HINT_DOWN_DP), label)
@@ -1218,26 +1219,33 @@ class PopKeys(private val host: Host) {
     private val magentaHue by lazy { Palette.Lab.of(APOSTROPHE_HUE_OF).h }
     private val magentaCache = HashMap<Int, Int>()
 
-    /** Whether the hints fit, cached for a key size and case. */
-    private var hintsFitFor: Triple<Float, Float, Boolean>? = null
-    private var hintsFitNow = true
+    /** Whether a row's hints fit, cached for its letters, a key size and case. */
+    private val hintsFitCache = HashMap<Triple<String, Pair<Float, Float>, Boolean>, Boolean>()
+
+    /** The letters of [k]'s row, for [hintsFit]. */
+    private fun rowLetters(k: Key): String = when (k.label) {
+        in "qwertyuiop" -> "qwertyuiop"
+        in "asdfghjkl" -> "asdfghjkl"
+        else -> "zxcvbnm"
+    }
 
     /**
-     * Whether the top row's number hints have room in their corner beside the letters, on keys like
-     * [r]: on narrow keys (a floating or one-handed keyboard), and with capitals on (wider and taller
-     * letters), they'd run into them, so none are drawn. Decided for the whole row, so it doesn't
-     * show hints on some keys and not others.
+     * Whether a row's hints (the top row's numbers, the symbols below) have room in their corner
+     * beside its [letters], on keys like [r]: on narrow keys (a floating or one-handed keyboard), and
+     * with capitals on (wider and taller letters), they'd run into them, so none are drawn. Decided
+     * for the whole row, so it doesn't show hints on some keys and not others.
      */
-    private fun hintsFit(r: RectF): Boolean {
-        val at = Triple(r.width(), r.height(), upper)
-        if (hintsFitFor == at) return hintsFitNow
+    private fun hintsFit(r: RectF, letters: String): Boolean {
+        val at = Triple(letters, r.width() to r.height(), upper)
+        hintsFitCache[at]?.let { return it }
+        if (hintsFitCache.size > 32) hintsFitCache.clear()
         val size = label.textSize
         val b = android.graphics.Rect()
         label.textSize = host.dp(22f)
         val baseline = r.centerY() - (label.ascent() + label.descent()) / 2
         var glyphRight = 0f
         var glyphTop = Float.MAX_VALUE
-        for (c in "qwertyuiop") {
+        for (c in letters) {
             val s = if (upper) c.uppercase() else c.toString()
             label.getTextBounds(s, 0, 1, b)
             glyphRight = max(glyphRight, r.centerX() + label.measureText(s) / 2)
@@ -1247,9 +1255,7 @@ class PopKeys(private val host: Host) {
         val hintLeft = r.right - host.dp(HINT_IN_DP) - label.measureText("0") / 2
         val hintBottom = r.top + host.dp(HINT_DOWN_DP) + host.dp(1f)
         label.textSize = size
-        hintsFitNow = glyphRight + host.dp(1f) <= hintLeft || glyphTop >= hintBottom
-        hintsFitFor = at
-        return hintsFitNow
+        return (glyphRight + host.dp(1f) <= hintLeft || glyphTop >= hintBottom).also { hintsFitCache[at] = it }
     }
 
     /** Full width: two corners pulling apart. */
@@ -1512,7 +1518,7 @@ class PopKeys(private val host: Host) {
         /** How much of a swipe's path its trail shows. */
         const val TRAIL_POINTS = 40
 
-        /** Held keys: the number on the top row's keys first, then the accents. */
+        /** Held keys: the number or symbol hinted on the key first (as Gboard's), then the accents. */
         val ACCENTS = mapOf(
             "a" to "àáâäæãåā", "c" to "çćč", "e" to "èéêëēęė", "i" to "îïíīįì", "n" to "ñń", "o" to "ôöòóœøōõ",
             "s" to "ßśš", "u" to "ûüùúū", "y" to "ÿý", "z" to "žźż", "l" to "ł", "d" to "ð", "g" to "ğ",
