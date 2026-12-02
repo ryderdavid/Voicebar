@@ -21,9 +21,12 @@ class SwipeModels private constructor(
 
     /**
      * The words [points] most likely spells on a keyboard whose a-to-z key centers are [keys]
-     * (x, y pairs in alphabetical order), both in the [0, 1] frame of the letter rows.
+     * (x, y pairs in alphabetical order), both in the [0, 1] frame of the letter rows. [apostrophe]:
+     * the swipe went through the apostrophe key (its detour already cut out of [points]), so the
+     * words' apostrophe spellings are wanted, and looked for further down.
      */
-    fun decode(points: List<SwipeDecoder.Point>, keys: FloatArray, lexicon: SwipeDecoder.Lexicon, n: Int = 5, lm: ((List<String>) -> FloatArray?)? = null): List<SwipeDecoder.Candidate> {
+    fun decode(points: List<SwipeDecoder.Point>, keys: FloatArray, lexicon: SwipeDecoder.Lexicon, n: Int = 5,
+               lm: ((List<String>) -> FloatArray?)? = null, apostrophe: Boolean = false): List<SwipeDecoder.Candidate> {
         require(keys.size == 2 * SwipeDecoder.LETTERS)
         val features = Tensor.fromBlob(SwipeDecoder.resample(points), longArrayOf(1, 2, SwipeDecoder.T_IN.toLong()))
         val layout = FloatArray(SwipeDecoder.MAX_KEYS * 2).also { keys.copyInto(it) }
@@ -37,12 +40,15 @@ class SwipeModels private constructor(
         val coef = out[1].toTensor().dataAsFloatArray   // [1, 32, 64]
         val gate = out[2].toTensor().dataAsFloatArray   // [1, 32, 1]
         val logp = decoderOutput(decoderInput(logE, coef, gate))
-        if (lm == null) return SwipeDecoder.search(logp, lexicon, params, n)
+        val deep = if (apostrophe) maxOf(n, APOSTROPHE_DEPTH) else n
+        fun plain() = SwipeDecoder.spellings(SwipeDecoder.search(logp, lexicon, params, deep, apostrophe), apostrophe).take(n)
+        if (lm == null) return plain()
         // with the context model: FUTO's scoring tuned for it, and each word's odds in context added in
-        val found = SwipeDecoder.search(logp, lexicon, lmParams, maxOf(n, LM_RERANK))
+        val found = SwipeDecoder.search(logp, lexicon, lmParams, maxOf(deep, LM_RERANK), apostrophe)
         val lms = found.takeIf { it.isNotEmpty() }?.let { lm(it.map { c -> c.word }) }?.takeIf { it.size == found.size }
-            ?: return SwipeDecoder.search(logp, lexicon, params, n)
-        return found.mapIndexed { i, c -> SwipeDecoder.Candidate(c.word, c.score + lmAlpha * lms[i]) }.sortedByDescending { it.score }.take(n)
+            ?: return plain()
+        val ranked = found.mapIndexed { i, c -> SwipeDecoder.Candidate(c.word, c.score + lmAlpha * lms[i], c.other) }.sortedByDescending { it.score }
+        return SwipeDecoder.spellings(ranked, apostrophe).take(n)
     }
 
     /** The decoder's input at each step: the 26 letters' and blank's log-probabilities, the 64 coefficients, the gate. */
@@ -62,6 +68,8 @@ class SwipeModels private constructor(
         const val LM_SCORING_KEY = "$SCORING_KEY contextlm:chosen_planarian"
         /** The words a swipe could be that the context model weighs. */
         private const val LM_RERANK = 12
+        /** Swiped through the apostrophe key: how far down the words with an apostrophe are looked for. */
+        private const val APOSTROPHE_DEPTH = 12
         private const val DECODER_IN = 27 + 64 + 1
 
         internal fun decoderInput(logE: FloatArray, coef: FloatArray, gate: FloatArray): FloatArray {

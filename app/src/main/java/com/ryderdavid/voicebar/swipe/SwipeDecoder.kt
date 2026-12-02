@@ -83,8 +83,10 @@ object SwipeDecoder {
 
     /**
      * The dictionary as a tree of letters (a to z): one node per word beginning, the word itself on
-     * its last node. Apostrophes aren't swiped, so "dont" finds "don't". Frequencies are 0 to 255,
-     * in proportion to the log of how common the word is.
+     * its last node. Apostrophes aren't letters the models know, so "well" and "we'll" share a node;
+     * each node keeps its commonest plain spelling and its commonest one with an apostrophe, and
+     * [spelling] picks between them by whether the swipe went through the apostrophe key.
+     * Frequencies are 0 to 255, in proportion to the log of how common the word is.
      */
     class Lexicon(entries: Sequence<Pair<String, Int>>) {
         private var size = 1
@@ -94,6 +96,10 @@ object SwipeDecoder {
         private var depth = IntArray(1 shl 16)
         private var word = arrayOfNulls<String>(1 shl 16)
         private var freq = IntArray(1 shl 16)
+        private var plain = arrayOfNulls<String>(1 shl 16)
+        private var plainFreq = IntArray(1 shl 16)
+        private var apos = arrayOfNulls<String>(1 shl 16)
+        private var aposFreq = IntArray(1 shl 16)
 
         init { for ((w, f) in entries) add(w, f) }
 
@@ -104,6 +110,7 @@ object SwipeDecoder {
             ch = ch.copyOf(n); firstChild = firstChild.copyOf(n).also { it.fill(-1, size, n) }
             nextSibling = nextSibling.copyOf(n).also { it.fill(-1, size, n) }
             depth = depth.copyOf(n); word = word.copyOf(n); freq = freq.copyOf(n)
+            plain = plain.copyOf(n); plainFreq = plainFreq.copyOf(n); apos = apos.copyOf(n); aposFreq = aposFreq.copyOf(n)
         }
 
         private fun child(n: Int, c: Int): Int {
@@ -128,7 +135,29 @@ object SwipeDecoder {
                 }
                 n = k
             }
-            if (n != 0 && (word[n] == null || f > freq[n])) { word[n] = display; freq[n] = f }
+            if (n == 0) return
+            if (word[n] == null || f > freq[n]) { word[n] = display; freq[n] = f }
+            if (display.any { it == '\'' || it == '’' }) { if (apos[n] == null || f > aposFreq[n]) { apos[n] = display; aposFreq[n] = f } }
+            else if (plain[n] == null || f > plainFreq[n]) { plain[n] = display; plainFreq[n] = f }
+        }
+
+        /**
+         * The word to show for node [n]. Swiped through the apostrophe key ([apostrophe]), its spelling
+         * with one ("we'll"); otherwise its plain one ("well"), unless that's far rarer than the one
+         * with an apostrophe (by more than [PLAIN_MARGIN]): "dont" and "im" are in the word list, but
+         * "don't" and "I'm" are meant. A node with only one spelling has that one either way.
+         */
+        internal fun spelling(n: Int, apostrophe: Boolean): String? {
+            val p = plain[n]; val a = apos[n]
+            if (p == null || a == null) return p ?: a
+            return if (apostrophe || aposFreq[n] - plainFreq[n] > PLAIN_MARGIN) a else p
+        }
+
+        /** Node [n]'s other spelling (the one [spelling] didn't pick), if it has two. */
+        internal fun otherSpelling(n: Int, apostrophe: Boolean): String? {
+            val p = plain[n] ?: return null
+            val a = apos[n] ?: return null
+            return if (spelling(n, apostrophe) == a) p else a
         }
 
         internal fun letter(n: Int) = ch[n].toInt()
@@ -138,6 +167,12 @@ object SwipeDecoder {
         internal inline fun forChildren(n: Int, f: (Int) -> Unit) { var k = firstChild[n]; while (k >= 0) { f(k); k = nextSibling[k] } }
 
         companion object {
+            /**
+             * How much commoner (in the 0 to 255 frequencies) a word's apostrophe spelling must be for
+             * an unswiped apostrophe to still get it: "don't" over "dont" (70), "can't" over "cant" (69),
+             * "let's" over "lets" (31), but "its" over "it's" (9), "well" over "we'll", "were" over "we're".
+             */
+            const val PLAIN_MARGIN = 25
             /** From "word<TAB>frequency" lines (assets/words_en.txt). */
             fun parse(lines: Sequence<String>) = Lexicon(lines.mapNotNull { l ->
                 val tab = l.indexOf('\t')
@@ -146,7 +181,83 @@ object SwipeDecoder {
         }
     }
 
-    class Candidate(val word: String, val score: Double)
+    /** A word the swipe may be, its score, and the node's other spelling (with or without an apostrophe), if any. */
+    class Candidate(val word: String, val score: Double, val other: String? = null)
+
+    private fun String.hasApostrophe() = any { it == '\'' || it == '’' }
+
+    /**
+     * [found] as they're offered: swiped through the apostrophe key ([apostrophe]), the words with
+     * an apostrophe first (in their order), since that's what was asked for; and each word's other
+     * spelling straight after it, so "well" offers "we'll" next, and "we'll" offers "well".
+     */
+    fun spellings(found: List<Candidate>, apostrophe: Boolean): List<Candidate> {
+        val ordered = if (apostrophe) found.sortedByDescending { it.word.hasApostrophe() } else found
+        return ordered.flatMap { c -> listOfNotNull(c, c.other?.let { Candidate(it, c.score) }) }.distinctBy { it.word }
+    }
+
+    /**
+     * A swipe through the apostrophe key, without the trip there and back. Each run of points in the
+     * key ([inKey], one flag per point) is cut out, with the straight stretches into and out of it
+     * (points within [tolerance] of the line from the corner where the path turned toward the key);
+     * the corners either side are joined directly, and the time the detour took shrinks to what the
+     * straight line would have. What's left reads like the word swiped without its apostrophe:
+     * "don't" as d-o-n-t, not d-o-n, down past b, v, c and x, then up to t.
+     */
+    fun cutDetours(points: List<Point>, inKey: List<Boolean>, tolerance: Float): List<Point> {
+        require(points.size == inKey.size)
+        val n = points.size
+        val keep = BooleanArray(n) { !inKey[it] }
+        // whether every point from i to j lies within tolerance of the line from point i to point j
+        fun straight(i: Int, j: Int): Boolean {
+            val a = points[i]; val b = points[j]
+            val dx = (b.x - a.x).toDouble(); val dy = (b.y - a.y).toDouble()
+            val len = kotlin.math.hypot(dx, dy)
+            for (k in minOf(i, j)..maxOf(i, j)) {
+                val p = points[k]
+                val d = if (len < 1e-6) kotlin.math.hypot((p.x - a.x).toDouble(), (p.y - a.y).toDouble())
+                    else kotlin.math.abs(dx * (p.y - a.y) - dy * (p.x - a.x)) / len
+                if (d > tolerance) return false
+            }
+            return true
+        }
+        var i = 0
+        while (i < n) {
+            if (!inKey[i]) { i++; continue }
+            var b = i
+            while (b + 1 < n && inKey[b + 1]) b++
+            // the corner before: back along the straight way in
+            if (i > 0) {
+                var s = i - 1
+                while (s - 1 >= 0 && straight(s - 1, i)) s--
+                for (k in s + 1 until i) keep[k] = false
+            }
+            // and the corner after: on along the straight way out
+            if (b < n - 1) {
+                var e = b + 1
+                while (e + 1 < n && straight(b, e + 1)) e++
+                for (k in b + 1 until e) keep[k] = false
+            }
+            i = b + 1
+        }
+        val out = ArrayList<Point>(n)
+        var shift = 0L
+        var last = -1
+        for (k in 0 until n) {
+            if (!keep[k]) continue
+            if (last >= 0 && k > last + 1) {
+                // a gap: as long as the straight line from the last point kept to this one would take
+                var path = 0.0
+                for (m in last until k) path += kotlin.math.hypot((points[m + 1].x - points[m].x).toDouble(), (points[m + 1].y - points[m].y).toDouble())
+                val direct = kotlin.math.hypot((points[k].x - points[last].x).toDouble(), (points[k].y - points[last].y).toDouble())
+                val took = points[k].t - points[last].t
+                if (path > 1e-6) shift += took - (took * (direct / path)).toLong()
+            }
+            out += Point(points[k].x, points[k].y, points[k].t - shift)
+            last = k
+        }
+        return out.ifEmpty { points }
+    }
 
     private const val NEG = -1e30
 
@@ -161,9 +272,10 @@ object SwipeDecoder {
      * (a to z, then blank). Each step every kept beginning may stay (a blank, or its last letter
      * again) or grow by one letter its tree allows; the best [Params.beam] survive, deeper ones
      * favored so long words aren't crowded out. At the end, the beginnings that are whole words are
-     * ranked by Eq. 3: their probability over length^γ, plus λ × frequency, plus β × length.
+     * ranked by Eq. 3: their probability over length^γ, plus λ × frequency, plus β × length. Each is
+     * shown in the spelling [apostrophe] calls for ([Lexicon.spelling]), its other one kept beside it.
      */
-    fun search(logp: Array<FloatArray>, lex: Lexicon, p: Params, n: Int = 5): List<Candidate> {
+    fun search(logp: Array<FloatArray>, lex: Lexicon, p: Params, n: Int = 5, apostrophe: Boolean = false): List<Candidate> {
         var beams = HashMap<Int, DoubleArray>().apply { put(0, doubleArrayOf(0.0, NEG)) } // node -> [ends in blank, ends in a letter]
         for (row in logp) {
             val next = HashMap<Int, DoubleArray>(beams.size * 4)
@@ -191,9 +303,9 @@ object SwipeDecoder {
             }
         }
         return beams.mapNotNull { (node, s) ->
-            val w = lex.word(node) ?: return@mapNotNull null
+            val w = lex.spelling(node, apostrophe) ?: return@mapNotNull null
             val len = lex.depth(node)
-            Candidate(w, lse(s[0], s[1]) / len.toDouble().pow(p.gamma) + p.lambda * lex.freq(node) + p.beta * len)
+            Candidate(w, lse(s[0], s[1]) / len.toDouble().pow(p.gamma) + p.lambda * lex.freq(node) + p.beta * len, lex.otherSpelling(node, apostrophe))
         }.sortedByDescending { it.score }.take(n)
     }
 }

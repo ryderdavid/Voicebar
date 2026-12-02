@@ -1629,6 +1629,13 @@ class VoicebarService : InputMethodService(), Bar.Listener {
     private var lastSwipe: Pair<String, List<String>>? = null
 
     /**
+     * The cycle key's round (⋮ with a word entered): the word as it was and its suggestions, in
+     * order, and which of them is in now. Kept while that word is still the one at the cursor.
+     */
+    private data class CycleRound(val words: List<String>, val at: Int)
+    private var cycleRound: CycleRound? = null
+
+    /**
      * What the last swipe put in (its space and the word) while nothing else has happened since:
      * ⌫ takes all of it back at once, as in Gboard. Anything else (a key, a suggestion, the cursor
      * moving) and ⌫ deletes letter by letter again.
@@ -1637,7 +1644,7 @@ class VoicebarService : InputMethodService(), Bar.Listener {
     /** Where the cursor was left after [swipeAdded], when known (-1 otherwise). */
     private var swipeEnd = -1
 
-    override fun onSwipe(points: List<com.ryderdavid.voicebar.swipe.SwipeDecoder.Point>, keys: FloatArray, caps: Int) {
+    override fun onSwipe(points: List<com.ryderdavid.voicebar.swipe.SwipeDecoder.Point>, keys: FloatArray, caps: Int, apostrophe: Boolean) {
         cancelSemanticCheck()
         clearCorrectionPreview()
         tapWindow.clear()
@@ -1652,14 +1659,14 @@ class VoicebarService : InputMethodService(), Bar.Listener {
             val t0 = SystemClock.uptimeMillis()
             val lm = if (useLm) wordModel() else null
             val weigh = lm?.let { m -> { cands: List<String> -> runCatching { m.score(context, cands) }.onFailure { AppLog.log("swipe", "word model failed", it) }.getOrNull() } }
-            val found = s?.let { (models, lexicon) -> runCatching { models.decode(points, keys, lexicon, SWIPE_WORDS, weigh) }.onFailure { AppLog.log("swipe", "decode failed", it) }.getOrNull() }
+            val found = s?.let { (models, lexicon) -> runCatching { models.decode(points, keys, lexicon, SWIPE_WORDS, weigh, apostrophe) }.onFailure { AppLog.log("swipe", "decode failed", it) }.getOrNull() }
                 .orEmpty()
             val words = found.map { it.word }
             val ms = SystemClock.uptimeMillis() - t0
             (bar as? android.view.View)?.post {
                 if (session != typingSession) return@post
                 if (s == null) { bar?.showMessage(getString(R.string.swipe_unavailable)); return@post }
-                AppLog.log("swipe", "${points.size} points, ${ms} ms${lm?.let { " (${it.name})" } ?: ""}: " + words.joinToString(" · ").ifEmpty { "nothing" })
+                AppLog.log("swipe", "${points.size} points${if (apostrophe) ", through the apostrophe" else ""}, ${ms} ms${lm?.let { " (${it.name})" } ?: ""}: " + words.joinToString(" · ").ifEmpty { "nothing" })
                 val top = words.firstOrNull() ?: return@post
                 // a correction you taught it wins over its own word
                 val best = if (typingPolicy().automatic == TypingPolicy.Automatic.FULL) learnedSpellingAlternative(top) ?: top else top
@@ -1779,6 +1786,8 @@ class VoicebarService : InputMethodService(), Bar.Listener {
             b.keyCorrectionPending = fixed != null
         }
         if (!policy.suggestions) clearOffer()
+        // a word entered with others it could be: ⋮ cycles through them
+        b.keyCycle = policy.suggestions && cycleWords(state, word).size > 1
         b.keyOdds = odds
         b.keySpaceOdds = if (policy.suggestions && swiped == null && !state.selected) suggester.endOdds(word) else null
         lastKeyState = KeyState(state, policy, suggester.revision, typingSession, correctionPreview, predicted, lastSwipe)
@@ -1996,6 +2005,59 @@ class VoicebarService : InputMethodService(), Bar.Listener {
         wordFinished(word, left, check = !replacingSwipe)
         pendingWord = null
         rememberKeptChoice(left, word)
+        updateKeys()
+        scheduleSemanticCheck()
+    }
+
+    /**
+     * The words the cycle key goes round for [word] at the cursor: the word itself, then the strip's
+     * other words, best first. Empty when there's no word right at the cursor (or it's mid-word, or
+     * a selection), or nothing else to offer.
+     */
+    private fun cycleWords(state: EditorSnapshot, word: String): List<String> {
+        if (word.isEmpty() || state.selected || state.after.firstOrNull()?.isLetter() == true || bar?.keyOffer != null) return emptyList()
+        cycleRound?.let { r -> if (r.words.getOrNull(r.at) == word && lastSwipe?.first == word) return r.words }
+        val b = bar ?: return emptyList()
+        val shown = if (tapDecodingEnabled) b.keyStripChoices.map { it.text } else b.keySuggestions
+        val words = (listOf(word) + shown.filter { it != word && it.isNotBlank() && ' ' !in it }).distinct()
+        return if (words.size > 1) words else emptyList()
+    }
+
+    /**
+     * ⋮ as the cycle key: the word at the cursor becomes the next of its suggestions, then the next,
+     * and back round to the word as it was. Nothing else changes: no space, and the strip goes on
+     * showing the round's other words. ⌫ after a swipe still takes the whole (new) word back.
+     */
+    override fun onKeyCycle() {
+        if (!typingPolicy().suggestions) return
+        val state = snapshot(fresh = true) ?: return
+        val word = com.ryderdavid.voicebar.voice.WordSuggester.currentWord(state.before)
+        val words = cycleWords(state, word)
+        if (words.size < 2) return
+        val at = cycleRound?.takeIf { it.words === words }?.at ?: 0
+        val next = (at + 1) % words.size
+        val now = words[next]
+        val ic = currentInputConnection ?: return
+        cancelSemanticCheck()
+        clearCorrectionPreview()
+        ownEdit()
+        keyDuringDictation()
+        clearOffer()
+        contextFix = null
+        lastFix = null
+        pendingWord = null
+        tapWindow.clear()
+        ic.beginBatchEdit()
+        ic.deleteSurroundingText(word.length, 0)
+        ic.commitText(now, 1)
+        ic.endBatchEdit()
+        // a swipe's word swapped: ⌫ still takes all of it (and the swipe's space) back
+        swipeAdded = swipeAdded?.takeIf { it.endsWith(word) }?.let { it.dropLast(word.length) + now }
+        if (swipeAdded != null && swipeEnd >= 0) swipeEnd += now.length - word.length
+        cycleRound = CycleRound(words, next)
+        lastSwipe = now to words.filter { it != now }
+        editorSnapshot = null; lastKeyState = null; editorRevision++
+        AppLog.log("swipe", "cycle key: ${next + 1} of ${words.size}")
         updateKeys()
         scheduleSemanticCheck()
     }

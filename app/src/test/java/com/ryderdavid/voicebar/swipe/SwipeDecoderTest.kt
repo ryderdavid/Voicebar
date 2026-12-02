@@ -45,11 +45,77 @@ class SwipeDecoderTest {
             val flat = f.getJSONArray("logp").floats()
             val logp = Array(SwipeDecoder.T_OUT) { t -> FloatArray(27) { flat[t * 27 + it] } }
             val got = SwipeDecoder.search(logp, lexicon, params, 3).map { it.word }
-            val want = f.getJSONArray("expect").let { a -> List(a.length()) { a.getString(it) } }
+            // the reference shows a node's commonest spelling; here, with no apostrophe swiped, "its"
+            // (179) is shown over "it's" (188), as their frequencies are too close to assume one
+            val want = f.getJSONArray("expect").let { a -> List(a.length()) { a.getString(it) } }.map { if (it == "it's") "its" else it }
             assertEquals(want, got, f.getString("word"))
             if (got.firstOrNull()?.replace("'", "").equals(f.getString("word").replace("'", ""), ignoreCase = true)) right++
         }
         assertEquals(29, right, "the right word first")
+    }
+
+    /** Steps that clearly spell [letters] (one every 6 steps) and nothing (blank) everywhere else. */
+    private fun spelled(letters: String) = Array(SwipeDecoder.T_OUT) { t ->
+        FloatArray(27) { c -> if (c == SwipeDecoder.BLANK) -0.01f else -20f }.also { r ->
+            if (t % 6 == 4 && t / 6 < letters.length) { r[letters[t / 6] - 'a'] = -0.01f; r[SwipeDecoder.BLANK] = -10f }
+        }
+    }
+
+    @Test fun theApostropheSwipedPicksTheSpellingWithOneAndOtherwiseThePlainOne() {
+        val lex = SwipeDecoder.Lexicon(sequenceOf("well" to 174, "we'll" to 120, "its" to 179, "it's" to 188,
+            "dont" to 112, "don't" to 182, "lets" to 102, "let's" to 133, "wall" to 150))
+        val p = SwipeDecoder.Params(0.5, 0.01, 0.7, 0.19, 1.27)
+        fun top(s: String, apostrophe: Boolean) = SwipeDecoder.search(spelled(s), lex, p, 1, apostrophe).first()
+        // not through the apostrophe: the plain spelling, unless the other is far commoner
+        assertEquals("well", top("well", false).word)
+        assertEquals("its", top("its", false).word)
+        assertEquals("don't", top("dont", false).word)
+        assertEquals("let's", top("lets", false).word)
+        // through it: the one with an apostrophe, always
+        assertEquals("we'll", top("well", true).word)
+        assertEquals("it's", top("its", true).word)
+        assertEquals("don't", top("dont", true).word)
+        // the other spelling is kept beside it, and offered straight after it
+        assertEquals("we'll", top("well", false).other)
+        assertEquals(listOf("well", "we'll"), SwipeDecoder.spellings(listOf(top("well", false)), false).map { it.word })
+        assertEquals(listOf("it's", "its"), SwipeDecoder.spellings(listOf(top("its", true)), true).map { it.word })
+        // a word with one spelling has it either way
+        val wall = SwipeDecoder.search(spelled("wall"), lex, p, 1, true).first()
+        assertEquals("wall", wall.word)
+        assertEquals(null, wall.other)
+    }
+
+    @Test fun throughTheApostropheTheWordsWithOneComeFirst() {
+        val found = listOf(SwipeDecoder.Candidate("front", 3.0), SwipeDecoder.Candidate("don't", 2.0, "dont"), SwipeDecoder.Candidate("dint", 1.0))
+        assertEquals(listOf("don't", "dont", "front", "dint"), SwipeDecoder.spellings(found, true).map { it.word })
+        assertEquals(listOf("front", "don't", "dont", "dint"), SwipeDecoder.spellings(found, false).map { it.word })
+    }
+
+    @Test fun theDetourToTheApostropheKeyIsCutAndTheCornersJoined() {
+        val pts = mutableListOf<SwipeDecoder.Point>()
+        var t = 0L
+        fun line(x0: Float, y0: Float, x1: Float, y1: Float, steps: Int) {
+            for (i in 1..steps) { t += 16; pts += SwipeDecoder.Point(x0 + (x1 - x0) * i / steps, y0 + (y1 - y0) * i / steps, t) }
+        }
+        pts += SwipeDecoder.Point(0f, 0f, 0)
+        line(0f, 0f, 10f, 0f, 10)      // along the letters to a corner at (10, 0)
+        line(10f, 0f, 0f, 20f, 10)     // straight down to the key at (0, 20)
+        line(0f, 20f, 1f, 21f, 3)      // a wobble in the key
+        line(1f, 21f, 12f, 1f, 10)     // straight back up to a corner at (12, 1)
+        line(12f, 1f, 20f, 1f, 8)      // and on along the letters
+        val inKey = pts.map { it.y >= 18f }
+        val cut = SwipeDecoder.cutDetours(pts, inKey, 0.5f)
+        assertTrue(cut.none { it.y > 1.01f }, "nothing of the trip down and back: ${cut.map { it.y }}")
+        assertTrue(cut.any { it.x == 10f && it.y == 0f } && cut.any { it.x == 12f && it.y == 1f }, "the corners kept")
+        assertEquals(20f, cut.last().x)
+        // the time between the corners shrinks to the straight line's share of the detour
+        val a = cut.indexOfFirst { it.x == 10f && it.y == 0f }
+        assertTrue(cut[a + 1].t - cut[a].t < 100, "${cut[a + 1].t - cut[a].t} ms between the corners")
+        assertTrue(cut.zipWithNext().all { (p, q) -> q.t >= p.t }, "time still runs forward")
+        // a swipe that ends in the key just loses the trip there
+        val end = pts.take(25)
+        val endCut = SwipeDecoder.cutDetours(end, end.map { it.y >= 18f }, 0.5f)
+        assertTrue(endCut.last().x == 10f && endCut.last().y == 0f, "ends at the corner: ${endCut.last().x}, ${endCut.last().y}")
     }
 
     @Test fun theDictionaryTreeKeepsTheCommonerSpellingAndSkipsApostrophes() {

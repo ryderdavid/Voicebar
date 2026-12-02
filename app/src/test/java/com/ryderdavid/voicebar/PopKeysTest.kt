@@ -29,6 +29,7 @@ class PopKeysTest {
     private val haptics = mutableListOf<Int>()
     private var invalidations = 0
     private val swipes = mutableListOf<Triple<List<com.ryderdavid.voicebar.swipe.SwipeDecoder.Point>, FloatArray, Int>>()
+    private val swipeApostrophes = mutableListOf<Boolean>()
     private lateinit var keys: PopKeys
     private var height = PopKeys.DEFAULT_HEIGHT_DP
     private val resizes = mutableListOf<Pair<Float, Boolean>>()
@@ -56,7 +57,10 @@ class PopKeysTest {
             override fun close() { closed = true }
             override fun menu(anchor: android.graphics.RectF) { out += "menu" }
             override fun gboard() { out += "gboard" }
-            override fun swipe(points: List<com.ryderdavid.voicebar.swipe.SwipeDecoder.Point>, keys: FloatArray, caps: Int) { swipes += Triple(points, keys, caps) }
+            override fun swipe(points: List<com.ryderdavid.voicebar.swipe.SwipeDecoder.Point>, keys: FloatArray, caps: Int, apostrophe: Boolean) {
+                swipes += Triple(points, keys, caps); swipeApostrophes += apostrophe
+            }
+            override fun cycle() { out += "cycle" }
             override fun letterTap(tap: com.ryderdavid.voicebar.voice.Tap, grid: com.ryderdavid.voicebar.voice.KeyGrid) { letterTaps += tap; lastGrid = grid }
             override fun keysHeight() = height
             override fun resizeTo(dp: Float, done: Boolean) { height = dp; resizes += dp to done }
@@ -454,9 +458,9 @@ class PopKeysTest {
         assertEquals(listOf("menu", "gboard"), out)
     }
 
-    /** A finger down on [word]'s first letter, through each of its letters, and up on the last. */
+    /** A finger down on [word]'s first letter, through each of its letters (' is ?123), and up on the last. */
     private fun swipeThrough(word: String) {
-        val pts = word.map { center(keys.testKey(it.toString())!!) }
+        val pts = word.map { if (it == '\'') center(keys.testKind(PopKeys.Kind.PAGE)!!) else center(keys.testKey(it.toString())!!) }
         keys.down(0, pts[0].first, pts[0].second)
         var time = 1000L
         for ((a, b) in pts.zipWithNext()) for (i in 1..6) {
@@ -493,6 +497,58 @@ class PopKeysTest {
         keys.swipeEnabled = false
         swipeThrough("hello")
         assertEquals(1, swipes.size, "swiping off: no swipe")
+    }
+
+    @Test fun whileSwipingQuestion123IsTheApostropheAndItsDetourIsCut() {
+        swipeThrough("hello")
+        assertEquals(listOf(false), swipeApostrophes, "no apostrophe: not through ?123")
+        swipeThrough("don't")
+        assertEquals(listOf(false, true), swipeApostrophes)
+        assertEquals(PopKeys.Page.LETTERS, keys.page, "?123 swiped through doesn't turn the page")
+        assertEquals(emptyList(), out, "nothing typed key by key")
+        val points = swipes.last().first
+        // the trip down to ?123 and back is gone: the path stays in the letter rows, from d to t
+        assertTrue(points.all { it.y < 1.05f }, "nothing below the letter rows: ${points.maxOf { it.y }}")
+        val centers = swipes.last().second
+        assertTrue(kotlin.math.abs(points.last().x - centers[2 * ('t' - 'a')]) < 0.02f && kotlin.math.abs(points.last().y - centers[2 * ('t' - 'a') + 1]) < 0.05f, "ends on t")
+        assertTrue(kotlin.math.abs(points.first().x - centers[2 * ('d' - 'a')]) < 0.02f, "starts on d")
+        // only the swipe's: a tap on ?123 still turns the page
+        tapKind(PopKeys.Kind.PAGE)
+        assertEquals(PopKeys.Page.NUMBERS, keys.page)
+    }
+
+    @Test fun aSwipeOvershootingZIntoQuestion123sTopEdgeIsNoApostrophe() {
+        val z = keys.testKey("z")!!; val page = keys.testKind(PopKeys.Kind.PAGE)!!
+        val (sx, sy) = center(keys.testKey("s")!!)
+        keys.down(0, sx, sy)
+        var time = 1000L
+        // s down to z, and on just past it into ?123's very top
+        val endY = page.top + page.height() * 0.1f
+        for (i in 1..12) { time += 16; keys.move(0, sx + (z.centerX() - sx) * i / 12, sy + (endY - sy) * i / 12, time) }
+        keys.up(0, z.centerX(), endY, time + 16)
+        assertEquals(listOf(false), swipeApostrophes)
+    }
+
+    @Test fun withAWordEnteredMenuIsTheCycleKeyTapCyclesHoldOpensTheMenu() {
+        keys.cycleReady = true
+        tapKind(PopKeys.Kind.MENU)
+        tapKind(PopKeys.Kind.MENU)
+        assertEquals(listOf("cycle", "cycle"), out)
+        val (x, y) = center(keys.testKind(PopKeys.Kind.MENU)!!)
+        keys.down(0, x, y); elapse(); keys.up(0, x, y)
+        assertEquals(listOf("cycle", "cycle", "menu"), out, "held: the menu, not Gboard")
+        // not on the other pages: ⋮ is the menu there
+        out.clear()
+        tapKind(PopKeys.Kind.PAGE)
+        tapKind(PopKeys.Kind.MENU)
+        assertEquals(listOf("menu"), out)
+        // and with no word entered, ⋮ is itself again
+        out.clear()
+        tapKind(PopKeys.Kind.PAGE)
+        keys.cycleReady = false
+        tapKind(PopKeys.Kind.MENU)
+        keys.down(0, x, y); elapse(); keys.up(0, x, y)
+        assertEquals(listOf("menu", "gboard"), out)
     }
 
     @Test fun theGapsBetweenKeysStillType() {

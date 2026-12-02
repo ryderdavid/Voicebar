@@ -1,0 +1,83 @@
+package com.ryderdavid.voicebar
+
+import android.graphics.Bitmap
+import android.graphics.Canvas
+import android.graphics.RectF
+import androidx.test.core.app.ApplicationProvider
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.annotation.GraphicsMode
+import java.io.File
+import kotlin.test.Test
+
+/**
+ * Not a check: renders Voicebar's keyboard mid-swipe (?123 as the apostrophe, lit once swiped
+ * through) and with a word entered (⋮ as the cycle key) into app/build/previews/apostrophe/.
+ */
+@RunWith(RobolectricTestRunner::class)
+@GraphicsMode(GraphicsMode.Mode.NATIVE)
+class RenderApostropheCycleTest {
+    private val s = 3f
+
+    private fun keyboard(): PopKeys = PopKeys(object : PopKeys.Host {
+        override fun dp(v: Float) = v * s
+        override fun post(r: Runnable, delayMs: Long) {}
+        override fun cancel(r: Runnable) {}
+        override fun invalidate() {}
+        override fun haptic(type: Int) {}
+        override fun type(text: String) {}
+        override fun key(key: Bar.Key, repeat: Boolean) {}
+        override fun suggest(word: String) {}
+        override fun close() {}
+        override fun menu(anchor: RectF) {}
+        override fun gboard() {}
+    }).also { it.layout(RectF(0f, 0f, 411 * s, 280 * s)) }
+
+    private fun shot(keys: PopKeys, name: String) {
+        val source = Palette(ApplicationProvider.getApplicationContext())
+        val bmp = Bitmap.createBitmap((411 * s).toInt(), (280 * s).toInt(), Bitmap.Config.ARGB_8888)
+        val c = Canvas(bmp)
+        c.drawColor(PopKeys(keysHostStub()).cardColor(source))
+        keys.draw(c, source, 1f)
+        val out = File("build/previews/apostrophe").apply { mkdirs() }
+        File(out, "$name.png").outputStream().use { bmp.compress(Bitmap.CompressFormat.PNG, 100, it) }
+    }
+
+    private fun keysHostStub() = object : PopKeys.Host {
+        override fun dp(v: Float) = v
+        override fun post(r: Runnable, delayMs: Long) {}
+        override fun cancel(r: Runnable) {}
+        override fun invalidate() {}
+        override fun haptic(type: Int) {}
+        override fun type(text: String) {}
+        override fun key(key: Bar.Key, repeat: Boolean) {}
+        override fun suggest(word: String) {}
+        override fun close() {}
+        override fun menu(anchor: RectF) {}
+        override fun gboard() {}
+    }
+
+    /** Down on [word]'s first letter and through the rest (' is ?123), still held. */
+    private fun swipeHeld(keys: PopKeys, word: String) {
+        val pts = word.map { ch -> (if (ch == '\'') keys.testKind(PopKeys.Kind.PAGE) else keys.testKey(ch.toString()))!!.let { it.centerX() to it.centerY() } }
+        keys.down(0, pts[0].first, pts[0].second)
+        var t = 1000L
+        for ((a, b) in pts.zipWithNext()) for (i in 1..6) { t += 16; keys.move(0, a.first + (b.first - a.first) * i / 6, a.second + (b.second - a.second) * i / 6, t) }
+    }
+
+    @Test fun midSwipe() {
+        val keys = keyboard()
+        swipeHeld(keys, "don")
+        shot(keys, "1-swiping")
+        val keys2 = keyboard()
+        swipeHeld(keys2, "don'")
+        shot(keys2, "2-through-apostrophe")
+    }
+
+    @Test fun cycleKey() {
+        val keys = keyboard()
+        keys.suggestions = listOf("well", "wall", "will")
+        keys.cycleReady = true
+        shot(keys, "3-cycle-key")
+    }
+}

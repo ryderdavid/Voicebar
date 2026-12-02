@@ -57,9 +57,12 @@ object Bar {
         fun onHideKeyboard() {}
         /**
          * A swipe across the keyboard's letters, to type as a word: its points and the a-to-z key
-         * centers in the [0, 1] frame of the letter rows; [caps] 0 none, 1 a capital, 2 all capitals.
+         * centers in the [0, 1] frame of the letter rows; [caps] 0 none, 1 a capital, 2 all capitals;
+         * [apostrophe]: it went through the apostrophe (?123 while swiping), so the word has one.
          */
-        fun onSwipe(points: List<com.ryderdavid.voicebar.swipe.SwipeDecoder.Point>, keys: FloatArray, caps: Int) {}
+        fun onSwipe(points: List<com.ryderdavid.voicebar.swipe.SwipeDecoder.Point>, keys: FloatArray, caps: Int, apostrophe: Boolean = false) {}
+        /** The keyboard's cycle key (⋮ with a word entered): the word becomes its next suggestion. */
+        fun onKeyCycle() {}
         /** A letter's about to be typed by a tap on Voicebar's keyboard: where, among which keys (for autocorrect). */
         fun onSpacePressed() {}
         fun onSpaceReleased() {}

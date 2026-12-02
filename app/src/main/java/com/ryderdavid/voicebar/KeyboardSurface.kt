@@ -31,6 +31,10 @@ interface KeyboardSurface {
     var keyStripChoices: List<StripChoice>
         get() = emptyList()
         set(@Suppress("UNUSED_PARAMETER") choices) {}
+    /** A word is entered with other suggestions for it: the keyboard's ⋮ is the cycle key. */
+    var keyCycle: Boolean
+        get() = false
+        set(@Suppress("UNUSED_PARAMETER") v) {}
     /** The center suggestion will replace the highlighted typo on Space. */
     var keyCorrectionPending: Boolean
     /** Over Voicebar's keyboard, in the suggestions' place: something to accept with a tap ("Always “words”?"), or null. */
