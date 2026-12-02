@@ -32,7 +32,12 @@ class RenderApostropheCycleTest {
         override fun menu(anchor: RectF) {}
         override fun gboard() {}
         override fun string(res: Int): String = ApplicationProvider.getApplicationContext<android.content.Context>().getString(res)
+        override fun emoji() = emojiSet
+        override fun emojiMemory() = memory
     }).also { it.layout(RectF(0f, 0f, 411 * s, 280 * s)) }
+
+    private val emojiSet by lazy { EmojiSet.parse(File("src/main/assets/emoji/emoji.tsv").readLines().asSequence()) }
+    private val memory = EmojiMemory({ k -> if (k == EmojiMemory.RECENT) "😂\n👍\n❤️\n🙏\n😅\n🔥\n👀\n🎉" else null }, { _, _ -> })
 
     private fun shot(keys: PopKeys, name: String) {
         val source = Palette(ApplicationProvider.getApplicationContext())
@@ -99,6 +104,13 @@ class RenderApostropheCycleTest {
 
     @org.robolectric.annotation.Config(qualifiers = "night")
     @Test fun cursorPadDark() = cursorPad("7-cursor-pad-dark")
+
+    @Test fun emojiPanel() {
+        val keys = keyboard()
+        val c = keys.testKey(",")!!
+        keys.down(0, c.centerX(), c.centerY()); keys.testHoldNow(0); keys.up(0, c.centerX(), c.centerY())
+        shot(keys, "8-emoji")
+    }
 
     @Test fun cycleKey() {
         val keys = keyboard()

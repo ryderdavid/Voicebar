@@ -1434,7 +1434,19 @@ class DockView(context: Context, attrs: AttributeSet?) : View(context, attrs), K
         override fun hasSelection() = this@DockView.hasSelection
         override fun canPaste() = this@DockView.canPaste
         override fun string(res: Int): String = context.getString(res)
+        override fun emoji() = emojiSet
+        override fun emojiMemory() = emojiMemory
     })
+
+    /** The emoji panel's emoji (assets/emoji/emoji.tsv), read the first time it opens; null if it can't be. */
+    private val emojiSet: EmojiSet? by lazy {
+        runCatching { context.assets.open("emoji/emoji.tsv").bufferedReader().useLines { EmojiSet.parse(it.toList().asSequence()) } }
+            .onFailure { AppLog.log("keys", "emoji couldn't load", it) }.getOrNull()
+    }
+    private val emojiMemory by lazy {
+        val prefs = Prefs.get(context)
+        EmojiMemory({ prefs.getString(it, null) }, { k, v -> if (!preview) prefs.edit().putString(k, v).apply() })
+    }
 
     override var keySuggestions: List<String>
         get() = keys.suggestions

@@ -96,6 +96,17 @@
     <string name="dock_copy">Copy</string>
     <string name="dock_paste">Paste</string>
     <string name="dock_delete">Delete</string>
+    <!-- the emoji panel's group headings -->
+    <string name="emoji_recent">Recently used</string>
+    <string name="emoji_smileys">Smileys and emotion</string>
+    <string name="emoji_people">People and body</string>
+    <string name="emoji_animals">Animals and nature</string>
+    <string name="emoji_food">Food and drink</string>
+    <string name="emoji_activities">Activities</string>
+    <string name="emoji_travel">Travel and places</string>
+    <string name="emoji_objects">Objects</string>
+    <string name="emoji_symbols">Symbols</string>
+    <string name="emoji_flags">Flags</string>
     <string name="dock_pad_hint">Drag to move · hold, then drag to select</string>
     <string name="dock_pad_selecting_more">Selecting · keep a finger down, drag with another to go further</string>
     <string name="dock_settings">Settings</string>

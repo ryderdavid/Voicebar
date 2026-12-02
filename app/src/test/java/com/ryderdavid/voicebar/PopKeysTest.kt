@@ -38,6 +38,9 @@ class PopKeysTest {
     private val acceptedChoices = mutableListOf<StripChoice>()
     private var lastGrid: com.ryderdavid.voicebar.voice.KeyGrid? = null
     private var selection = false
+    private val emojiSet by lazy { EmojiSet.parse(java.io.File("src/main/assets/emoji/emoji.tsv").readLines().asSequence()) }
+    private val emojiStore = HashMap<String, String>()
+    private val memory = EmojiMemory({ emojiStore[it] }, { k, v -> emojiStore[k] = v })
 
     @Before fun setUp() {
         keys = PopKeys(object : PopKeys.Host {
@@ -70,6 +73,8 @@ class PopKeysTest {
             override fun edit(action: Bar.EditAction) { out += "edit:$action" }
             override fun hasSelection() = selection
             override fun canPaste() = true
+            override fun emoji() = emojiSet
+            override fun emojiMemory() = memory
             override fun letterTap(tap: com.ryderdavid.voicebar.voice.Tap, grid: com.ryderdavid.voicebar.voice.KeyGrid) { letterTaps += tap; lastGrid = grid }
             override fun keysHeight() = height
             override fun resizeTo(dp: Float, done: Boolean) { height = dp; resizes += dp to done }
@@ -638,6 +643,69 @@ class PopKeysTest {
         keys.up(0, sx - 40f, sy)
         assertEquals(PopKeys.Page.LETTERS, keys.page)
         assertTrue(out.isNotEmpty() && out.all { it == "LEFT+" }, "$out")
+    }
+
+    /** The comma held: the emoji panel. */
+    private fun openEmoji() {
+        val (cx, cy) = center(keys.testKey(",")!!)
+        keys.down(0, cx, cy); elapse(); keys.up(0, cx, cy)
+    }
+
+    @Test fun holdingTheCommaOpensTheEmojiPanelAndATapTypesAnEmoji() {
+        openEmoji()
+        assertEquals(PopKeys.Page.EMOJI, keys.page)
+        assertEquals(emptyList(), out, "no comma typed")
+        val r = assertNotNull(keys.testEmoji("😂"))
+        keys.down(1, r.centerX(), r.centerY()); keys.up(1, r.centerX(), r.centerY())
+        assertEquals(listOf("😂"), out)
+        assertEquals(listOf("😂"), memory.recent(), "remembered as recent")
+        // ⌫ is there, and ABC goes back to the letters
+        tapKind(PopKeys.Kind.BACK)
+        assertEquals("DELETE", out.last())
+        tap("ABC")
+        assertEquals(PopKeys.Page.LETTERS, keys.page)
+        // opened again: recents first
+        openEmoji()
+        val recent = assertNotNull(keys.testEmoji("😂"))
+        assertTrue(recent.top < keys.testEmoji("😀")!!.top, "recents above the smileys")
+        // a tap on the comma still types one
+        tap("ABC"); out.clear()
+        tap(",")
+        assertEquals(listOf(","), out)
+    }
+
+    @Test fun aDragScrollsTheGridWithoutTypingAndATabJumpsToItsGroup() {
+        openEmoji()
+        val g = keys.testEmojiGrid
+        keys.down(1, g.centerX(), g.bottom - 10f)
+        var t = 2000L
+        for (i in 1..10) { t += 16; keys.move(1, g.centerX(), g.bottom - 10f - i * 15f, t) }
+        keys.up(1, g.centerX(), g.bottom - 160f, t + 16)
+        assertEquals(emptyList(), out, "a scroll types nothing")
+        assertTrue(keys.testEmojiScroll > 100f, "scrolled ${keys.testEmojiScroll}")
+        val food = assertNotNull(keys.testEmojiTab("food"))
+        keys.down(2, food.centerX(), food.centerY()); keys.up(2, food.centerX(), food.centerY())
+        val pear = assertNotNull(keys.testEmoji("🍏"))
+        assertTrue(pear.top >= g.top && pear.top < g.top + 60f, "the food group at the top: ${pear.top} in $g")
+    }
+
+    @Test fun holdingAnEmojiThatTakesASkinToneOffersTheTonesAndRemembersThePick() {
+        openEmoji()
+        val people = assertNotNull(keys.testEmojiTab("people"))
+        keys.down(1, people.centerX(), people.centerY()); keys.up(1, people.centerX(), people.centerY())
+        val thumbs = assertNotNull(keys.testEmoji("👍"))
+        keys.down(2, thumbs.centerX(), thumbs.centerY()); elapse()
+        val choices = assertNotNull(keys.testChoices(2))
+        assertEquals(6, choices.size)
+        val medium = choices[3]
+        keys.move(2, medium.centerX(), medium.centerY())
+        keys.up(2, medium.centerX(), medium.centerY())
+        assertEquals(listOf("👍🏽"), out)
+        assertEquals(3, memory.tone("👍"))
+        // the grid now shows it in that tone, and a tap types it so
+        val toned = assertNotNull(keys.testEmoji("👍🏽"))
+        keys.down(3, toned.centerX(), toned.centerY()); keys.up(3, toned.centerX(), toned.centerY())
+        assertEquals(listOf("👍🏽", "👍🏽"), out)
     }
 
     @Test fun theGapsBetweenKeysStillType() {

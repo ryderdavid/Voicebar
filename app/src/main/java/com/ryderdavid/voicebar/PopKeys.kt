@@ -23,7 +23,9 @@ import kotlin.math.min
  * a cycle arrow instead: a tap swaps the word for the next suggestion, and held, it opens the menu).
  * While swiping, the comma is the apostrophe: a dip down to it spells the word with one ("we'll").
  * Hold space for the cursor pad (the voice bar's, over the letters): drag to move, hold to select,
- * and the edit chips above it; ABC goes back to the letters.
+ * and the edit chips above it; ABC goes back to the letters. Hold the comma for the emoji panel:
+ * recent emoji, then each group in one scrolling grid, its tabs along the bottom row, and a hold on
+ * an emoji that takes one for its skin tones (remembered).
  * Suggestions across the top; shift (tap once, double-tap to lock) and the field's own
  * capitals; ?123 and =\< pages; hold a key for its accents or number and slide to one; slide on
  * space to move the cursor; hold ⌫ to keep deleting; a second thumb types the first thumb's key at
@@ -96,14 +98,17 @@ class PopKeys(private val host: Host) {
         fun canPaste(): Boolean = true
         /** An app string (the pad's labels). */
         fun string(res: Int): String = ""
+        /** The emoji panel's emoji (null: no panel), and what it remembers (recents, tones). */
+        fun emoji(): EmojiSet? = null
+        fun emojiMemory(): EmojiMemory? = null
     }
 
     /** [CURSOR]: the cursor pad (space held) in the letters' place, over the bottom row. */
-    enum class Page { LETTERS, NUMBERS, SYMBOLS, PAD, CURSOR }
+    enum class Page { LETTERS, NUMBERS, SYMBOLS, PAD, CURSOR, EMOJI }
     /** A field for numbers, by what it takes: its number pad's extra keys differ. */
     enum class Pad { NUMBER, PHONE, DATETIME }
     enum class Shift { OFF, ONCE, LOCK }
-    enum class Kind { CHAR, SHIFT, BACK, ENTER, PAGE, SPACE, SPACER, MENU, HAND_FULL, HAND_MOVE }
+    enum class Kind { CHAR, SHIFT, BACK, ENTER, PAGE, SPACE, SPACER, MENU, HAND_FULL, HAND_MOVE, EMOJI_TAB }
     enum class Hand { LEFT, RIGHT }
 
     class Key(val kind: Kind, val label: String, val sub: String = "", val flex: Float = 1f, val to: Page? = null) {
@@ -224,6 +229,8 @@ class PopKeys(private val host: Host) {
     /** The cursor pad's chips (select all, cut, copy, paste, delete) and the pad, on [Page.CURSOR]. */
     private val padChips = List(5) { RectF() }
     private val cursorPad = RectF()
+    /** The emoji panel's grid, on [Page.EMOJI]. */
+    private val emojiGrid = RectF()
     private var rows: List<List<Key>> = emptyList()
     private var cachedLetterGrid: com.ryderdavid.voicebar.voice.KeyGrid? = null
     /** Where the keys are across the panel: all of it, or one-handed, the part against [hand]'s edge. */
@@ -273,6 +280,11 @@ class PopKeys(private val host: Host) {
             // the cursor pad takes the three rows' room (laid out in [layout]); the bottom row stays
             Page.CURSOR -> listOf(emptyList(), emptyList(), emptyList(),
                 listOf(Key(Kind.PAGE, "ABC", flex = 1.3f, to = Page.LETTERS), menu, Key(Kind.CHAR, ","), space, Key(Kind.CHAR, "."), enter))
+            // the emoji grid takes the three rows' room; its bottom row is ABC, a tab per group, and ⌫
+            Page.EMOJI -> listOf(emptyList(), emptyList(), emptyList(),
+                listOf(Key(Kind.PAGE, "ABC", flex = 1.3f, to = Page.LETTERS)) +
+                    (listOf(RECENT_TAB) + (host.emoji()?.groups?.map { it.id } ?: emptyList())).map { Key(Kind.EMOJI_TAB, it, flex = EMOJI_TAB_FLEX) } +
+                    Key(Kind.BACK, "⌫", flex = 1.3f))
             Page.SYMBOLS -> listOf(
                 chars("~`|•√π÷×¶∆"),
                 chars("£¢€¥^°={}\\"),
@@ -314,7 +326,7 @@ class PopKeys(private val host: Host) {
         // The letters page has a little more room under its last letter row, so z–m and Space are
         // easier to tell apart. The bottom row keeps the size and place it has on every page (paging
         // never moves Space or ?123); the letter rows above give up the room between them.
-        val extra = if ((page == Page.LETTERS || page == Page.CURSOR) && rows.size > 1) host.dp(LETTER_ROW_EXTRA_GAP_DP) else 0f
+        val extra = if ((page == Page.LETTERS || page == Page.CURSOR || page == Page.EMOJI) && rows.size > 1) host.dp(LETTER_ROW_EXTRA_GAP_DP) else 0f
         val lastTop = bottom - kh
         val upperH = if (extra == 0f) kh else (lastTop - rowGap - extra - top - (rows.size - 2) * rowGap) / (rows.size - 1)
         for ((r, row) in rows.withIndex()) {
@@ -338,6 +350,11 @@ class PopKeys(private val host: Host) {
             for ((i, r) in padChips.withIndex()) r.set(keysLeft + i * (cw + cg), strip.top + host.dp(2f), keysLeft + i * (cw + cg) + cw, strip.bottom - host.dp(2f))
             cursorPad.set(keysLeft, top, keysRight, lastTop - rowGap)
         }
+        // the emoji grid: from the suggestions' row down to the bottom row
+        val gridWas = RectF(emojiGrid)
+        emojiGrid.setEmpty()
+        if (page == Page.EMOJI) emojiGrid.set(keysLeft, strip.top, keysRight, lastTop - rowGap)
+        if (emojiGrid != gridWas) layoutEmoji()
         // one-handed: its two keys stacked in the room beside the letters, against them (on a wide
         // screen the room is wide, and the far edge is out of reach), level with the middle rows
         for (k in handKeys) k.rect.setEmpty()
@@ -415,6 +432,10 @@ class PopKeys(private val host: Host) {
         /** On the cursor pad (or space held into it), and on which of its chips. */
         var onPad = false
         var chip = -1
+        /** On the emoji grid: the emoji it came down on, and whether it's scrolling the grid instead. */
+        var onEmoji = false
+        var emojiCell: EmojiCell? = null
+        var emojiScrolling = false
         /** Where the finger is now (the cursor pad's other fingers take over from here). */
         var nowX = x0
         var nowY = y0
@@ -597,6 +618,15 @@ class PopKeys(private val host: Host) {
             }
             page == Page.CURSOR && cursorPad.contains(x, y) -> padDown(t, x, y, arrows = true)
             page == Page.CURSOR && y < cursorPad.top -> Unit
+            page == Page.EMOJI && emojiGrid.contains(x, y) -> {
+                host.cancel(emojiFling)
+                t.onEmoji = true
+                t.lastY = y; t.lastAt = time; t.speed = 0f
+                t.emojiCell = emojiCellAt(x, y)
+                if (t.emojiCell != null) host.haptic(HapticFeedbackConstants.KEYBOARD_TAP)
+                if (t.emojiCell?.emoji?.tones == true) host.post(t.hold, HOLD_MS)
+            }
+            page == Page.EMOJI && y < emojiGrid.top -> Unit
             voiceButton.contains(x.coerceIn(keysLeft, keysRight - 0.5f), y) && !inRoom(x) -> {
                 t.onVoice = true
                 host.haptic(HapticFeedbackConstants.KEYBOARD_TAP)
@@ -656,6 +686,7 @@ class PopKeys(private val host: Host) {
         val t = touches[id] ?: return
         t.nowX = x; t.nowY = y
         if (t.onPad) { if (id == padTouch) padMove(x, y); return }
+        if (t.onEmoji) { emojiMove(t, x, y, time); return }
         if (t.chip >= 0) return
         if (t.resizing) { resizeTo(t, screenY, done = false); return }
         if (t.onHandle) {
@@ -740,6 +771,7 @@ class PopKeys(private val host: Host) {
         host.cancel(t.repeat)
         when {
             t.onPad -> padUp(t)
+            t.onEmoji -> emojiUp(t, x, y)
             t.chip >= 0 -> if (padChips[t.chip].contains(x, y)) chipTap(t.chip)
             t.onVoice -> if (!inRoom(x) && voiceButton.contains(x.coerceIn(keysLeft, keysRight - 0.5f), y)) host.voice()
             t.swiping -> { t.path += Triple(x, y, time); sendSwipe(t) }
@@ -912,6 +944,221 @@ class PopKeys(private val host: Host) {
     /** ⋮ is the cycle key: a word's entered with others to cycle through, on the letters. */
     private val cycleShown get() = cycleReady && page == Page.LETTERS
 
+    // ---------------------------------------------------------------- the emoji panel (comma held)
+
+    /** One emoji in the grid: what a tap types (its remembered tone on), the emoji, and where (in the grid's scrolled content). */
+    class EmojiCell(val text: String, val emoji: EmojiSet.Emoji?, val rect: RectF)
+    /** A group's heading in the grid, and where it starts. */
+    private class EmojiSection(val id: String, val top: Float)
+
+    private var emojiCells: List<EmojiCell> = emptyList()
+    private var emojiSections: List<EmojiSection> = emptyList()
+    private var emojiContent = 0f
+    /** The recents as the panel opened (they're not reshuffled under the finger while it's open). */
+    private var emojiRecents: List<String> = emptyList()
+    /** How far down the grid is scrolled. */
+    private var emojiScroll = 0f
+    /** A flick's speed (px per ms, positive scrolling down the list), easing off. */
+    private var flingSpeed = 0f
+    private val emojiFling = object : Runnable {
+        override fun run() {
+            emojiScroll = clampScroll(emojiScroll + flingSpeed * 16f)
+            flingSpeed *= FLING_EASE
+            if (abs(flingSpeed) > host.dp(FLING_STOP_DP_PER_MS) && emojiScroll > 0f && emojiScroll < maxScroll()) host.post(this, 16L)
+            host.invalidate()
+        }
+    }
+
+    private fun maxScroll() = max(0f, emojiContent - emojiGrid.height())
+    private fun clampScroll(v: Float) = v.coerceIn(0f, maxScroll())
+
+    /** The comma held: the emoji panel, its recents fresh, at the top. */
+    private fun openEmoji(t: Touch) {
+        t.done = true
+        host.haptic(HapticFeedbackConstants.LONG_PRESS)
+        page = Page.EMOJI
+        emojiScroll = 0f
+        emojiRecents = host.emojiMemory()?.recent().orEmpty()
+        build()
+        layoutEmoji()
+        host.invalidate()
+    }
+
+    /** Lays the grid out: a heading, then rows of emoji, for recents (if any) and each group. */
+    private fun layoutEmoji() {
+        val set = host.emoji()
+        if (emojiGrid.isEmpty || set == null) { emojiCells = emptyList(); emojiSections = emptyList(); emojiContent = 0f; return }
+        val memory = host.emojiMemory()
+        val cols = max(EMOJI_MIN_COLUMNS, (emojiGrid.width() / host.dp(EMOJI_CELL_DP)).toInt())
+        val cw = emojiGrid.width() / cols
+        val ch = min(cw, host.dp(EMOJI_CELL_DP + 6f))
+        val head = host.dp(EMOJI_HEADING_DP)
+        val cells = mutableListOf<EmojiCell>()
+        val sections = mutableListOf<EmojiSection>()
+        var y = 0f
+        fun section(id: String, items: List<Pair<String, EmojiSet.Emoji?>>) {
+            if (items.isEmpty()) return
+            sections += EmojiSection(id, y)
+            y += head
+            for ((i, item) in items.withIndex()) {
+                val x = (i % cols) * cw
+                val top = y + (i / cols) * ch
+                cells += EmojiCell(item.first, item.second, RectF(x, top, x + cw, top + ch))
+            }
+            y += ((items.size + cols - 1) / cols) * ch
+        }
+        section(RECENT_TAB, emojiRecents.filter { drawable(it) }.map { it to set.find(it) })
+        for (g in set.groups) section(g.id, g.emoji.filter { drawable(it.text) }.map { e ->
+            (if (e.tones) EmojiTones.apply(e.text, memory?.tone(e.text) ?: 0) else e.text) to e
+        })
+        emojiCells = cells
+        emojiSections = sections
+        emojiContent = y + host.dp(8f)
+        emojiScroll = clampScroll(emojiScroll)
+    }
+
+    /** Whether this phone's emoji font has [e] (a newer one than it knows would show as an empty box). */
+    private fun drawable(e: String): Boolean = !glyphsKnown || drawableCache.getOrPut(e) { runCatching { label.hasGlyph(e) }.getOrDefault(true) }
+    /** Whether the font can be asked at all: it knows 😀 (without an emoji font, nothing is left out). */
+    private val glyphsKnown by lazy { runCatching { label.hasGlyph("\uD83D\uDE00") }.getOrDefault(false) }
+    private val drawableCache = HashMap<String, Boolean>()
+
+    private fun emojiCellAt(x: Float, y: Float): EmojiCell? {
+        val cy = y - emojiGrid.top + emojiScroll
+        val cx = x - emojiGrid.left
+        return emojiCells.firstOrNull { it.rect.contains(cx, cy) }
+    }
+
+    /** The group the grid is scrolled to: its tab is lit. */
+    private fun emojiSectionNow(): String? = emojiSections.lastOrNull { it.top <= emojiScroll + host.dp(1f) }?.id ?: emojiSections.firstOrNull()?.id
+
+    /** A tab: straight to its group (recents, when there are none, to the top). */
+    private fun emojiJump(id: String) {
+        host.cancel(emojiFling)
+        emojiScroll = clampScroll(emojiSections.firstOrNull { it.id == id }?.top ?: 0f)
+        host.invalidate()
+    }
+
+    private fun emojiMove(t: Touch, x: Float, y: Float, time: Long) {
+        t.choices?.let {
+            val hot = t.choiceRects.indexOfFirst { r -> x >= r.left && x < r.right }
+                .let { i -> if (i >= 0) i else if (x < t.choiceRects.first().left) 0 else t.choiceRects.lastIndex }
+            if (hot != t.hot) { t.hot = hot; host.haptic(HapticFeedbackConstants.CLOCK_TICK); host.invalidate() }
+            return
+        }
+        if (!t.emojiScrolling && (abs(y - t.y0) > host.dp(EMOJI_SLOP_DP) || abs(x - t.x0) > host.dp(EMOJI_SLOP_DP))) {
+            t.emojiScrolling = true
+            host.cancel(t.hold)
+        }
+        if (t.emojiScrolling) {
+            val dy = y - t.lastY
+            emojiScroll = clampScroll(emojiScroll - dy)
+            if (time > t.lastAt) t.speed = -dy / (time - t.lastAt)
+            host.invalidate()
+        }
+        t.lastY = y; t.lastAt = time
+    }
+
+    private fun emojiUp(t: Touch, x: Float, y: Float) {
+        val memory = host.emojiMemory()
+        val choices = t.choices
+        when {
+            // a tone picked from the hold: typed, and remembered for that emoji
+            choices != null -> choices.getOrNull(t.hot)?.let { e ->
+                val base = t.emojiCell?.emoji?.text ?: return@let
+                memory?.setTone(base, t.hot)
+                typeEmoji(e)
+                layoutEmoji()
+            }
+            t.emojiScrolling -> if (abs(t.speed) > host.dp(FLING_START_DP_PER_MS)) { flingSpeed = t.speed; host.post(emojiFling, 16L) }
+            else -> t.emojiCell?.let { c -> if (emojiCellAt(x, y) === c) typeEmoji(c.text) }
+        }
+    }
+
+    private fun typeEmoji(e: String) {
+        host.type(e)
+        host.emojiMemory()?.used(e)
+    }
+
+    /** An emoji that takes a skin tone, held: the six choices above it, the remembered one lit. */
+    private fun emojiTones(t: Touch) {
+        val cell = t.emojiCell ?: return
+        val base = cell.emoji?.takeIf { it.tones }?.text ?: return
+        if (t.emojiScrolling) return
+        val choices = listOf(base) + (1..5).map { EmojiTones.apply(base, it) }
+        t.choices = choices
+        t.hot = host.emojiMemory()?.tone(base) ?: 0
+        host.haptic(HapticFeedbackConstants.LONG_PRESS)
+        val r = RectF(cell.rect).apply { offset(emojiGrid.left, emojiGrid.top - emojiScroll) }
+        val w = min(host.dp(EMOJI_CHOICE_DP), (keysRight - keysLeft) / choices.size)
+        val h = r.height()
+        val total = w * choices.size
+        var left = r.centerX() - w / 2
+        if (left + total > keysRight) left = keysRight - total
+        if (left < keysLeft) left = keysLeft
+        val top = max(card.top, r.top - h - host.dp(6f))
+        t.choiceRects.clear()
+        for (i in choices.indices) t.choiceRects += RectF(left + i * w, top, left + (i + 1) * w, top + h)
+        host.invalidate()
+    }
+
+    private val emojiTitles = mapOf(
+        RECENT_TAB to R.string.emoji_recent, "smileys" to R.string.emoji_smileys, "people" to R.string.emoji_people,
+        "animals" to R.string.emoji_animals, "food" to R.string.emoji_food, "activities" to R.string.emoji_activities,
+        "travel" to R.string.emoji_travel, "objects" to R.string.emoji_objects, "symbols" to R.string.emoji_symbols, "flags" to R.string.emoji_flags,
+    )
+
+    /** The grid: each group's heading and its emoji, clipped to the grid, the one under a finger lit. */
+    private fun drawEmojiPanel(canvas: Canvas, pal: Palette, al: Float) {
+        val g = emojiGrid
+        if (g.isEmpty) return
+        val saved = canvas.save()
+        canvas.clipRect(g)
+        val off = g.top - emojiScroll
+        label.textAlign = Paint.Align.LEFT
+        label.textSize = host.dp(12f)
+        label.color = alpha(pal.onCardinal, 0.75f * al)
+        for (sec in emojiSections) {
+            val y = off + sec.top
+            if (y > g.bottom || y + host.dp(EMOJI_HEADING_DP) < g.top) continue
+            canvas.drawText(emojiTitles[sec.id]?.let { host.string(it) }?.ifEmpty { null } ?: sec.id, g.left + host.dp(10f), y + host.dp(17f), label)
+        }
+        label.textAlign = Paint.Align.CENTER
+        val lit = touches.values.firstOrNull { it.onEmoji && !it.emojiScrolling && it.choices == null }?.emojiCell
+        for (c in emojiCells) {
+            val top = off + c.rect.top
+            if (top > g.bottom || top + c.rect.height() < g.top) continue
+            val r = RectF(c.rect).apply { offset(g.left, off) }
+            if (c === lit) {
+                fill.color = alpha(pal.pressed, 0.18f * al)
+                canvas.drawRoundRect(r, host.dp(10f), host.dp(10f), fill)
+            }
+            label.textSize = min(r.width(), r.height()) * EMOJI_SIZE
+            label.color = alpha(Color.BLACK, al)
+            canvas.drawText(c.text, r.centerX(), r.centerY() - (label.ascent() + label.descent()) / 2, label)
+        }
+        canvas.restoreToCount(saved)
+    }
+
+    /** A group's tab: a clock for recents, else the group's first emoji; the group in view on a pill. */
+    private fun drawEmojiTab(canvas: Canvas, pal: Palette, al: Float, k: Key) {
+        val r = k.rect
+        if (emojiSectionNow() == k.label) {
+            fill.color = alpha(pal.diagonal, al)
+            val s = min(r.width(), r.height()) * 0.86f
+            canvas.drawRoundRect(r.centerX() - s / 2, r.centerY() - s / 2, r.centerX() + s / 2, r.centerY() + s / 2, s / 2, s / 2, fill)
+        }
+        if (k.label == RECENT_TAB) {
+            fill.color = alpha(pal.onDiagonal, al)
+            Icons.draw(canvas, Icons.Glyph.HISTORY, r.centerX(), r.centerY(), host.dp(19f), fill)
+            return
+        }
+        val e = host.emoji()?.groups?.firstOrNull { it.id == k.label }?.emoji?.firstOrNull()?.text ?: return
+        label.textSize = min(host.dp(18f), r.width() * 0.62f)
+        label.color = alpha(Color.BLACK, al)
+        canvas.drawText(e, r.centerX(), r.centerY() - (label.ascent() + label.descent()) / 2, label)
+    }
+
     // ---------------------------------------------------------------- the cursor pad (space held)
 
     /** The fingers on the cursor pad, the one driving it, and the drag's state (as the voice bar's pad). */
@@ -1044,8 +1291,11 @@ class PopKeys(private val host: Host) {
 
     private fun held(t: Touch) {
         if (t.onHandle) { if (touches[t.id] === t) startResize(t); return }
+        if (t.onEmoji) { if (touches[t.id] === t) emojiTones(t); return }
         val k = t.key ?: return
         if (t.done || touches[t.id] !== t) return
+        // the comma held, on the letters: the emoji panel (as Gboard's)
+        if (k.kind == Kind.CHAR && k.label == "," && page == Page.LETTERS && host.emoji() != null) { openEmoji(t); return }
         // space held still: the cursor pad, the holding finger already driving it
         if (k.kind == Kind.SPACE) { if (!t.sliding && page != Page.PAD) openCursorPad(t); return }
         // ⋮ held: Gboard; held as the cycle key, the menu it stands in for
@@ -1099,6 +1349,7 @@ class PopKeys(private val host: Host) {
             Kind.MENU -> if (t?.cycle == true) host.cycle() else host.menu(android.graphics.RectF(k.rect))
             Kind.HAND_FULL -> { hand = null; host.handChanged(null) }
             Kind.HAND_MOVE -> { val to = if (hand == Hand.LEFT) Hand.RIGHT else Hand.LEFT; hand = to; host.handChanged(to) }
+            Kind.EMOJI_TAB -> emojiJump(k.label)
             Kind.BACK, Kind.SPACER -> Unit
         }
     }
@@ -1185,7 +1436,11 @@ class PopKeys(private val host: Host) {
         val pal = keyboardPalette(source)
         if (resizing) drawGrip(canvas, pal, al)
         else drawHandle(canvas, (keysLeft + keysRight) / 2, handle.centerY(), source, al)
-        if (page == Page.CURSOR) drawCursorPad(canvas, pal, al) else drawStrip(canvas, pal, al)
+        when (page) {
+            Page.CURSOR -> drawCursorPad(canvas, pal, al)
+            Page.EMOJI -> drawEmojiPanel(canvas, pal, al)
+            else -> drawStrip(canvas, pal, al)
+        }
         val pressedKeys = touches.values.filter { !it.done && it.choices == null && !it.swiping }.mapNotNull { it.key }.toSet() +
             touches.values.filter { it.swiping && it.apostrophe }.mapNotNull { apostropheKey() }
         for (row in rows) for (k in row) if (k.kind != Kind.SPACER && k !in pressedKeys) drawKey(canvas, pal, al, k, down = false)
@@ -1196,6 +1451,7 @@ class PopKeys(private val host: Host) {
         }
         // Show the character under each finger above its key.
         for (t in touches.values) {
+            if (t.onEmoji) { if (t.choices != null) drawChoices(canvas, pal, al, t); continue }
             val k = t.key ?: continue
             if (t.swiping) { drawTrail(canvas, pal, al, t); continue }
             if (t.choices != null) drawChoices(canvas, pal, al, t)
@@ -1359,6 +1615,7 @@ class PopKeys(private val host: Host) {
     // ---------------------------------------------------------------- the press (Material 3 Expressive)
 
     private fun drawKey(canvas: Canvas, pal: Palette, al: Float, k: Key, down: Boolean) {
+        if (k.kind == Kind.EMOJI_TAB) { drawEmojiTab(canvas, pal, al, k); return }
         val r = k.rect
         val fn = k.kind != Kind.CHAR && k.kind != Kind.SPACE
         // shift on (for a letter, or locked): the tertiary color
@@ -1456,7 +1713,7 @@ class PopKeys(private val host: Host) {
             }
             Kind.HAND_FULL -> drawFullWidth(canvas, r.centerX(), r.centerY(), c)
             Kind.HAND_MOVE -> drawMove(canvas, r.centerX(), r.centerY(), c, if (hand == Hand.LEFT) 1f else -1f)
-            Kind.SPACER -> Unit
+            Kind.SPACER, Kind.EMOJI_TAB -> Unit
         }
     }
 
@@ -1631,6 +1888,12 @@ class PopKeys(private val host: Host) {
     @androidx.annotation.VisibleForTesting internal fun testHandKey(kind: Kind): RectF? = handKeys.firstOrNull { it.kind == kind }?.rect?.takeIf { hand != null }
     @androidx.annotation.VisibleForTesting internal val testHandle get() = RectF(handle)
     @androidx.annotation.VisibleForTesting internal val testCursorPad get() = RectF(cursorPad)
+    @androidx.annotation.VisibleForTesting internal val testEmojiGrid get() = RectF(emojiGrid)
+    /** Where emoji [text] is drawn now (view coordinates), if it's laid out. */
+    @androidx.annotation.VisibleForTesting internal fun testEmoji(text: String): RectF? =
+        emojiCells.firstOrNull { it.text == text }?.rect?.let { RectF(it).apply { offset(emojiGrid.left, emojiGrid.top - emojiScroll) } }
+    @androidx.annotation.VisibleForTesting internal val testEmojiScroll get() = emojiScroll
+    @androidx.annotation.VisibleForTesting internal fun testEmojiTab(id: String): RectF? = rows.flatten().firstOrNull { it.kind == Kind.EMOJI_TAB && it.label == id }?.rect
     /** Fires touch [id]'s hold now, as if it had been held long enough. */
     @androidx.annotation.VisibleForTesting internal fun testHoldNow(id: Int) { touches[id]?.let { host.cancel(it.hold); held(it) } }
     @androidx.annotation.VisibleForTesting internal fun testPadChip(i: Int) = RectF(padChips[i])
@@ -1751,6 +2014,21 @@ class PopKeys(private val host: Host) {
         const val SPACE_TOP_GUARD_DP = 6f
         /** The apostrophe's magenta: the hue the keyboard's blues are turned to for it (a Material pink-magenta). */
         val APOSTROPHE_HUE_OF = Color.rgb(0xB0, 0x27, 0x7F)
+        /** The emoji panel's recents tab and group; each tab's share of the bottom row. */
+        const val RECENT_TAB = "recent"
+        const val EMOJI_TAB_FLEX = 0.62f
+        /** The grid: at least this many columns, cells about this wide, headings this tall, emoji this share of a cell. */
+        const val EMOJI_MIN_COLUMNS = 8
+        const val EMOJI_CELL_DP = 46f
+        const val EMOJI_HEADING_DP = 26f
+        const val EMOJI_SIZE = 0.6f
+        /** A tone choice's width; a finger this far off where it came down is scrolling. */
+        const val EMOJI_CHOICE_DP = 46f
+        const val EMOJI_SLOP_DP = 8f
+        /** A flick of the grid: at least this fast, easing by this much a frame, stopping below this. */
+        const val FLING_START_DP_PER_MS = 0.3f
+        const val FLING_EASE = 0.95f
+        const val FLING_STOP_DP_PER_MS = 0.02f
         /** Space held this long without moving opens the cursor pad. */
         const val SPACE_HOLD_MS = 450L
         /** The cursor pad, as the voice bar's: held still this long it selects; a column and a line per this far. */
