@@ -524,6 +524,13 @@
     <string name="backup_import_failed">Couldn\'t read that file</string>
     <string name="voice_openai_key">OpenAI key (optional)</string>
     <string name="voice_openai_summary">For GPT-6 Luna cleanup</string>
+    <string name="assemblyai_group">AssemblyAI Dictation (experimental)</string>
+    <string name="assemblyai_dictation">Finish with AssemblyAI</string>
+    <string name="assemblyai_dictation_summary">Sends the recording of what you say (the audio itself) to AssemblyAI when you finish, for a fresh transcript and cleanup. Used only in an empty text field, and only when its text keeps everything heard live; otherwise the usual cleanup runs. The recording is kept in memory only, up to 2 minutes. Off by default.</string>
+    <string name="assemblyai_needs_key">Add an AssemblyAI key first</string>
+    <string name="voice_assemblyai_key">AssemblyAI key (optional)</string>
+    <string name="voice_assemblyai_summary">For AssemblyAI Dictation</string>
+    <string name="voice_assemblyai_help">Paste an AssemblyAI API key (assemblyai.com › Dashboard › API keys). It\'s used only when Finish with AssemblyAI is on, and stored encrypted on this phone.</string>
     <string name="voice_openai_help">Paste an OpenAI API key (platform.openai.com › API keys). It\'s used for cleanup with GPT-6 Luna (choose it under Model), and stored encrypted on this phone.</string>
     <string name="dictations_as_said">As said</string>
     <string name="dictations_clean_up">Clean up</string>

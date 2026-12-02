@@ -126,6 +126,7 @@ class VoicebarService : InputMethodService(), Bar.Listener {
                 forcePolish = false
                 newCleaner(polish, forField = true)
             },
+            finalizerFactory = { newFinalizer() },
             ui = object : DictationController.Ui {
                 override fun onListening() {
                     // Gemma takes a few seconds to load: start now, so it's ready when the talking stops
@@ -238,6 +239,11 @@ class VoicebarService : InputMethodService(), Bar.Listener {
                 }
                 override fun onFormatting(open: Set<com.ryderdavid.voicebar.voice.SpokenFormat.Kind>) {
                     bar?.showTitleCase(com.ryderdavid.voicebar.voice.SpokenFormat.Kind.TITLE in open)
+                }
+                override fun onFinishedBy(service: String) {
+                    // not the cleanup model's text: no leftover words from it, and a ✓ is used up
+                    fieldCleaner = null
+                    forcePolish = false
                 }
                 override fun onNotCleaned(why: String) {
                     CleanupProblem.save(this@VoicebarService, why)
@@ -3398,6 +3404,31 @@ class VoicebarService : InputMethodService(), Bar.Listener {
         }
         if (forField) fieldCleaner = cleaner
         return cleaner
+    }
+
+    /**
+     * The opt-in AssemblyAI Dictation finalizer for the dictation starting now, or null (the
+     * default): only when it's switched on with a key, cleanup is on, there's a connection, and the
+     * field is an empty, ordinary text field. Mid-text insertions (it can't see the text around the
+     * cursor), password fields and the voice filters (the recording would carry the voices they
+     * keep out) stay on the usual path. Its text is checked against what was heard live.
+     */
+    private fun newFinalizer(): com.ryderdavid.voicebar.voice.AudioFinalizer? {
+        val prefs = Prefs.get(this)
+        if (!prefs.getBoolean(Prefs.ASSEMBLYAI_DICTATION, Prefs.DEFAULT_ASSEMBLYAI_DICTATION)) return null
+        val skip = when {
+            !prefs.getBoolean(Prefs.CLEANUP, Prefs.DEFAULT_CLEANUP) -> "cleanup off"
+            aroundCursor != null -> "the field has text"
+            !fieldTakesLiveText(currentInputEditorInfo) -> "not an ordinary text field"
+            com.ryderdavid.voicebar.voice.ChildVoices.enabled(this) || com.ryderdavid.voicebar.voice.Voiceprint.active(this) -> "a voice filter is on"
+            !com.ryderdavid.voicebar.voice.OfflineCleanup.online(this) -> "no connection"
+            else -> null
+        }
+        if (skip != null) { AppLog.log("cleanup", "AssemblyAI not used: $skip"); return null }
+        val key = Secrets.get(this, Secrets.ASSEMBLYAI)?.takeIf { it.isNotBlank() }
+            ?: return null.also { AppLog.log("cleanup", "AssemblyAI not used: no key") }
+        // bounded: past this, Finish goes the usual way rather than keep the user waiting
+        return com.ryderdavid.voicebar.voice.AssemblyAIDictation(key, http.newBuilder().callTimeout(10, TimeUnit.SECONDS).build())
     }
 
     /**
