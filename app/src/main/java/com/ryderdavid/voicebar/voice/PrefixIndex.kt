@@ -49,14 +49,14 @@ internal class PrefixIndex(entries: Map<String, Double>) {
     /** Bounded edit-distance search through implicit trie ranges, without scanning the corpus.
      * Run on a worker. An exhausted budget returns nothing rather than an incomplete winner.
      */
-    fun near(word: String, edits: Int = 2): List<String> {
+    fun near(word: String, edits: Int = 2, firstFixed: Boolean = false, budget: Int = 12000): List<String> {
         if (word.length !in (if (edits == 1) 2 else 4)..24) return emptyList()
         val found = ArrayList<String>()
         var visited = 0
         var exhausted = false
         fun walk(prefix: String, lo: Int, hi: Int, previous: IntArray, older: IntArray?, last: Char?) {
             if (exhausted) return
-            if (++visited > 12000 || found.size > 128) { exhausted = true; return }
+            if (++visited > budget || found.size > 128) { exhausted = true; return }
             var at = lo
             if (at < hi && words[at].length == prefix.length) {
                 if (previous[word.length] <= edits) found += words[at]
@@ -67,6 +67,8 @@ internal class PrefixIndex(entries: Map<String, Double>) {
                 val ch = words[at][prefix.length]
                 val next = prefix + ch
                 val end = minOf(hi, bound(next + '\uffff'))
+                // a deeper search keeps the first letter: people seldom miss the first key
+                if (firstFixed && prefix.isEmpty() && ch != word[0]) { at = end; continue }
                 val row = IntArray(word.length + 1)
                 row[0] = prefix.length + 1
                 for (j in 1..word.length) {

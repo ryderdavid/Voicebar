@@ -139,6 +139,35 @@ class SpaceTypingFlowTest {
         val afterSpace: String,
     )
 
+    /**
+     * The words reported wrong on the Fold (2 Dec 2026), typed through the real keyboard with taps
+     * off center as fast typing lands, and finished with Space. Names, places, months, languages
+     * and abbreviations are words by use and get their capitals; slips are fixed, the long ones too.
+     */
+    @Test fun reportedWordsComeOutRight() {
+        val replay = TouchReplay()
+        val lex = ReflectionHelpers.getField<ExecutorService>(service, "lexicalWork")
+        val nb = mapOf('q' to 'w','w' to 'e','e' to 'r','r' to 't','t' to 'y','y' to 'u','u' to 'i','i' to 'o','o' to 'i','p' to 'o',
+            'a' to 's','s' to 'd','d' to 'f','f' to 'g','g' to 'h','h' to 'j','j' to 'k','k' to 'l','l' to 'k',
+            'z' to 'x','x' to 'c','c' to 'v','v' to 'b','b' to 'n','n' to 'm','m' to 'n')
+        val want = linkedMapOf(
+            "english" to "English", "fyi" to "FYI", "june" to "June", "london" to "London", "iphone" to "iPhone",
+            "pn" to "on", "autocorrext" to "autocorrect", "respceovely" to "respectively", "toucpijnt" to "touchpoint",
+            "definately" to "definitely", "teh" to "the", "dont" to "don't", "may" to "may", "alot" to "a lot",
+        )
+        val got = linkedMapOf<String, String>()
+        for (w in want.keys) {
+            field(InputType.TYPE_CLASS_TEXT, EditorInfo.IME_ACTION_DONE, initial = "I said ")
+            update(); settle()
+            w.forEachIndexed { i, ch -> replay.tap(replay.point(ch, nb[ch], if (i % 2 == 0) .3f else .22f)) }
+            update(); settle()
+            replay.type(" ")
+            lex.submit {}.get(5, TimeUnit.SECONDS); settle(); lex.submit {}.get(5, TimeUnit.SECONDS); settle()
+            got[w] = edit.text.toString().removePrefix("I said ").trimEnd()
+        }
+        assertEquals(want, got)
+    }
+
     @Test fun tapAccuracyDecoderShipsEnabled() {
         assertTrue(ReflectionHelpers.getField(service, "tapDecodingEnabled"))
     }
@@ -1004,7 +1033,8 @@ class SpaceTypingFlowTest {
     }
 
     @Test fun aSlowPreviewCannotOverwriteNewTypingOrTheWordAlreadyAccepted() {
-        for (next in listOf("x", " ")) {
+        // "q" leaves no word near "tehq" ("tehx" would be "tech" now), so nothing should be pending
+        for (next in listOf("q", " ")) {
             field(InputType.TYPE_CLASS_TEXT, EditorInfo.IME_ACTION_DONE)
             previewEntered = CountDownLatch(1); previewRelease = CountDownLatch(1)
             type("teh")
@@ -1012,7 +1042,7 @@ class SpaceTypingFlowTest {
             assertTrue(previewEntered!!.await(2, TimeUnit.SECONDS))
             type(next)
             previewRelease!!.countDown(); settle()
-            assertEquals(if (next == "x") "tehx" else "the ", edit.text.toString())
+            assertEquals(if (next == "q") "tehq" else "the ", edit.text.toString())
             assertFalse(dock.keyCorrectionPending)
             assertFalse(highlighted())
         }

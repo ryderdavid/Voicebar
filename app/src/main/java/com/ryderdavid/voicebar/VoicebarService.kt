@@ -680,13 +680,14 @@ class VoicebarService : InputMethodService(), Bar.Listener {
     private fun loadLexicon() {
         lexicalWork.execute {
             val loaded = runCatching {
-                val lines = assets.open("words_en.txt").bufferedReader().use { it.readLines() }.filter { it.substringBefore('\t').isNotBlank() }
-                val words = lines.map { it.substringBefore('\t') }
-                val freqs = IntArray(lines.size) { lines[it].substringAfter('\t', "").trim().toIntOrNull() ?: 1 }
+                val lines = usageLines()
+                val words = lines.map { it.first }
+                val freqs = IntArray(lines.size) { lines[it].second }
                 val spelling = assets.open("spelling_en.txt").bufferedReader().use { it.readLines() }
+                val casing = assets.open("casing_en.txt").bufferedReader().use { it.readLines() }
                 com.ryderdavid.voicebar.voice.WordSuggester(words,
                     extra = { Dictionary.of(this).all().map { it.term } }, freqs = freqs, spelling = spelling,
-                    fastLocal = Prefs.get(this).getBoolean("fast_local_correction", true)).also {
+                    fastLocal = Prefs.get(this).getBoolean("fast_local_correction", true), casing = casing).also {
                     it.load(Prefs.get(this).getString(Prefs.TYPED_WORDS, null))
                 }
             }.onFailure { AppLog.log("keys", "spelling lexicon unavailable", it) }.getOrNull()
@@ -699,6 +700,20 @@ class VoicebarService : InputMethodService(), Bar.Listener {
                 }
             }
         }
+    }
+
+    /**
+     * The usage list: words_en (dated in places) with words_modern_en on top, a modern word's
+     * frequency the higher of the two and its spelling ("iPhone", "TikTok") the supplement's.
+     */
+    private fun usageLines(): List<Pair<String, Int>> {
+        fun read(name: String) = assets.open(name).bufferedReader().use { r -> r.readLines() }
+            .mapNotNull { l -> l.substringBefore('\t').takeIf { it.isNotBlank() }?.let { it to (l.substringAfter('\t', "").trim().toIntOrNull() ?: 1) } }
+        val modern = read("words_modern_en.txt").associateBy { it.first.lowercase() }
+        val base = read("words_en.txt")
+        val seen = HashSet<String>()
+        val merged = base.map { (w, f) -> val m = modern[w.lowercase()]; seen += w.lowercase(); if (m == null) w to f else m.first to maxOf(f, m.second) }
+        return merged + modern.values.filter { it.first.lowercase() !in seen }
     }
 
     /** Bounded editor state; keyboard edits advance it, app edits invalidate it. */
@@ -873,7 +888,8 @@ class VoicebarService : InputMethodService(), Bar.Listener {
         val generation = ++previewGeneration
         previewCheck?.let { pauseHandler.removeCallbacks(it) }
         contextWork.cancelPending()
-        val keyFix = KeyFixes.fix(word)
+        // the fixed fixes ("i", "dont"), then how a name or abbreviation is written ("english", "fyi")
+        val keyFix = KeyFixes.fix(word) ?: if (lexiconReady) suggester.properCase(word) else null
         val grid = keyGrid
         val taps = tapTrail.forWord(word)
         val eligible = canCorrectTypedWord(word, context)
@@ -1614,7 +1630,7 @@ class VoicebarService : InputMethodService(), Bar.Listener {
         prefs.edit().putBoolean(Prefs.SWIPE_LOADING, true).commit()
         runCatching {
             val t0 = SystemClock.uptimeMillis()
-            val lexicon = com.ryderdavid.voicebar.swipe.SwipeDecoder.Lexicon.parse(assets.open("words_en.txt").bufferedReader().lineSequence())
+            val lexicon = com.ryderdavid.voicebar.swipe.SwipeDecoder.Lexicon(usageLines().asSequence())
             Dictionary.of(this).all().forEach { lexicon.add(it.term, PERSONAL_WORD_FREQ) }
             NativeHeapLog.event("swipe.load.begin")
             val models = com.ryderdavid.voicebar.swipe.SwipeModels.load(this)
@@ -1668,8 +1684,9 @@ class VoicebarService : InputMethodService(), Bar.Listener {
                 if (s == null) { bar?.showMessage(getString(R.string.swipe_unavailable)); return@post }
                 AppLog.log("swipe", "${points.size} points${if (apostrophe) ", through the apostrophe" else ""}, ${ms} ms${lm?.let { " (${it.name})" } ?: ""}: " + words.joinToString(" · ").ifEmpty { "nothing" })
                 val top = words.firstOrNull() ?: return@post
-                // a correction you taught it wins over its own word
-                val best = if (typingPolicy().automatic == TypingPolicy.Automatic.FULL) learnedSpellingAlternative(top) ?: top else top
+                // a correction you taught it wins over its own word; a name or abbreviation is written as it is
+                val taught = if (typingPolicy().automatic == TypingPolicy.Automatic.FULL) learnedSpellingAlternative(top) ?: top else top
+                val best = (if (lexiconReady) suggester.properCase(taught) else null) ?: taught
                 fun cased(w: String) = when (caps) { 2 -> w.uppercase(); 1 -> w.replaceFirstChar { it.uppercaseChar() }; else -> w }
                 val ic = currentInputConnection ?: return@post
                 ownEdit()

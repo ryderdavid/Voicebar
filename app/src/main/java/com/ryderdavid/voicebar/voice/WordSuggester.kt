@@ -3,13 +3,21 @@ package com.ryderdavid.voicebar.voice
 import org.json.JSONObject
 import java.util.Locale
 
-/** Spelling validity, usage ranking and explicit user intent are independent. */
+/**
+ * Spelling validity, usage ranking and explicit user intent are independent.
+ *
+ * A word is a word ([known], never corrected) when it's in the spelling list, or in common enough
+ * use in the usage list ([words], with [freqs]): the spelling list is ordinary lowercase words only,
+ * so names, places, months, languages and abbreviations ("english", "june", "fyi") are words by use.
+ * [casing] is how such words are written ("English", "FYI"), put right when typed in lowercase.
+ */
 class WordSuggester(
     words: List<String>,
     private val extra: () -> Collection<String> = { emptyList() },
     freqs: IntArray? = null,
     spelling: Collection<String> = words,
     fastLocal: Boolean = true,
+    casing: Collection<String> = emptyList(),
 ) {
     private val legacy = if (fastLocal) null else LegacyWordSuggester(words, extra, freqs)
     private fun normalize(s: String) = s.lowercase(Locale.ROOT).replace('’', '\'')
@@ -21,8 +29,20 @@ class WordSuggester(
     private val frequency = HashMap<String, Int>().apply {
         words.forEachIndexed { i, w -> put(normalize(w), freqs?.getOrNull(i) ?: FREQ_TYPED) }
     }
-    private val canonical = words.associateBy(::normalize)
-    private val index = PrefixIndex(valid.associateWith { weight(frequency[it] ?: 1) })
+    private val cased = casing.filter { it.isNotBlank() && !it.startsWith("#") }.associateBy(::normalize)
+    private val canonical = words.associateBy(::normalize) + cased.filterKeys { it !in valid }
+    /** Words by use: in the usage list at least [KNOWN_FREQ] (two letters, [SHORT_KNOWN_FREQ]), not a known misspelling. */
+    private val inUse = if (freqs == null) emptySet() else frequency.filter { (w, f) -> usedEnough(w, f, KNOWN_FREQ) }.keys
+    /** Every word that counts as one: listed spellings and words by use. */
+    private val real: Set<String> = HashSet(valid).apply { addAll(inUse) }
+    /** What a slip may be corrected to: listed spellings, words by use of three letters up, and less common listed words ([MIN_FREQ], four letters up). */
+    private val targets: Set<String> = HashSet(valid).apply {
+        // two-letter words by use ("de", "st", "tv") are left alone when typed, never offered as a fix;
+        // a list given without frequencies says nothing about use (its words are only ranked by it)
+        addAll(inUse.filter { it.length >= 3 })
+        if (freqs != null) addAll(frequency.filter { (w, f) -> w.length >= 4 && usedEnough(w, f, MIN_FREQ) }.keys)
+    }
+    private val index = PrefixIndex(targets.associateWith { weight(frequency[it] ?: 1) })
     private val typed = HashMap<String, Int>()
     private val kept = HashSet<String>()
     private var personal = emptySet<String>()
@@ -48,7 +68,7 @@ class WordSuggester(
         val entries = HashMap<String, Double>()
         for ((raw, n) in typed) {
             val w = normalize(raw)
-            if (w in valid || w in personal || w in kept)
+            if (w in real || w in personal || w in kept)
                 entries[w] = (entries[w] ?: 0.0) + weight(FREQ_TYPED) * n.coerceIn(1, 100)
         }
         for (w in personal + kept) entries.putIfAbsent(w, weight(FREQ_TYPED))
@@ -86,7 +106,7 @@ class WordSuggester(
 
     /** A part of a split or join: one of the user's words, or a listed word at least [bar] common ("a" and "i" always). */
     private fun usable(part: String, bar: Int): Boolean = part == "a" || part == "i" ||
-        part.length >= 2 && (part in personal || part in kept || (part in valid && (frequency[part] ?: 0) >= bar))
+        part.length >= 2 && (part in personal || part in kept || (part in real && (frequency[part] ?: 0) >= bar))
     private fun freqOf(part: String): Int = if (part in personal || part in kept) FREQ_TYPED else frequency[part] ?: FREQ_TYPED
 
     /**
@@ -97,7 +117,7 @@ class WordSuggester(
     @Synchronized fun splitSlip(word: String): String? {
         if (word.length < 3 || word.length > MAX_TOKEN || !word.all { it.isLetter() }) return null
         val w = normalize(word)
-        if (w in valid || w in personal || w in kept) return null
+        if (w in real || w in personal || w in kept) return null
         val found = ArrayList<Pair<String, Float>>()
         fun score(l: String, r: String) = lnWeight(freqOf(l)) + lnWeight(freqOf(r))
         for (i in 1 until w.length) {
@@ -141,7 +161,7 @@ class WordSuggester(
 
     private fun editFrequency(word: String) = when {
         word in personal || word in kept -> maxOf(frequency[word] ?: 0, FREQ_TYPED)
-        word in valid -> frequency[word] ?: 0
+        word in targets -> frequency[word] ?: 0
         else -> 0
     }
 
@@ -167,11 +187,17 @@ class WordSuggester(
         return true
     }
 
-    /** Immutable indexes can be searched without blocking main-thread prefix lookups. */
+    /**
+     * Immutable indexes can be searched without blocking main-thread prefix lookups. A long word
+     * ([DEEP_MIN_LENGTH] up) is searched a slip deeper too, its first letter kept: "respceovely" is
+     * three slips from "respectively" (a swap, a missed letter and the key beside), and long words
+     * are where slips pile up. [correct] keeps only the ones close enough to put in.
+     */
     fun expandedCandidates(word: String, edits: Int = 2): List<String> {
         val own = synchronized(this) { overlay }
         val w = normalize(word)
-        return (index.near(w, edits) + own.near(w, edits)).distinct()
+        val deep = if (edits == 2 && w.length >= DEEP_MIN_LENGTH) index.near(w, 3, firstFixed = true, budget = DEEP_BUDGET) else emptyList()
+        return (index.near(w, edits) + own.near(w, edits) + deep).distinct()
     }
 
     @Synchronized fun explicitlyKept(word: String): Boolean = normalize(word).let { it in kept || it in personal }
@@ -182,7 +208,7 @@ class WordSuggester(
         val (names, saved) = synchronized(this) { personalCase to kept.toSet() }
         return (ContextTypingCheck.grammaticalAlternatives(word) + predictions + near.sortedByDescending { frequency[it] ?: 0 }).asSequence()
                 .map { normalize(it) }.distinct()
-                .filter { it != normalize(word) && (it in valid || it in names || it in saved) }
+                .filter { it != normalize(word) && (it in real || it in names || it in saved) }
                 .filter { ContextTypingCheck.candidateFits(word, it) }
                 .take(12).map { names[it] ?: canonical[it] ?: it }.toList()
     }
@@ -212,7 +238,7 @@ class WordSuggester(
         lastReason = TypingDiagnostics.Event.INELIGIBLE
         if (w.length !in 2..MAX_TOKEN || taps.size != w.length || w.any { it !in 'a'..'z' && it != '\'' }) return null
         // Persisted passive counts deliberately do not participate in this protection check.
-        if (w in kept || w in personal || w in valid) { lastReason = TypingDiagnostics.Event.PROTECTED; return null }
+        if (w in kept || w in personal || w in real) { lastReason = TypingDiagnostics.Event.PROTECTED; return null }
         legacy?.let { lastReason = TypingDiagnostics.Event.LEGACY; return it.correct(word, taps, grid, lm, realWordsToo) }
         val out = HashMap<String, Candidate>()
         fun offer(c: String, cost: Float) {
@@ -232,7 +258,10 @@ class WordSuggester(
             offer(candidate, cost)
             true
         }
-        for (candidate in expanded) offer(candidate, editCost(w, candidate, taps, grid))
+        // a slip search reaching further is still held to what a slip is: no more than about one
+        // ordinary slip for every two letters (and [MAX_SLIP_COST] in all, for short words)
+        val ceiling = maxOf(MAX_SLIP_COST, SLIP_COST_PER_LETTER * w.length)
+        for (candidate in expanded) editCost(w, candidate, taps, grid).takeIf { it <= ceiling }?.let { offer(candidate, it) }
         val ranked = out.values.sortedWith(compareByDescending<Candidate> { it.score }.thenBy { it.word }).take(MAX_CANDIDATES)
         lastReason = if (out.size > MAX_CANDIDATES) TypingDiagnostics.Event.CAP_REACHED else TypingDiagnostics.Event.NO_CANDIDATE
         if (ranked.isEmpty()) return null
@@ -252,7 +281,25 @@ class WordSuggester(
         lastReason = TypingDiagnostics.Event.CONTEXTUAL
         return caseLike(word, candidates[contextual[0]].word)
     }
-    @Synchronized fun known(word: String): Boolean = normalize(word).let { it in valid || it in personal || it in kept }
+    @Synchronized fun known(word: String): Boolean = normalize(word).let { it in real || it in personal || it in kept }
+
+    /**
+     * How [word] is written, when it was typed in lowercase (or just its first letter capital) and
+     * is a name, place, month, language or abbreviation: "english" as "English", "fyi" as "FYI",
+     * "iphone" as "iPhone". Null when it's already so, or when the lowercase form is an ordinary
+     * word too ("may", "march", "us", "china").
+     */
+    @Synchronized fun properCase(word: String): String? {
+        val w = normalize(word)
+        if (w in valid || w in personal || w in kept) return null
+        val form = cased[w] ?: canonical[w]?.takeIf { it.any(Char::isUpperCase) } ?: return null
+        val typedPlain = word == w || word == w.replaceFirstChar { it.uppercaseChar() }
+        return form.takeIf { typedPlain && it != word && !(word[0].isUpperCase() && it == w) }
+    }
+
+    /** Listed often enough to be a word by use ([bar]; two letters need [SHORT_KNOWN_FREQ]), and not a misspelling people make. */
+    private fun usedEnough(w: String, f: Int, bar: Int): Boolean = w !in NOT_WORDS && com.ryderdavid.voicebar.KeyFixes.fix(w) == null &&
+        when (w.length) { 0, 1 -> false; 2 -> f >= maxOf(bar, SHORT_KNOWN_FREQ); else -> f >= bar }
     @Synchronized fun keep(word: String) {
         legacy?.keep(word)
         if (word.isBlank()) return
@@ -330,6 +377,16 @@ class WordSuggester(
         const val SPLIT_FREQ = 50
         /** And costs this much against a split at a letter above space. */
         const val MISSED_SPACE_COST = 1.0f
+
+        /** Two-letter listed words are words by use only this common ("tv", "uk", "dr"; not "pn"). */
+        const val SHORT_KNOWN_FREQ = 100
+        /** Common misspellings the usage list has picked up: never words by use. */
+        val NOT_WORDS = setOf("alot", "teh", "recieve", "becuase", "definately", "seperate", "wierd", "untill", "thier", "occured")
+        /** Long words ([DEEP_MIN_LENGTH] letters up) are searched three slips deep, within this many steps. */
+        const val DEEP_MIN_LENGTH = 8
+        const val DEEP_BUDGET = 40000
+        /** A correction's slips can cost at most this much a letter (about one ordinary slip in two letters). */
+        const val SLIP_COST_PER_LETTER = 0.65f
 
         /** The best correction has to beat the next by this much. */
         const val MARGIN = 1.0f

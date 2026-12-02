@@ -326,7 +326,8 @@ class PopKeys(private val host: Host) {
         // The letters page has a little more room under its last letter row, so z–m and Space are
         // easier to tell apart. The bottom row keeps the size and place it has on every page (paging
         // never moves Space or ?123); the letter rows above give up the room between them.
-        val extra = if ((page == Page.LETTERS || page == Page.CURSOR || page == Page.EMOJI) && rows.size > 1) host.dp(LETTER_ROW_EXTRA_GAP_DP) else 0f
+        // every page with Space under three rows (all but the number pad) gets the same room over it
+        val extra = if (page != Page.PAD && rows.size > 1) host.dp(LETTER_ROW_EXTRA_GAP_DP) else 0f
         val lastTop = bottom - kh
         val upperH = if (extra == 0f) kh else (lastTop - rowGap - extra - top - (rows.size - 2) * rowGap) / (rows.size - 1)
         for ((r, row) in rows.withIndex()) {
@@ -476,15 +477,15 @@ class PopKeys(private val host: Host) {
      * it), so the letters page's extra room under them goes to Space's visible key, not to them.
      */
     private fun letterAboveSpace(x: Float, y: Float): Key? {
-        if (page != Page.LETTERS) return null
+        if (page != Page.LETTERS && page != Page.NUMBERS && page != Page.SYMBOLS) return null
         val space = rows.lastOrNull()?.firstOrNull { it.kind == Kind.SPACE } ?: return null
         val guard = min(host.dp(SPACE_TOP_GUARD_DP), space.rect.height() * 0.15f)
-        val letterBottom = rows.getOrNull(2)?.firstOrNull { it.isLetter() }?.rect?.bottom ?: return null
+        val letterBottom = rows.getOrNull(2)?.firstOrNull { it.aboveSpace() }?.rect?.bottom ?: return null
         val reach = min(space.rect.top + guard, letterBottom + host.dp(ROW_GAP_DP) + guard)
         if (x < space.rect.left || x >= space.rect.right || y >= reach) return null
         var nearest: Key? = null
         var distance = Float.POSITIVE_INFINITY
-        for (key in rows.getOrNull(2) ?: return null) if (key.isLetter()) {
+        for (key in rows.getOrNull(2) ?: return null) if (key.aboveSpace()) {
             val d = abs(key.rect.centerX() - x)
             if (d < distance) { nearest = key; distance = d }
         }
@@ -500,7 +501,7 @@ class PopKeys(private val host: Host) {
         letterAboveSpace(x, y)?.let { return it }
         val all = rows.flatten().filter { it.kind != Kind.SPACER }
         // inside a key, else the nearest one (the gaps between keys still type)
-        all.firstOrNull { it.rect.contains(x, y) }?.let { return it }
+        all.firstOrNull { it.rect.contains(x, y) }?.let { return letterOverEdge(it, x, y) ?: it }
         if (y < (rows.firstOrNull { it.isNotEmpty() }?.firstOrNull()?.rect?.top ?: 0f) - host.dp(4f)) return null
         // beside a row (its end spacer, the card's margin, out to the screen's edge): that row's end key
         val ends = HashSet<Key>()
@@ -509,7 +510,31 @@ class PopKeys(private val host: Host) {
         return all.minByOrNull { dist(it) }?.takeIf { dist(it) < host.dp(14f) * host.dp(14f) }
     }
 
+    /**
+     * A tap on ⇧ or ⌫ at the edge they share with a letter is the letter's: their top band, under
+     * a and l, and their inner side, beside z and m. Thumbs reaching for those letters land low or
+     * wide far more often than anyone means the function key from its very edge, and a stray ⇧ or
+     * ⌫ costs more to undo than a stray letter. The keys keep their middles.
+     */
+    private fun letterOverEdge(k: Key, x: Float, y: Float): Key? {
+        if (page != Page.LETTERS || (k.kind != Kind.SHIFT && k.kind != Kind.BACK)) return null
+        val r = k.rect
+        val row = rows.indexOfFirst { k in it }
+        if (y < r.top + r.height() * FN_EDGE_TOP) {
+            val half = host.dp(KEY_GAP_DP) / 2
+            rows.getOrNull(row - 1)?.firstOrNull { it.isLetter() && x >= it.rect.left - half && x < it.rect.right + half }?.let { return it }
+        }
+        val inner = r.width() * FN_EDGE_SIDE
+        val letters = rows.getOrNull(row)?.filter { it.isLetter() } ?: return null
+        return when (k.kind) {
+            Kind.SHIFT -> letters.firstOrNull()?.takeIf { x > r.right - inner }
+            else -> letters.lastOrNull()?.takeIf { x < r.left + inner }
+        }
+    }
+
     private fun Key.isLetter() = kind == Kind.CHAR && label.length == 1 && label[0] in 'a'..'z'
+    /** A character in the row over Space: a letter, or on the symbol pages its symbol. */
+    private fun Key.aboveSpace() = if (page == Page.LETTERS) isLetter() else kind == Kind.CHAR
 
     /**
      * The key a tap at ([x], [y]) types. Under a letter's middle, always that letter, so names and
@@ -2029,6 +2054,9 @@ class PopKeys(private val host: Host) {
         const val FLING_START_DP_PER_MS = 0.3f
         const val FLING_EASE = 0.95f
         const val FLING_STOP_DP_PER_MS = 0.02f
+        /** ⇧'s and ⌫'s edges that belong to the letters: the top share of their height, the inner share of their width. */
+        const val FN_EDGE_TOP = 0.3f
+        const val FN_EDGE_SIDE = 0.25f
         /** Space held this long without moving opens the cursor pad. */
         const val SPACE_HOLD_MS = 450L
         /** The cursor pad, as the voice bar's: held still this long it selects; a column and a line per this far. */

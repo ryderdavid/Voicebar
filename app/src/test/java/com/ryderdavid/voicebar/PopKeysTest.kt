@@ -708,6 +708,33 @@ class PopKeysTest {
         assertEquals(listOf("👍🏽", "👍🏽"), out)
     }
 
+    @Test fun shiftAndBackspaceEdgesNextToLettersTypeTheLetters() {
+        val shift = keys.testKind(PopKeys.Kind.SHIFT)!!
+        val back = keys.testKind(PopKeys.Kind.BACK)!!
+        val a = keys.testKey("a")!!; val l = keys.testKey("l")!!
+        fun tapAt(x: Float, y: Float) { keys.down(0, x, y); keys.up(0, x, y) }
+        // low on a (into ⇧'s top), low on l (into ⌫'s top)
+        tapAt(a.centerX(), shift.top + shift.height() * 0.15f)
+        tapAt(l.centerX(), back.top + back.height() * 0.15f)
+        // wide of z (into ⇧'s inner side), wide of m (into ⌫'s inner side)
+        tapAt(shift.right - shift.width() * 0.1f, shift.centerY())
+        tapAt(back.left + back.width() * 0.1f, back.centerY())
+        assertEquals(listOf("a", "l", "z", "m"), out)
+        // their middles are still ⇧ and ⌫
+        tapAt(shift.centerX() - shift.width() * 0.1f, shift.bottom - shift.height() * 0.3f)
+        assertEquals(PopKeys.Shift.ONCE, keys.shift)
+        tapAt(back.centerX() + back.width() * 0.1f, back.bottom - back.height() * 0.3f)
+        assertEquals("DELETE", out.last())
+    }
+
+    @Test fun theSymbolPagesHaveTheLettersRoomOverSpace() {
+        val letters = keys.testKey("m")!!.bottom
+        val space = keys.testKind(PopKeys.Kind.SPACE)!!.top
+        tap("?123")
+        assertEquals(space, keys.testKind(PopKeys.Kind.SPACE)!!.top, "space where it was")
+        assertEquals(letters, keys.testKey("?")!!.bottom, 0.5f, "the row over space as far from it as the letters")
+    }
+
     @Test fun theGapsBetweenKeysStillType() {
         val a = keys.testKey("a")!!
         val s = keys.testKey("s")!!
@@ -1089,12 +1116,13 @@ class PopKeysTest {
         assertEquals(PopKeys.ROW_GAP_DP, z.top - a.bottom, .001f)
         assertEquals(PopKeys.ROW_GAP_DP, a.top - q.bottom, .001f)
         assertEquals(q.height(), z.height(), .001f)
-        // ?123: the other pages keep their even rows, and Space and the page key stay exactly put
+        // ?123: the symbol pages get the same room over Space (their rows above stay even), and Space
+        // and the page key stay exactly put
         tapKind(PopKeys.Kind.PAGE)
         assertEquals(PopKeys.Page.NUMBERS, keys.page)
         val one = keys.testKey("1")!!; val at = keys.testKey("@")!!; val star = keys.testKey("*")!!
         assertEquals(PopKeys.ROW_GAP_DP, at.top - one.bottom, .001f)
-        assertEquals(PopKeys.ROW_GAP_DP, keys.testKind(PopKeys.Kind.SPACE)!!.top - star.bottom, .001f)
+        assertEquals(PopKeys.ROW_GAP_DP + PopKeys.LETTER_ROW_EXTRA_GAP_DP, keys.testKind(PopKeys.Kind.SPACE)!!.top - star.bottom, .001f)
         assertEquals(space, keys.testKind(PopKeys.Kind.SPACE))
         assertEquals(page, keys.testKey("ABC"))
     }
