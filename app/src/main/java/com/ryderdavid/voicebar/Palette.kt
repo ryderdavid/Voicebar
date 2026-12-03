@@ -114,19 +114,25 @@ class Palette private constructor(
          * of its hue, the function keys a mid tone, and the strong keys a deep (or, dark, a light)
          * tone. A gray app takes its accents from [theme] instead, so ↵ and the recording pill still
          * have color. Red for throwing away, and the command purple, stay the theme's.
+         *
+         * Light or dark is always the system's ([theme]'s), never the app's: an app on the other side
+         * (a white page in dark mode) lends only its hue, at a surface tone of the system's mode.
          */
         fun seeded(seed: Int, theme: Palette): Palette {
-            val s = Lab.of(seed or 0xFF000000.toInt())
-            val dark = s.l < 50.0
+            val app = Lab.of(seed or 0xFF000000.toInt())
+            val dark = theme.dark
+            val surface = if ((app.l < 50.0) == dark) seed or 0xFF000000.toInt()
+                else Lab.color(if (dark) DARK_SURFACE_L else LIGHT_SURFACE_L, minOf(app.c, RETONED_CHROMA), app.h)
+            val s = Lab.of(surface)
             // the accents' hue: the app's own, unless it's nearly gray
-            val accent = if (s.c >= MIN_CHROMA) s else Lab.of(theme.pressed)
+            val accent = if (app.c >= MIN_CHROMA) app else Lab.of(theme.pressed)
             val ac = accent.c
             val h = accent.h
             val tert = h + Math.toRadians(60.0)
             fun tone(l: Double, c: Double, hue: Double = s.h) = Lab.color(l.coerceIn(0.0, 100.0), c, hue)
             val sc = s.c
             return if (!dark) Palette(
-                disc = seed or 0xFF000000.toInt(),
+                disc = surface,
                 cardinal = tone(s.l - 7, sc * 1.05),
                 onCardinal = tone(30.0, minOf(sc, 10.0)),
                 diagonal = tone(minOf(86.0, s.l - 12).coerceAtLeast(74.0), maxOf(ac * 0.6, 14.0), h),
@@ -137,7 +143,7 @@ class Palette private constructor(
                 onCenter = tone(12.0, 20.0, h),
                 pressed = tone(40.0, maxOf(ac, 38.0), h),
                 onPressed = 0xFFFFFFFF.toInt(),
-                navStrip = seed or 0xFF000000.toInt(),
+                navStrip = surface,
                 discard = theme.discard, onDiscard = theme.onDiscard, error = theme.error, onError = theme.onError,
                 bloomKey = tone(maxOf(s.l + 5, 97.0).coerceAtMost(99.0), sc * 0.3),
                 onBloomKey = tone(10.0, minOf(sc, 6.0)),
@@ -145,7 +151,7 @@ class Palette private constructor(
                 outline = tone(s.l - 13, sc * 0.7),
                 dark = false,
             ) else Palette(
-                disc = seed or 0xFF000000.toInt(),
+                disc = surface,
                 cardinal = tone(s.l + 6, sc * 1.05),
                 onCardinal = tone(80.0, minOf(sc, 10.0)),
                 diagonal = tone((s.l + 22).coerceIn(28.0, 40.0), maxOf(ac * 0.6, 14.0), h),
@@ -156,7 +162,7 @@ class Palette private constructor(
                 onCenter = tone(90.0, 16.0, h),
                 pressed = tone(80.0, maxOf(ac * 0.8, 30.0), h),
                 onPressed = tone(20.0, maxOf(ac * 0.6, 28.0), h),
-                navStrip = seed or 0xFF000000.toInt(),
+                navStrip = surface,
                 discard = theme.discard, onDiscard = theme.onDiscard, error = theme.error, onError = theme.onError,
                 bloomKey = tone((s.l + 14).coerceAtLeast(26.0), sc * 0.55),
                 onBloomKey = tone(93.0, minOf(sc, 6.0)),
@@ -168,6 +174,11 @@ class Palette private constructor(
 
         /** Below this (CIELAB chroma) an app counts as gray, and the accents keep the theme's hue. */
         const val MIN_CHROMA = 4.0
+        /** The surface tone (CIELAB lightness) an app of the other mode is moved to: dark mode's, light mode's. */
+        const val DARK_SURFACE_L = 12.0
+        const val LIGHT_SURFACE_L = 95.0
+        /** How much of such an app's color is kept: a tint, not its full strength at a tone it never had. */
+        const val RETONED_CHROMA = 12.0
     }
 
     /** A color in CIELAB by lightness, chroma and hue (radians). */

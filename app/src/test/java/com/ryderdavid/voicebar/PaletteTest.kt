@@ -4,6 +4,7 @@ import androidx.core.graphics.ColorUtils
 import androidx.test.core.app.ApplicationProvider
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
+import org.robolectric.RuntimeEnvironment
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
@@ -37,11 +38,39 @@ class PaletteTest {
         assertTrue(lab[1] < -5, "green, not the theme's blue")
     }
 
-    @Test fun aDarkAppGivesADarkKeyboard() {
-        val p = Palette.seeded(0xFF27222E.toInt(), theme)
+    private fun nightTheme(): Palette {
+        RuntimeEnvironment.setQualifiers("+night")
+        return Palette(ApplicationProvider.getApplicationContext())
+    }
+
+    @Test fun aDarkAppInDarkModeGivesADarkKeyboardInItsColor() {
+        val dark = nightTheme()
+        assertTrue(dark.dark)
+        val seed = 0xFF27222E.toInt()
+        val p = Palette.seeded(seed, dark)
+        assertEquals(seed, p.disc)
         assertTrue(p.dark)
         readable(p)
         assertTrue(lightness(p.bloomKey) > lightness(p.disc))
+    }
+
+    @Test fun aWhiteAppInDarkModeStillGivesADarkKeyboard() {
+        val p = Palette.seeded(0xFFFFFFFF.toInt(), nightTheme())
+        assertTrue(p.dark, "the system's mode, not the app's")
+        assertTrue(lightness(p.disc) < 20, "a dark surface")
+        assertTrue(lightness(p.bloomKey) < 50, "dark keys")
+        readable(p)
+    }
+
+    @Test fun aDarkAppInLightModeStillGivesALightKeyboardWithItsHue() {
+        assertFalse(theme.dark)
+        val seed = 0xFF103A20.toInt() // a deep green app
+        val p = Palette.seeded(seed, theme)
+        assertFalse(p.dark, "the system's mode, not the app's")
+        assertTrue(lightness(p.disc) > 85, "a light surface")
+        val lab = DoubleArray(3).also { ColorUtils.colorToLAB(p.disc, it) }
+        assertTrue(lab[1] < -2, "tinted with the app's green")
+        readable(p)
     }
 
     @Test fun aGrayAppTakesItsAccentsFromTheTheme() {
@@ -53,7 +82,7 @@ class PaletteTest {
 
     @Test fun mixingIsAFadeBetweenTheTwo() {
         val a = Palette.seeded(0xFFE2ECE4.toInt(), theme)
-        val b = Palette.seeded(0xFF27222E.toInt(), theme)
+        val b = Palette.seeded(0xFFC8D8F0.toInt(), theme)
         assertEquals(a.disc, a.mix(b, 0f).disc)
         assertEquals(b.disc, a.mix(b, 1f).disc)
         assertEquals(ColorUtils.blendARGB(a.disc, b.disc, 0.5f), a.mix(b, 0.5f).disc)

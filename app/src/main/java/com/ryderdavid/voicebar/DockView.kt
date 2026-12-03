@@ -562,6 +562,13 @@ class DockView(context: Context, attrs: AttributeSet?) : View(context, attrs), K
 
     override fun onConfigurationChanged(newConfig: android.content.res.Configuration?) {
         super.onConfigurationChanged(newConfig)
+        // dark or light switched while the keyboard is up: the system's mode decides, the app only tints
+        if (Palette(context).dark != themePalette.dark) {
+            themePalette = Palette(context)
+            paletteFade?.cancel()
+            palette = wantedPalette()
+            invalidate()
+        }
         updateInset(); requestApplyInsets()
         // folded or unfolded: each screen has its own one-handed setting
         loadHand()
