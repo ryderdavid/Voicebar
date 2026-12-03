@@ -92,7 +92,7 @@ object ClaudeCleanupRequest {
         "right", "correct", "absolutely", "definitely", "indeed", "of", "course", "it", "is", "does", "can", "will", "i", "do")
     private val ANSWER_STARTS = setOf("yes", "yeah", "yep", "yup", "yah", "ya", "sure", "no", "nope", "okay", "ok", "right",
         "correct", "absolutely", "definitely", "indeed", "of")
-    private const val FORMATTING = "(?:title|quote|paren)"
+    private const val FORMATTING = "(?:title|quote|paren|period|comma|question_mark|exclamation_mark|colon|semicolon|new_line|new_paragraph)"
     private const val CLOSERS = """(?:["'”’»)\]}]|[ \t]*</$FORMATTING>)*"""
     private val QUESTION_END = Regex("""[?？][?!？！]*$CLOSERS""")
     private val ANSWER_END = Regex("""[.!?…？！]*$CLOSERS""")
@@ -193,7 +193,12 @@ object ClaudeCleanupRequest {
           part it replaces and the correction words themselves. "Tuesday, no wait, Wednesday" becomes "Wednesday";
           "Why is Create the only option for... or sorry, why is Podcasts the only option for Create?" becomes
           "Why is Podcasts the only option for Create?". This applies even when the replaced part is in <cleaned>.
-        - Turn spoken formatting into formatting when clearly meant: "new line", "new paragraph", "comma", "period", "question mark".
+        - Spoken punctuation comes as tags where the speaker said it: <period>, <comma>, <question_mark>, <exclamation_mark>,
+          <colon>, <semicolon>, <new_line>, <new_paragraph>. Each becomes that mark afterwards, replacing any punctuation
+          beside it. Keep a tag where it's punctuation, and don't add a mark of your own next to it. Only where the speaker
+          plainly meant the word itself ("we studied the Victorian <period>", "there's a big <question_mark> over the deal"),
+          write the word instead of the tag. Spoken punctuation without a tag ("comma", "period", "question mark", "new
+          line"), when clearly meant as punctuation, becomes the mark.
         - <title>…</title>, <quote>…</quote> and <paren>…</paren> tags (sometimes only an opening one) mark formatting the
           speaker asked for, which is applied afterwards. Keep every tag exactly as it is and around the same words, and clean
           the words inside like any others; never add, drop or move a tag, and don't capitalize, quote or parenthesize those
@@ -333,7 +338,8 @@ object ClaudeCleanupRequest {
     fun parse(response: String): String? = replyText(response)?.let { parseText(it) }
 
     fun cleanedReply(reply: String, cleaned: String, raw: String, around: Around? = null): String? =
-        parseText(reply)?.let { dropAnswer(trimAround(it, around), cleaned, raw) }?.ifBlank { null }
+        // spoken punctuation the model kept as tags becomes the marks now, so the checks see the real text
+        parseText(reply)?.let { dropAnswer(trimAround(SpokenPunctuation.render(it), around), cleaned, raw) }?.ifBlank { null }
 
     /** The reply's text, as the model wrote it: every text block. */
     fun replyText(response: String): String? {

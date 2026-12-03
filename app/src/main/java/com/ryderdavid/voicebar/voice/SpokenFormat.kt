@@ -32,14 +32,19 @@ object SpokenFormat {
     }.sortedByDescending { it.words.size } // the longest way of saying it wins ("end quote" before "quote")
 
     private val TAG = Regex("<(/?)(title|quote|paren)>")
+    /** Quotation marks a model may write itself, straight or curly. */
+    private val QUOTES = setOf('"', '“', '”')
     private val SPACES = Regex("[ \\t]{2,}")
 
     /** A token's word, for matching: lowercase, without the punctuation the recognizer put around it. */
     private fun core(token: String) = token.lowercase().trim { !it.isLetterOrDigit() && it != '\'' && it != '’' }
 
-    /** [heard] with the spoken formatting phrases as tags. Text that's already tagged passes through. */
-    fun mark(heard: String): String {
-        val tokens = heard.split(' ').filter { it.isNotEmpty() }
+    /**
+     * [heard] with the spoken formatting phrases as tags, and spoken punctuation too ([SpokenPunctuation])
+     * unless [punctuation] is false. Text that's already tagged passes through.
+     */
+    fun mark(heard: String, punctuation: Boolean = true): String {
+        val tokens = (if (punctuation) SpokenPunctuation.mark(heard) else heard).split(' ').filter { it.isNotEmpty() }
         if (tokens.isEmpty()) return heard
         val out = StringBuilder()
         fun put(s: String) { if (out.isNotEmpty() && !out.endsWith(' ')) out.append(' '); out.append(s) }
@@ -79,6 +84,13 @@ object SpokenFormat {
         return out.toString()
     }
 
+    /**
+     * Whether [heard] asks for quotes, parentheses or title case, which only the cleanup can carry
+     * through (AssemblyAI only gets the audio). Spoken punctuation doesn't count: [render]'s last
+     * check covers it on every path.
+     */
+    fun hasFormatting(heard: String): Boolean = TAG.containsMatchIn(mark(heard, punctuation = false))
+
     private fun matches(tokens: List<String>, at: Int, p: Phrase): Boolean {
         if (at + p.words.size > tokens.size) return false
         for (k in p.words.indices) {
@@ -110,8 +122,10 @@ object SpokenFormat {
      * [tagged] as it should read. [final]: the dictation is over, so quotes and parentheses that never
      * closed go back to words; while still dictating ([final] false) they show open, as said so far.
      */
-    fun render(tagged: String, final: Boolean = true): String {
-        if (!TAG.containsMatchIn(tagged)) return tagged
+    fun render(tagged0: String, final: Boolean = true): String {
+        // spoken punctuation first, so a mark before a closer is tidied with it
+        val tagged = SpokenPunctuation.render(tagged0)
+        if (!TAG.containsMatchIn(tagged)) return SpokenPunctuation.tidy(tagged)
         // the tags in order, between the text
         val pieces = mutableListOf<Piece>()
         var at = 0
@@ -140,6 +154,8 @@ object SpokenFormat {
 
         val out = StringBuilder()
         var glue = false // right after an opening mark: no space before the next words
+        var quoted = false // right after a closing quote: a model's own quote mark that follows it goes
+        val quoteAt = ArrayDeque<Int>() // where each open quote's mark is
         val titleFrom = ArrayDeque<Int>()
         fun trimEnd() { while (out.isNotEmpty() && out.last() == ' ') out.setLength(out.length - 1) }
         // an opening mark gets a space before it, unless it follows another opening mark or starts a line
@@ -156,17 +172,25 @@ object SpokenFormat {
             when (p) {
                 is Piece.Text -> {
                     var s = p.s
+                    // the model's own quote marks around a quote it was told to leave to us: once, not twice
+                    if (glue && out.lastOrNull() == '"') s = s.trimStart(' ').trimStart { it in QUOTES }
+                    if (quoted) s = s.trimStart { it in QUOTES }
                     // a period said inside the quote and again after "end quote": once
                     val closed = out.length >= 2 && (out.last() == '"' || out.last() == ')')
                     if (closed && out[out.length - 2] in ".!?" && s.firstOrNull() in listOf('.', '!', '?')) s = s.drop(1)
                     if (glue) s = s.trimStart(' ')
                     else if (out.isNotEmpty() && (out.last() == '"' || out.last() == ')') && s.firstOrNull()?.isLetterOrDigit() == true) out.append(' ')
                     out.append(s)
-                    if (s.isNotBlank()) glue = false
+                    if (s.isNotBlank()) { glue = false; quoted = false }
                 }
                 is Piece.Open -> when (p.kind) {
                     Kind.TITLE -> { titleFrom.addLast(out.length); }
-                    Kind.QUOTE -> { spaceBeforeMark(); out.append('"'); glue = true }
+                    Kind.QUOTE -> {
+                        trimEnd()
+                        // a model's own opening quote mark just before ours (not the end of a quote of ours)
+                        if (!quoted && out.lastOrNull() in QUOTES) out.setLength(out.length - 1)
+                        spaceBeforeMark(); quoteAt.addLast(out.length); out.append('"'); glue = true
+                    }
                     Kind.PAREN -> { spaceBeforeMark(); out.append('('); glue = true }
                 }
                 is Piece.Close -> {
@@ -174,16 +198,23 @@ object SpokenFormat {
                         titleFrom.removeLastOrNull()?.let { from -> val t = titleCase(out.substring(from)); out.setLength(from); out.append(t) }
                     } else {
                         trimEnd()
+                        if (p.kind == Kind.QUOTE) {
+                            // a quote mark the model put inside the closer ("it's long.\"</quote>")
+                            val from = quoteAt.removeLastOrNull() ?: -1
+                            while (out.length - 1 > from && out.last() in QUOTES) out.setLength(out.length - 1)
+                            trimEnd()
+                        }
                         while (out.isNotEmpty() && out.last() in ",;:") out.setLength(out.length - 1)
                         out.append(if (p.kind == Kind.QUOTE) '"' else ')')
                     }
                     glue = false
+                    quoted = p.kind == Kind.QUOTE
                 }
             }
         }
         // title case left open runs to the end
         while (titleFrom.isNotEmpty()) { val from = titleFrom.removeLast(); val t = titleCase(out.substring(from)); out.setLength(from); out.append(t) }
-        return out.toString().replace(SPACES, " ").trim()
+        return SpokenPunctuation.tidy(out.toString().replace(SPACES, " ").trim())
     }
 
     /** Short words that stay lowercase inside a title (articles, conjunctions, short prepositions). */

@@ -305,7 +305,7 @@ class DictationController(
                     pcm == null -> "the recording was too long to send"
                     // words already typed, commands cut out or spoken formatting: the recording says more than this
                     // dictation's text, or the provider can't apply it, so it goes the usual way
-                    skipWords > 0 || cut.isNotEmpty() || SpokenFormat.mark(heardAll) != heardAll -> "not this dictation (part typed, a command or formatting)"
+                    skipWords > 0 || cut.isNotEmpty() || SpokenFormat.hasFormatting(heardAll) -> "not this dictation (part typed, a command or formatting)"
                     else -> null
                 }
                 if (fin != null) com.ryderdavid.voicebar.AppLog.log("cleanup", "${fin.service}: " + (why?.let { "not asked ($it)" } ?: "asked with ${(pcm?.size ?: 0) / (MicRecorder.SAMPLE_RATE * 2)} s of audio"))
