@@ -1359,7 +1359,8 @@ class DockView(context: Context, attrs: AttributeSet?) : View(context, attrs), K
                 Anim(it.id, it.act).also { n ->
                     n.v[0] = it.rect.left; n.v[1] = it.rect.top; n.v[2] = it.rect.right; n.v[3] = it.rect.bottom
                     n.v[4] = if (it.corner >= 0f) it.corner else it.rect.height() / 2
-                    n.v[5] = if (it.act == Act.PANEL) it.alpha else 0f
+                    // closing into the bar by a morph: the bar's buttons arrive whole, the morph fades them in
+                    n.v[5] = if (it.act == Act.PANEL || (morphing && drawer == Drawer.NONE && it.id in MORPH_IDS)) it.alpha else 0f
                 }
             }
             a.act = it.act
@@ -3427,11 +3428,17 @@ class DockView(context: Context, attrs: AttributeSet?) : View(context, attrs), K
                 // the surface starts below any floating room (that stays see-through, over the app)
                 // mid-morph, the bar's own surface stops at the bar: the keyboard's panel is the sheet that
                 // slides up over the app (or back down), with the soft edge on its top
-                val sheet = if (morphing) barTop + sheetTop() + keys.pull else null
-                val surfTop = if (sheet != null) barTop else floatRoom().toFloat()
+                // the frame the keyboard's room is let go, the window is still tall until its next layout:
+                // the bar's surface keeps to the bar (and its handle), not the empty room above
+                val surfTop = when {
+                    morphing -> barTop
+                    drawer == Drawer.NONE && !drawerRoom -> max(floatRoom().toFloat(), barTop - handleHeight)
+                    else -> floatRoom().toFloat()
+                }
                 fill.color = pal.disc
                 canvas.drawRect(0f, surfTop, width.toFloat(), height.toFloat(), fill)
-                (sheet ?: edgeFadeTop())?.let { drawEdgeFade(canvas, it) }
+                // mid-morph the soft edge rides the sheet, drawn with it
+                if (!morphing) edgeFadeTop()?.let { drawEdgeFade(canvas, max(it, surfTop)) }
                 if (handleHeight > 0f) keys.drawHandle(canvas, width / 2f, barTop - handleHeight / 2f, pal, 1f)
             }
         }
@@ -3443,9 +3450,16 @@ class DockView(context: Context, attrs: AttributeSet?) : View(context, attrs), K
         // still fading out go under it instead
         val keysOver = drawer == Drawer.KEYS && !morphing
         if (morphing) {
-            // the sheet the keys sit on, solid, sliding up from the bar (or back down) with the keys' own spring
+            // the sheet the keys sit on, solid, sliding up from the bar (or back down) with the keys' own
+            // spring, its soft edge on top; the bar's handle fades out as it leaves and back in as it lands
+            val top = sheetTop() + keys.pull
             fill.color = pal.disc
-            canvas.drawRect(0f, sheetTop() + keys.pull, width.toFloat(), height - barTop, fill)
+            canvas.drawRect(0f, top, width.toFloat(), height - barTop, fill)
+            if (!floating) {
+                canvas.save(); canvas.translate(0f, -barTop); drawEdgeFade(canvas, barTop + top); canvas.restore()
+                val bar = 1f - (keysShow / MORPH_HANDOFF).coerceIn(0f, 1f)
+                if (bar > 0f) keys.drawHandle(canvas, width / 2f, -dp(PopKeys.HANDLE_DP) / 2, pal, bar)
+            }
         }
         for ((id, a) in anims) if (a.act == Act.PANEL && !(keysOver && id == "keysPanel")) drawPanel(canvas, id, a)
         if (keysOver) {
@@ -3490,8 +3504,18 @@ class DockView(context: Context, attrs: AttributeSet?) : View(context, attrs), K
 
     /** The bar's controls, the leaving ones under the ones that stay or arrive. */
     private fun drawControls(canvas: Canvas, now: Long) {
-        for ((id, a) in anims) if (a.act != Act.PANEL && !a.present && !(morphing && id in morphHidden)) drawControl(canvas, a, now)
-        for ((id, a) in anims) if (a.act != Act.PANEL && a.present && !(morphing && id in morphHidden)) drawControl(canvas, a, now)
+        // mid-morph, the buttons that travel as keys show only near the bar, crossfading with their copies
+        val near = 1f - (keysShow / MORPH_HANDOFF).coerceIn(0f, 1f)
+        // Cursor and ABC, which have no key, fade with the morph's first half (gone as it opens, back as it closes)
+        val half = 1f - (keysShow / 0.5f).coerceIn(0f, 1f)
+        fun fade(id: String) = when {
+            !morphing -> 1f
+            id in morphHidden -> near
+            id == "cursor" || id == "abc" -> half
+            else -> 1f
+        }
+        for ((id, a) in anims) if (a.act != Act.PANEL && !a.present) drawControl(canvas, a, now, fade(id))
+        for ((id, a) in anims) if (a.act != Act.PANEL && a.present) drawControl(canvas, a, now, fade(id))
     }
 
     /**
@@ -3518,14 +3542,19 @@ class DockView(context: Context, attrs: AttributeSet?) : View(context, attrs), K
         val origin = barRects["abc"] ?: voice ?: RectF(width / 2f, 0f, width / 2f, 0f)
         val pal = palette
         return PopKeys.Morph(keysShow, origin.centerX(), origin.centerY(), from, pal.diagonal, pal.onDiagonal, voice, pal.pressed, pal.onPressed,
-            clipTop = sheetTop())
+            clipTop = sheetTop(), handoff = MORPH_HANDOFF)
     }
 
     /**
      * Mid-morph, the top of the sheet the keyboard sits on, relative to the bar's top: it rides the
      * morph's spring, a little ahead of the keys (there by 70% of it), so a key never shows over the app.
      */
-    private fun sheetTop(): Float = min(keys.cardTop, floatRoom() - barTop) * (keysShow / MORPH_SHEET_LEAD).coerceIn(0f, 1f)
+    private fun sheetTop(): Float {
+        // at rest on the bar it starts where the bar's surface does (over its handle, docked)
+        val rest = if (floating) 0f else -dp(PopKeys.HANDLE_DP)
+        val full = min(keys.cardTop, floatRoom() - barTop)
+        return rest + (full - rest) * (keysShow / MORPH_SHEET_LEAD).coerceIn(0f, 1f)
+    }
 
     private fun drawPanel(canvas: Canvas, id: String, a: Anim) {
         val al = a.v[5]
@@ -3552,13 +3581,14 @@ class DockView(context: Context, attrs: AttributeSet?) : View(context, attrs), K
     }
 
     /** One bar control, at its animated place; leaving or arriving ones are scaled by their alpha. */
-    private fun drawControl(canvas: Canvas, a: Anim, now: Long) {
-        val al = a.v[5]
+    private fun drawControl(canvas: Canvas, a: Anim, now: Long, fade: Float = 1f) {
+        val own = a.v[5]
+        val al = own * fade
         if (al <= 0.01f) return
         val r = a.rect
         canvas.save()
-        // ghosted controls keep their full size; only coming and going scales them
-        val s = 0.35f + 0.65f * (al / a.full).coerceAtMost(1f)
+        // ghosted controls keep their full size; only coming and going scales them (not a morph's crossfade)
+        val s = 0.35f + 0.65f * (own / a.full).coerceAtMost(1f)
         val down = pressed?.id == a.id
         // pressed: it widens and rounds, sprung (Material 3 Expressive); the voice pill swiping doesn't
         val p = pressSpring(a.id, down && !(a.act == Act.MIC && swiping), now)
@@ -4710,9 +4740,11 @@ class DockView(context: Context, attrs: AttributeSet?) : View(context, attrs), K
         const val DISABLED_ALPHA = 0.38f
         /** One spring for every move: a slight overshoot, settled in about a third of a second. */
         const val SPRING_K = 420f
-        /** The bar-to-keyboard morph's spring: settled in about a third of a second, barely past its end. */
-        const val MORPH_K = 300f
-        const val MORPH_ZETA = 0.8f
+        /** The bar-to-keyboard morph's spring: there fast, about 8% past, settled in about a quarter second. */
+        const val MORPH_K = 615f
+        const val MORPH_ZETA = 0.62f
+        /** Near the bar (below this much of the morph), the bar's own buttons crossfade with their travelling copies. */
+        const val MORPH_HANDOFF = 0.15f
         /** The sheet is all the way up when the morph is this far along. */
         const val MORPH_SHEET_LEAD = 0.7f
         /** The bar's buttons a morph starts from or ends at. */

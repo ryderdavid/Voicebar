@@ -207,7 +207,10 @@ class PopKeys(private val host: Host) {
         val fromFill: Int, val fromInk: Int, val voice: RectF?, val voiceFill: Int, val voiceInk: Int,
         /** The sliding sheet's top: new keys show only on it, never over the app above. */
         val clipTop: Float = Float.NEGATIVE_INFINITY,
+        /** Below this much of the morph, the travelling keys fade out into the bar's own buttons. */
+        val handoff: Float = 0f,
     )
+    private fun Morph.near(): Float = if (handoff <= 0f) 1f else (p / handoff).coerceIn(0f, 1f)
     /** The keyboard's top edge where it was last laid out (open), relative to the bar's top. */
     val cardTop get() = card.top
     var morph: Morph? = null
@@ -1691,7 +1694,7 @@ class PopKeys(private val host: Host) {
             travel = t.coerceIn(0f, 1f)
             // ☰ becomes ⋮ and the space button loses its sign: their faces come in late; ⌫ and ↵ keep theirs
             travelFace = if (k.kind == Kind.MENU || k.kind == Kind.SPACE) ((t - 0.3f) / 0.6f).coerceIn(0f, 1f) else 1f
-            try { drawKey(canvas, pal, al, k, down = false) } finally { k.rect.set(end); travel = -1f; travelFace = 1f }
+            try { drawKey(canvas, pal, al * m.near(), k, down = false) } finally { k.rect.set(end); travel = -1f; travelFace = 1f }
             return
         }
         // a new key: in from half size and a little low, with a small overshoot, nearer ABC first
@@ -1750,12 +1753,12 @@ class PopKeys(private val host: Host) {
             val l = v.left + (cx - h - v.left) * t; val r = v.right + (cx + h - v.right) * t
             val top = v.top + (cy - h - v.top) * t; val b = v.bottom + (cy + h - v.bottom) * t
             val rad = v.height() / 2 + (h - v.height() / 2) * c
-            fill.color = alpha(m.voiceFill, alIn * (1f - c))
+            fill.color = alpha(m.voiceFill, alIn * (1f - c) * m.near())
             canvas.drawRoundRect(l, top, r, b, rad, rad, fill)
             cx = (l + r) / 2; cy = (top + b) / 2
             micInk = ColorUtils.blendARGB(m.voiceInk, pal.onCardinal, c)
         }
-        fill.color = alpha(micInk, alIn)
+        fill.color = alpha(micInk, alIn * (m?.takeIf { v != null }?.near() ?: 1f))
         canvas.drawRoundRect(cx - 3 * d, cy - 9 * d, cx + 3 * d, cy + 3 * d, 3 * d, 3 * d, fill)
         stroke.color = fill.color
         stroke.strokeWidth = 2 * d

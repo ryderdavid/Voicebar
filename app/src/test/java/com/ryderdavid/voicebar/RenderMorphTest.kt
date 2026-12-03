@@ -17,6 +17,7 @@ import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
 import java.io.File
 import java.time.Duration
+import kotlin.math.abs
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
@@ -35,6 +36,17 @@ class RenderMorphTest {
 
     @Config(qualifiers = "w412dp-h915dp-port-night-xhdpi")
     @Test fun dark() = render("dark")
+
+    /** Pixels that differ by more than a shade between two frames, lined up at their bottoms (the window may shrink). */
+    private fun changed(a: Bitmap, b: Bitmap): Int {
+        val h = minOf(a.height, b.height)
+        var n = 0
+        for (y in 0 until h) for (x in 0 until minOf(a.width, b.width)) {
+            val p = a.getPixel(x, a.height - h + y); val q = b.getPixel(x, b.height - h + y)
+            if (maxOf(abs((p shr 16 and 255) - (q shr 16 and 255)), abs((p shr 8 and 255) - (q shr 8 and 255)), abs((p and 255) - (q and 255))) > 12) n++
+        }
+        return n
+    }
 
     private fun render(mode: String) {
         val out = File("build/previews/morph").apply { mkdirs() }
@@ -64,6 +76,8 @@ class RenderMorphTest {
         // every frame drawn, as the phone would; kept at the first frame past each time, named by the real time
         fun play(name: String, ms: Int, keep: List<Int>) {
             measure()
+            var lastMorph: Bitmap? = null
+            var handoff: Bitmap? = null
             val t0 = SystemClock.uptimeMillis()
             var bmp = Bitmap.createBitmap(dock.width, dock.height, Bitmap.Config.ARGB_8888)
             var next = 0
@@ -71,7 +85,18 @@ class RenderMorphTest {
                 if (bmp.height != dock.height) { measure(); bmp = Bitmap.createBitmap(dock.width, dock.height, Bitmap.Config.ARGB_8888) }
                 bmp.eraseColor(0)
                 dock.draw(Canvas(bmp))
+                // the frame just drawn was the morph's if it's still on (it only ends at the start of a frame)
+                val wasMorphing = dock.testMorph.second
                 val at = SystemClock.uptimeMillis() - t0
+                // the hand-off from the morph's drawing to the plain keyboard or bar
+                if (wasMorphing) lastMorph = bmp.copy(Bitmap.Config.ARGB_8888, false)
+                else if (lastMorph != null && handoff == null) {
+                    handoff = bmp.copy(Bitmap.Config.ARGB_8888, false)
+                    File(out, "$mode-$name-handoff-a.png").outputStream().use { lastMorph!!.compress(Bitmap.CompressFormat.PNG, 100, it) }
+                    File(out, "$mode-$name-handoff-b.png").outputStream().use { handoff!!.compress(Bitmap.CompressFormat.PNG, 100, it) }
+                    // the plain keyboard (or bar) takes over without a visible change: no blink at the end
+                    assertEquals(0, changed(lastMorph!!, handoff!!), "$name: the last morph frame and the first plain one differ")
+                }
                 if (next < keep.size && at >= keep[next]) {
                     File(out, "$mode-$name-${"%03d".format(at)}ms.png").outputStream().use { bmp.compress(Bitmap.CompressFormat.PNG, 100, it) }
                     while (next < keep.size && at >= keep[next]) next++
