@@ -59,6 +59,35 @@ class AutocorrectTest {
         }
     }
 
+    /**
+     * A real word's slip onto the key beside ("fir" for "for", i tapped toward o) is offered; only
+     * the context puts it in, and only where the tap leaned that way.
+     */
+    @Test fun aRealWordSlipIsOfferedAndOnlyContextPutsItIn() {
+        val decoder = TapDecoder(s)
+        val leaning = active("fir", mapOf(1 to ('o' to .49f)))
+        val alone = decoder.decode(leaning)
+        assertTrue(alone.alternatives.any { it.replacement == "for" }, "${alone.alternatives}")
+        assertNull(alone.automatic, "never on its own")
+        assertEquals("fir", alone.strip().first().replacement, "the word typed stays first")
+
+        val literal = TapDecoder.Edit("fir", "fir")
+        val meant = TapDecoder.Edit("fir", "for")
+        val others = alone.forModel().associate { it.edit to -9f }
+        val context = others + mapOf(literal to -9f, meant to -2f)
+        assertEquals("for", decoder.decode(leaning, context = context).automatic?.replacement, "\"waiting fir you\": the context wants it")
+        assertNull(decoder.decode(leaning, context = others + mapOf(literal to -6f, meant to -5f)).automatic, "a mild preference isn't enough")
+        val off = active("fir", mapOf(1 to ('o' to .38f)))
+        assertTrue(decoder.decode(off).alternatives.any { it.replacement == "for" }, "off center toward o: offered")
+        assertNull(decoder.decode(off, context = context).automatic, "but not put in where the tap didn't lean that way")
+
+        assertTrue(decoder.decode(active("fir")).alternatives.none { it.replacement == "for" }, "centered taps: nothing")
+        assertTrue(decoder.decode(active("in", mapOf(0 to ('o' to .49f)))).alternatives.none { it.replacement == "on" },
+            "common words don't give way to each other")
+        assertTrue(decoder.decode(active("loon", mapOf(3 to ('m' to .49f)))).alternatives.none { it.replacement == "look" },
+            "k isn't beside n (n sits under j): loon for look is no neighbor slip")
+    }
+
     @Test fun twoNeighborDecodingRespondsToIndependentContactEvidenceWithTheSameLanguageScores() {
         val lexicon = WordSuggester(listOf("right", "tight"), freqs = intArrayOf(171, 104))
         val decoder = TapDecoder(lexicon)

@@ -76,6 +76,28 @@ internal class TapDecoder(private val dictionary: WordSuggester) {
             offer(candidate, family, cost, family == Family.NEIGHBOR && supports(contact, gain))
             true
         }
+        // A real word ("loon") is only weighed against a key beside one of its letters where the tap
+        // landed off center toward it, giving a far commoner word ("look"). It never goes in on its
+        // own: it's offered in the strip, and only the word model's context, weighed in [rank], can
+        // put it in, and then only where the tap leaned that way.
+        if (complete && knownWord && word.length >= 2) {
+            val typed = dictionary.repairLexeme(lower, 0)?.frequency ?: 0
+            letters@ for (i in lower.indices) {
+                val contact = active.letters[i]
+                if (contact.center) continue
+                val base = contact.fit(lower[i])
+                for (other in 'a'..'z') {
+                    if (!layout.neighbors(lower[i], other)) continue
+                    val gain = contact.fit(other) - base
+                    if (gain < MIN_PLAUSIBLE_GAIN) continue
+                    if (!visit()) { complete = false; break@letters }
+                    val candidate = lower.substring(0, i) + other + lower.substring(i + 1)
+                    val lexeme = dictionary.repairLexeme(candidate) ?: continue
+                    if (lexeme.frequency < typed + REAL_WORD_GAP) continue
+                    offer(candidate, Family.NEIGHBOR, neighborCost(gain) + REAL_WORD_COST, supports(contact, gain))
+                }
+            }
+        }
         val positions = if (complete && !knownWord) uncertainPositions(lower, active.letters, layout) else emptyList()
         if (positions.size == 2) {
             val first = positions[0]
@@ -114,13 +136,18 @@ internal class TapDecoder(private val dictionary: WordSuggester) {
         }.sortedWith(ORDER)
         val best = ranked.first()
         val runner = ranked.getOrNull(1)
+        // a real word gives way only where the context alone wants the other one, by [WordSuggester.WORD_LM_MARGIN]
+        // (its being commoner doesn't count): "fir" to "for" in "waiting fir you", not in "a fir tree"
+        val realWord = ' ' !in literal.source && dictionary.known(literal.source)
+        fun contextWants(c: Choice) = c.source != literal.source || !realWord ||
+            (context[c.edit] ?: Float.NEGATIVE_INFINITY) - (literalContext ?: Float.POSITIVE_INFINITY) >= WordSuggester.WORD_LM_MARGIN
         val ambiguous = ranked.any { it.family == Family.TWO_NEIGHBORS ||
             (it.family == Family.JOIN_PLUS_EDIT && it.score >= best.score - RUNNER_MARGIN) }
         val automatic = when {
             capped -> null
             best.family != Family.LITERAL && best.supported && literalContext != null &&
                 context[best.edit]?.isFinite() == true && runner != null && context[runner.edit]?.isFinite() == true &&
-                best.score - literal.score >= ORIGINAL_MARGIN && best.score - runner.score >= RUNNER_MARGIN -> best
+                best.score - literal.score >= ORIGINAL_MARGIN && best.score - runner.score >= RUNNER_MARGIN && contextWants(best) -> best
             best.family == Family.JOIN_PLUS_EDIT && best.supported && literalContext == null && runner != null &&
                 best.score - literal.score >= COMPOUND_MARGIN && best.score - runner.score >= RUNNER_MARGIN -> best
             ambiguous -> null
@@ -198,6 +225,10 @@ internal class TapDecoder(private val dictionary: WordSuggester) {
         private const val ORIGINAL_MARGIN = 2f
         private const val COMPOUND_MARGIN = 1.5f
         private const val RUNNER_MARGIN = .9f
+        /** A real word gives way only to one at least this much commoner (46 is ten times). */
+        private const val REAL_WORD_GAP = 46
+        /** And at this cost on top of the slip's, so the context has to want it. */
+        private const val REAL_WORD_COST = 2f
         private val ORDER = compareByDescending<Choice> { it.score }.thenBy { it.replacement }
     }
 }
