@@ -185,6 +185,49 @@ class SpaceTypingFlowTest {
         }
     }
 
+    /** An empty field's strip offers what was just copied and the last dictation; a tap puts it in. Not once there's text. */
+    @Test fun anEmptyFieldOffersPasteAndTheLastDictation() {
+        val replay = TouchReplay()
+        field(InputType.TYPE_CLASS_TEXT, EditorInfo.IME_ACTION_DONE)
+        service.getSystemService(ClipboardManager::class.java)!!.setPrimaryClip(ClipData.newPlainText("fixture", "meet at  5pm"))
+        DictationHistory.of(service).add("see you there", "See you there.")
+        ReflectionHelpers.callInstanceMethod<Unit>(service, "refreshCanPaste",
+            ReflectionHelpers.ClassParameter.from(Boolean::class.javaPrimitiveType!!, true))
+        update(); settle()
+        assertEquals(listOf(StripChoice.Role.CLIP to "meet at 5pm", StripChoice.Role.DICTATION to "See you there.", StripChoice.Role.EMOJI to ""),
+            dock.keyStripChoices.map { it.role to it.text }, "the clipboard's start, its spaces evened out; then the emoji cell")
+        // a flick right on space puts in a word, never a shortcut
+        val space = replay.point(' ')
+        replay.event(MotionEvent.ACTION_DOWN, 7 to space)
+        replay.event(MotionEvent.ACTION_UP, 7 to PointF(space.x + 120f, space.y))
+        settle()
+        assertTrue(edit.text.isBlank(), "flick: '${edit.text}'")
+        edit.setText(""); update(); settle()
+        replay.tap(replay.stripPoint("meet at 5pm"))
+        settle()
+        assertEquals("meet at  5pm", edit.text.toString())
+        update(); settle()
+        assertTrue(dock.keyStripChoices.none { it.shortcut }, "no shortcuts once the field has text")
+
+        field(InputType.TYPE_CLASS_TEXT, EditorInfo.IME_ACTION_DONE)
+        update(); settle()
+        replay.tap(replay.stripPoint("See you there."))
+        settle()
+        assertEquals("See you there.", edit.text.toString())
+
+        field(InputType.TYPE_CLASS_TEXT, EditorInfo.IME_ACTION_DONE)
+        update(); settle()
+        val emoji = dock.keyStripChoices.indexOfFirst { it.role == StripChoice.Role.EMOJI }
+        val slot = dock.testKeys.testSlot(if (emoji < 2) 1 - emoji else emoji)
+        replay.tap(PointF(slot.centerX(), slot.centerY() + dock.testBarTop))
+        assertEquals(PopKeys.Page.EMOJI, dock.testKeys.page, "the emoji cell opens the panel")
+        assertEquals("", edit.text.toString())
+
+        field(InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_PASSWORD, EditorInfo.IME_ACTION_DONE)
+        update(); settle()
+        assertTrue(dock.keyStripChoices.none { it.shortcut }, "never in a password field")
+    }
+
     @Test fun tapAccuracyDecoderShipsEnabled() {
         assertTrue(ReflectionHelpers.getField(service, "tapDecodingEnabled"))
     }
@@ -808,7 +851,7 @@ class SpaceTypingFlowTest {
         for (blank in listOf("", " ", "\n")) {
             field(InputType.TYPE_CLASS_TEXT, EditorInfo.IME_ACTION_DONE, blank)
             update(); settle(); update()
-            assertTrue(dock.keySuggestions.isEmpty())
+            assertTrue(dock.keyStripChoices.all { it.shortcut }, "only an empty field's shortcuts: ${dock.keyStripChoices}")
             type(" "); settle()
             assertEquals(blank + " ", edit.text.toString())
         }
@@ -817,7 +860,7 @@ class SpaceTypingFlowTest {
         assertEquals("world", dock.keySuggestions.first())
         field(InputType.TYPE_CLASS_TEXT, EditorInfo.IME_ACTION_DONE)
         update(); settle(); update()
-        assertTrue(dock.keySuggestions.isEmpty(), "new blank editor clears old predictions")
+        assertTrue(dock.keyStripChoices.all { it.shortcut }, "new blank editor clears old predictions")
     }
 
     @Test fun typingDiagnosticsExcludePrivateAndNonLearningFields() {

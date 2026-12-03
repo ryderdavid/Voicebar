@@ -112,6 +112,20 @@ class RenderApostropheCycleTest {
         shot(keys, "8-emoji")
     }
 
+    private fun shortcuts(name: String) {
+        val keys = keyboard()
+        keys.showStripChoices(listOf(
+            StripChoice("https://maps.app.goo.gl/x7Kq meet at the north door", "", 0, 0, 0, 0, 0, StripChoice.Role.CLIP),
+            StripChoice("See you there, running about ten minutes late.", "", 0, 0, 0, 0, 0, StripChoice.Role.DICTATION),
+            StripChoice("", "", 0, 0, 0, 0, 0, StripChoice.Role.EMOJI)))
+        shot(keys, name)
+    }
+
+    @Test fun emptyFieldShortcuts() = shortcuts("9-shortcuts")
+
+    @org.robolectric.annotation.Config(qualifiers = "night")
+    @Test fun emptyFieldShortcutsDark() = shortcuts("10-shortcuts-dark")
+
     @Test fun cycleKey() {
         val keys = keyboard()
         keys.suggestions = listOf("well", "wall", "will")

@@ -694,7 +694,8 @@ class PopKeys(private val host: Host) {
                     Kind.BACK -> { host.key(Bar.Key.DELETE, false); t.done = true; host.post(t.repeat, REPEAT_START_MS) }
                     Kind.SPACE -> {
                         t.useCapturedChoice = structuredSuggestions
-                        t.stripChoice = stripChoices.firstOrNull().takeIf { offer == null }
+                        // (an empty field's shortcuts aren't a word a flick puts in)
+                        t.stripChoice = stripChoices.firstOrNull().takeIf { offer == null && it?.shortcut != true }
                         host.spacePressed()
                         // held still: the cursor pad
                         if (page != Page.PAD) host.post(t.hold, SPACE_HOLD_MS)
@@ -809,7 +810,8 @@ class PopKeys(private val host: Host) {
             t.slot == OFFER_YES || t.slot == OFFER_NO -> if (strip.contains(stripX(x), y)) host.offer(t.slot == OFFER_YES)
             t.slot >= 0 -> if (offer == null && slots[t.slot].contains(stripX(x), y)) {
                 // one tap of feel, only when a word actually goes in (not for an empty cell)
-                if (t.useCapturedChoice) t.stripChoice?.let { host.haptic(HapticFeedbackConstants.KEYBOARD_TAP); host.suggest(it) }
+                if (t.stripChoice?.role == StripChoice.Role.EMOJI) openEmoji(t, HapticFeedbackConstants.KEYBOARD_TAP)
+                else if (t.useCapturedChoice) t.stripChoice?.let { host.haptic(HapticFeedbackConstants.KEYBOARD_TAP); host.suggest(it) }
                 else suggestions.getOrNull(slotWord(t.slot))?.let { host.haptic(HapticFeedbackConstants.KEYBOARD_TAP); host.suggest(it) }
             }
             t.choices != null -> t.choices?.getOrNull(t.hot)?.let { typeChar(it) }
@@ -829,7 +831,8 @@ class PopKeys(private val host: Host) {
     /** The word a flick right on Space puts in: the strip's middle one (none while it's asking something). */
     private fun flickWord(t: Touch): String? = when {
         offer != null -> null
-        t.useCapturedChoice -> t.stripChoice?.text
+        t.useCapturedChoice -> t.stripChoice?.takeUnless { it.shortcut }?.text
+        structuredSuggestions && stripChoices.firstOrNull()?.shortcut == true -> null
         else -> suggestions.firstOrNull()
     }
 
@@ -997,10 +1000,10 @@ class PopKeys(private val host: Host) {
     private fun maxScroll() = max(0f, emojiContent - emojiGrid.height())
     private fun clampScroll(v: Float) = v.coerceIn(0f, maxScroll())
 
-    /** The comma held: the emoji panel, its recents fresh, at the top. */
-    private fun openEmoji(t: Touch) {
+    /** The comma held (or the empty field's emoji cell tapped): the emoji panel, its recents fresh, at the top. */
+    private fun openEmoji(t: Touch, feel: Int = HapticFeedbackConstants.LONG_PRESS) {
         t.done = true
-        host.haptic(HapticFeedbackConstants.LONG_PRESS)
+        host.haptic(feel)
         page = Page.EMOJI
         emojiScroll = 0f
         emojiRecents = host.emojiMemory()?.recent().orEmpty()
@@ -1539,6 +1542,8 @@ class PopKeys(private val host: Host) {
         for (i in 0..2) {
             val word = suggestions.getOrNull(slotWord(i)) ?: continue
             val r = slots[i]
+            val choice = if (structuredSuggestions) stripChoices.getOrNull(slotWord(i)) else null
+            if (choice?.shortcut == true) { drawShortcut(canvas, pal, al, r, choice); continue }
             val best = i == 1
             // the best word is set in bold; a correction about to go in, in the accent where it reads
             label.typeface = if (best) Typeface.DEFAULT_BOLD else Typeface.DEFAULT
@@ -1549,6 +1554,34 @@ class PopKeys(private val host: Host) {
             canvas.drawText(shown, r.centerX(), r.centerY() - (label.ascent() + label.descent()) / 2, label)
         }
         label.typeface = Typeface.DEFAULT
+    }
+
+    /** An empty field's shortcut in a strip cell: its sign (paste, or the last dictation's), then the start of its text, faint. */
+    private fun drawShortcut(canvas: Canvas, pal: Palette, al: Float, r: RectF, choice: StripChoice) {
+        if (choice.role == StripChoice.Role.EMOJI) {
+            // the emoji cell: the last few used (a smile before any), as the panel's recents start
+            label.textSize = host.dp(19f)
+            label.color = alpha(pal.onCardinal, al)
+            val shown = host.emojiMemory()?.recent().orEmpty().take(EMOJI_CELL_RECENTS).ifEmpty { listOf("🙂") }.joinToString("  ")
+            canvas.drawText(shown, r.centerX(), r.centerY() - (label.ascent() + label.descent()) / 2, label)
+            return
+        }
+        val iw = host.dp(18f)
+        val gap = host.dp(6f)
+        label.textSize = host.dp(14f)
+        label.typeface = Typeface.DEFAULT
+        val room = r.width() - host.dp(20f) - iw - gap
+        val text = android.text.TextUtils.ellipsize(choice.text.replace(Regex("\\s+"), " ").trim(),
+            android.text.TextPaint(label), room, android.text.TextUtils.TruncateAt.END).toString()
+        val total = iw + if (text.isEmpty()) 0f else gap + label.measureText(text)
+        val x0 = r.centerX() - total / 2
+        fill.color = alpha(pal.onCardinal, al)
+        Icons.draw(canvas, if (choice.role == StripChoice.Role.CLIP) Icons.Glyph.PASTE else Icons.Glyph.REPEAT, x0 + iw / 2, r.centerY(), iw, fill)
+        if (text.isEmpty()) return
+        label.color = alpha(pal.onCardinal, al * SHORTCUT_TEXT_ALPHA)
+        label.textAlign = Paint.Align.LEFT
+        canvas.drawText(text, x0 + iw + gap, r.centerY() - (label.ascent() + label.descent()) / 2, label)
+        label.textAlign = Paint.Align.CENTER
     }
 
     /** The cursor pad: its chips across the top (as the voice bar's), the pad with its faint arrows and hint. */
@@ -1998,6 +2031,10 @@ class PopKeys(private val host: Host) {
         const val STRIP_PRESS_INSET_DP = 3f
         const val STRIP_PRESS_RADIUS_DP = 10f
         const val STRIP_PRESS_ALPHA = 0.12f
+        /** An empty field's shortcut text, against its sign at full strength. */
+        const val SHORTCUT_TEXT_ALPHA = 0.72f
+        /** How many recent emoji the empty field's emoji cell shows. */
+        const val EMOJI_CELL_RECENTS = 3
         /**
          * A key's corner radius for a keyboard [widthDp] wide, as Gboard picks it (its default theme's
          * style sheets): 6 dp on a narrow phone keyboard, 8 on most phones, 10 on a foldable's or small

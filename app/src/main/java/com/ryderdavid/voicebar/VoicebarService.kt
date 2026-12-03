@@ -1750,7 +1750,23 @@ class VoicebarService : InputMethodService(), Bar.Listener {
             else -> emptyList()
         }
         val role = if (word.isEmpty()) StripChoice.Role.PREDICTION else StripChoice.Role.COMPLETION
-        return (repairs + fallback.map { choice(it, word, role) }).distinctBy { it.text }.take(3)
+        return (shortcuts(state) + repairs + fallback.map { choice(it, word, role) }).distinctBy { it.text }.take(3)
+    }
+
+    /**
+     * An empty field's shortcuts in the strip: what was copied in the last few minutes (unless the
+     * app that copied it marked it sensitive), then the last dictation of the last half hour. Not
+     * where Voicebar doesn't learn (passwords, incognito). Last, the emoji panel's cell.
+     */
+    private fun shortcuts(state: EditorSnapshot): List<StripChoice> {
+        if (state.before.isNotEmpty() || state.after.isNotEmpty() || state.selected || !typingPolicy().learn) return emptyList()
+        val now = System.currentTimeMillis()
+        fun shortcut(text: String, role: StripChoice.Role) =
+            StripChoice(text, "", state.start, state.start, typingSession, editorRevision, suggester.revision, role)
+        val clip = clipShortcut?.takeIf { (_, at) -> now - at in 0..CLIP_SHORTCUT_MS }?.let { shortcut(it.first, StripChoice.Role.CLIP) }
+        val dictation = bar?.dictations?.firstOrNull()?.takeIf { now - it.time in 0..DICTATION_SHORTCUT_MS }
+            ?.let { it.typed.ifBlank { it.heard }.trim() }?.takeIf { it.isNotEmpty() }?.let { shortcut(it, StripChoice.Role.DICTATION) }
+        return listOfNotNull(clip, dictation, shortcut("", StripChoice.Role.EMOJI))
     }
 
     private fun visibleAutomaticChoice(): StripChoice? = bar?.keyStripChoices?.firstOrNull()?.takeIf {
@@ -1791,13 +1807,14 @@ class VoicebarService : InputMethodService(), Bar.Listener {
             val choices = if (policy.suggestions) stripChoices(state, word, fixed, suggestions) else emptyList()
             b.keyStripChoices = choices
             b.keyCorrectionPending = choices.firstOrNull()?.role == StripChoice.Role.AUTOMATIC
-            if (diagnosticsAllowed && b.keyOffer == null) for (choice in choices) {
+            if (diagnosticsAllowed && b.keyOffer == null) for (choice in choices.filterNot { it.shortcut }) {
                 typingDiagnostics.record(true, when (choice.role) {
                     StripChoice.Role.AUTOMATIC -> TypingDiagnostics.Event.STRIP_AUTOMATIC
                     StripChoice.Role.MANUAL -> TypingDiagnostics.Event.STRIP_MANUAL
                     StripChoice.Role.LITERAL -> TypingDiagnostics.Event.STRIP_LITERAL
                     StripChoice.Role.COMPLETION -> TypingDiagnostics.Event.STRIP_COMPLETION
                     StripChoice.Role.PREDICTION -> TypingDiagnostics.Event.STRIP_PREDICTION
+                    StripChoice.Role.CLIP, StripChoice.Role.DICTATION, StripChoice.Role.EMOJI -> continue
                 })
             }
         } else {
@@ -2086,6 +2103,18 @@ class VoicebarService : InputMethodService(), Bar.Listener {
         if (bar?.keyOffer != null || choice !in bar?.keyStripChoices.orEmpty() || !currentChoice(choice, state) ||
             !typingPolicy().suggestions) return
         when (choice.role) {
+            StripChoice.Role.CLIP -> {
+                AppLog.log("keys", "strip: paste")
+                ownEdit()
+                keyDuringDictation()
+                currentInputConnection?.performContextMenuAction(android.R.id.paste)
+            }
+            StripChoice.Role.DICTATION -> {
+                AppLog.log("keys", "strip: last dictation")
+                keyDuringDictation()
+                typeDictation(choice.text)
+            }
+            StripChoice.Role.EMOJI -> Unit // the keyboard opens its emoji panel itself
             StripChoice.Role.COMPLETION, StripChoice.Role.PREDICTION, StripChoice.Role.LITERAL -> onSuggestion(choice.text)
             StripChoice.Role.AUTOMATIC, StripChoice.Role.MANUAL -> {
                 cancelSemanticCheck(keepCompleted = true)
@@ -2407,11 +2436,27 @@ class VoicebarService : InputMethodService(), Bar.Listener {
         }
     }
 
-    private fun refreshCanPaste() {
+    /** [copied]: the clipboard just changed (so it was copied now, where the system keeps no time). */
+    private fun refreshCanPaste(copied: Boolean = false) {
         val can = runCatching { clipHasText() }.getOrDefault(false)
         bar?.canPaste = can
-        bar?.clipPreview = if (can) runCatching { clipStart() }.getOrNull() else null
+        val start = if (can) runCatching { clipStart() }.getOrNull() else null
+        bar?.clipPreview = start
+        clipShortcut = start?.let { s -> runCatching { clipCopiedAt(copied) }.getOrNull()?.let { s to it } }
         bar?.dictations = DictationHistory.of(this).all()
+        lastKeyState = null
+        // a copy while the keys are up shows at once; otherwise the field's own start brings the strip up to date
+        if (copied && keysOpen && !typingEdit) updateKeys()
+    }
+
+    /** What's on the clipboard (its start) and when it was copied, for the empty field's Paste; null when sensitive. */
+    private var clipShortcut: Pair<String, Long>? = null
+
+    /** When the clipboard's text was copied (wall clock: now, when it just changed), or null when the app that copied it marked it sensitive. */
+    private fun clipCopiedAt(copied: Boolean): Long? {
+        val desc = getSystemService(ClipboardManager::class.java)?.primaryClipDescription ?: return null
+        if (desc.extras?.getBoolean("android.content.extra.IS_SENSITIVE") == true) return null
+        return if (copied) System.currentTimeMillis() else desc.timestamp.takeIf { it > 0L }
     }
 
 
@@ -2448,7 +2493,7 @@ class VoicebarService : InputMethodService(), Bar.Listener {
         return clip.getItemAt(0).coerceToText(this)?.toString()?.replace(Regex("\\s+"), " ")?.trim()?.take(80)?.ifBlank { null }
     }
 
-    private val clipListener = ClipboardManager.OnPrimaryClipChangedListener { refreshCanPaste() }
+    private val clipListener = ClipboardManager.OnPrimaryClipChangedListener { refreshCanPaste(copied = true) }
 
     /**
      * The app's own Send was pressed mid-dictation: the message went, with the words typed live in
@@ -3668,6 +3713,9 @@ private const val PREDICT_ASK = 12
 
 /** Two taps on space this close together type a period. */
 private const val DOUBLE_SPACE_MS = 450L
+/** An empty field offers what was copied this recently, and the last dictation this recently. */
+private const val CLIP_SHORTCUT_MS = 5 * 60_000L
+private const val DICTATION_SHORTCUT_MS = 30 * 60_000L
 
 /** How much of the text before a tapped space a join compares (enough to be sure it's the same spot). */
 private const val BREAK_TAIL = 48

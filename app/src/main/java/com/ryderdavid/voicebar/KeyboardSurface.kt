@@ -11,7 +11,13 @@ data class StripChoice(
     val lexicalRevision: Long,
     val role: Role,
 ) {
-    enum class Role { AUTOMATIC, MANUAL, LITERAL, COMPLETION, PREDICTION }
+    /**
+     * [CLIP], [DICTATION] and [EMOJI]: an empty field's shortcuts, what was just copied and the last
+     * dictation ([text] the whole of it), and the emoji panel (opened by the keyboard itself).
+     */
+    enum class Role { AUTOMATIC, MANUAL, LITERAL, COMPLETION, PREDICTION, CLIP, DICTATION, EMOJI }
+
+    val shortcut get() = role == Role.CLIP || role == Role.DICTATION || role == Role.EMOJI
 }
 
 /**
