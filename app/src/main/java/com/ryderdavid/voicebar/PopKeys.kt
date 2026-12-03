@@ -1508,7 +1508,7 @@ class PopKeys(private val host: Host) {
     private fun choicesFor(k: Key): List<String> {
         if (k.kind != Kind.CHAR) return emptyList()
         val base = k.label.lowercase()
-        val s = k.sub + (ACCENTS[base] ?: "")
+        val s = k.sub + (if (page == Page.LETTERS) CORNER_SUBS[base] ?: "" else "") + (ACCENTS[base] ?: "")
         return (if (upper) s.uppercase() else s).map { it.toString() }
     }
 
@@ -1908,6 +1908,13 @@ class PopKeys(private val host: Host) {
                     label.textSize = host.dp(HINT_TEXT_DP)
                     label.color = alpha(hint, al)
                     canvas.drawText(k.sub, r.right - host.dp(HINT_IN_DP), r.top + host.dp(HINT_DOWN_DP), label)
+                    // fainter, in the other corner: the hold's second thing (/ ~ ` on q r t; a vowel's accents)
+                    val base = k.label.lowercase()
+                    val corner = if (page != Page.LETTERS) null else CORNER_SUBS[base] ?: ACCENT_HINTS[base]?.let { if (upper) it.uppercase() else it }
+                    if (corner != null) {
+                        label.color = alpha(hint, al * CORNER_HINT_ALPHA)
+                        canvas.drawText(corner, r.left + host.dp(HINT_IN_DP), r.top + host.dp(HINT_DOWN_DP), label)
+                    }
                 }
             }
             Kind.PAGE -> {
@@ -2299,6 +2306,12 @@ class PopKeys(private val host: Host) {
         const val TRAIL_POINTS = 40
 
         /** Held keys: the number or symbol hinted on the key first (as Gboard's), then the accents. */
+        /** On the letters, a hold's second symbol, after the digit: / on q, ~ on r, ` on t. */
+        val CORNER_SUBS = mapOf("q" to "/", "r" to "~", "t" to "`")
+        /** A vowel's corner hint that a hold has its accents. */
+        val ACCENT_HINTS = mapOf("a" to "á", "e" to "é", "i" to "í", "o" to "ó", "u" to "ú")
+        /** The corner hints against the digit's. */
+        const val CORNER_HINT_ALPHA = 0.6f
         val ACCENTS = mapOf(
             "a" to "àáâäæãåā", "c" to "çćč", "e" to "èéêëēęė", "i" to "îïíīįì", "n" to "ñń", "o" to "ôöòóœøōõ",
             "s" to "ßśš", "u" to "ûüùúū", "y" to "ÿý", "z" to "žźż", "l" to "ł", "d" to "ð", "g" to "ğ",

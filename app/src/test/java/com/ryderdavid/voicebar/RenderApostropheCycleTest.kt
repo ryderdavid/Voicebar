@@ -137,6 +137,11 @@ class RenderApostropheCycleTest {
         shot(keys, "12-emoji-searching")
     }
 
+    @Test fun cornerHints() = shot(keyboard(), "13-corner-hints")
+
+    @org.robolectric.annotation.Config(qualifiers = "night")
+    @Test fun cornerHintsDark() = shot(keyboard(), "14-corner-hints-dark")
+
     @Test fun cycleKey() {
         val keys = keyboard()
         keys.suggestions = listOf("well", "wall", "will")

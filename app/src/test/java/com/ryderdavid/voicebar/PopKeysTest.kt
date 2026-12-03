@@ -225,6 +225,22 @@ class PopKeysTest {
         assertEquals(listOf("3", "é"), out)
     }
 
+    /** Holding q, r or t: its number first, then / ~ ` (marked faintly in the key's other corner). */
+    @Test fun holdingQRTOffersSlashTildeAndBacktickAfterTheNumber() {
+        for ((letter, symbol) in listOf("q" to "/", "r" to "~", "t" to "`")) {
+            out.clear()
+            val (x, y) = center(keys.testKey(letter)!!)
+            keys.down(0, x, y); elapse()
+            val choices = assertNotNull(keys.testChoices(0))
+            assertEquals(2, choices.size, letter)
+            keys.up(0, x, y)
+            keys.down(1, x, y); elapse()
+            val r = keys.testChoices(1)!![1]
+            keys.move(1, r.centerX(), r.centerY()); keys.up(1, r.centerX(), r.centerY())
+            assertEquals(listOf("1234567890"["qwertyuiop".indexOf(letter)].toString(), symbol), out, letter)
+        }
+    }
+
     @Test fun everyTopRowHoldDefaultsToNumberDespiteFingerJitterAtEveryWidth() {
         for (width in listOf(300f, 440f, 750f)) for (hand in listOf(null, PopKeys.Hand.LEFT, PopKeys.Hand.RIGHT)) {
             keys.hand = hand
