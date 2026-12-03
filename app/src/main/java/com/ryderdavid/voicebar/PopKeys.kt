@@ -196,6 +196,25 @@ class PopKeys(private val host: Host) {
     var enterAction = EditorInfo.IME_ACTION_UNSPECIFIED
         set(v) { field = v; host.invalidate() }
 
+    /**
+     * The voice bar turning into this keyboard, or back (voicebar-aep). [p] runs 0 (the bar) to 1 (the
+     * keyboard), a little past 1 while it settles. Keys with a bar button in [from] travel from that
+     * button's place and color; the voice pill ([voice]) shrinks into the strip's mic; every other key
+     * springs in, nearest [originX], [originY] (ABC) first. Null: just the keyboard.
+     */
+    class Morph(
+        val p: Float, val originX: Float, val originY: Float, val from: Map<Kind, RectF>,
+        val fromFill: Int, val fromInk: Int, val voice: RectF?, val voiceFill: Int, val voiceInk: Int,
+        /** The sliding sheet's top: new keys show only on it, never over the app above. */
+        val clipTop: Float = Float.NEGATIVE_INFINITY,
+    )
+    /** The keyboard's top edge where it was last laid out (open), relative to the bar's top. */
+    val cardTop get() = card.top
+    var morph: Morph? = null
+    /** While a key travels from its bar button: how far along it is (0..1), and its face's alpha. */
+    private var travel = -1f
+    private var travelFace = 1f
+
     /** How far the handle is pulled down: the panel follows the finger, this much lower. */
     var pull = 0f
         private set
@@ -1626,7 +1645,7 @@ class PopKeys(private val host: Host) {
         if (card.isEmpty) return
         val pal = keyboardPalette(source)
         if (resizing) drawGrip(canvas, pal, al)
-        else drawHandle(canvas, (keysLeft + keysRight) / 2, handle.centerY(), source, al)
+        else drawHandle(canvas, (keysLeft + keysRight) / 2, handle.centerY(), source, al * morphFade())
         when (page) {
             Page.CURSOR -> drawCursorPad(canvas, pal, al)
             Page.EMOJI -> drawEmojiPanel(canvas, pal, al)
@@ -1634,6 +1653,14 @@ class PopKeys(private val host: Host) {
         }
         val pressedKeys = touches.values.filter { !it.done && it.choices == null && !it.swiping }.mapNotNull { it.key }.toSet() +
             touches.values.filter { it.swiping && it.apostrophe }.mapNotNull { apostropheKey() }
+        val m = morph
+        if (m != null) {
+            // the keys that travel from a bar button: the first of each kind
+            val travelers = HashMap<Kind, Key>()
+            for (row in rows) for (k in row) if (k.kind in m.from) travelers.getOrPut(k.kind) { k }
+            for (row in rows) for (k in row) if (k.kind != Kind.SPACER) drawMorphing(canvas, pal, al, k, m, travelers[k.kind] === k)
+            return
+        }
         for (row in rows) for (k in row) if (k.kind != Kind.SPACER && k !in pressedKeys) drawKey(canvas, pal, al, k, down = false)
         if (hand != null) for (k in handKeys) if (k !in pressedKeys) drawKey(canvas, pal, al, k, down = false)
         // Draw pressed keys last so they can extend over their neighbours.
@@ -1649,6 +1676,41 @@ class PopKeys(private val host: Host) {
             else if (!t.done && k.kind == Kind.CHAR) drawPreview(canvas, pal, al, k)
         }
     }
+
+    /** The handle and the strip's words, fading in over the second half of a morph. */
+    private fun morphFade(): Float = morph?.let { ((it.p - 0.35f) / 0.6f).coerceIn(0f, 1f) } ?: 1f
+
+    /** One key mid-morph: travelling from its bar button, or springing in where it lands. */
+    private fun drawMorphing(canvas: Canvas, pal: Palette, al: Float, k: Key, m: Morph, traveler: Boolean) {
+        val src = if (traveler) m.from[k.kind] else null
+        if (src != null) {
+            val t = m.p
+            val end = RectF(k.rect)
+            k.rect.set(src.left + (end.left - src.left) * t, src.top + (end.top - src.top) * t,
+                src.right + (end.right - src.right) * t, src.bottom + (end.bottom - src.bottom) * t)
+            travel = t.coerceIn(0f, 1f)
+            // ☰ becomes ⋮ and the space button loses its sign: their faces come in late; ⌫ and ↵ keep theirs
+            travelFace = if (k.kind == Kind.MENU || k.kind == Kind.SPACE) ((t - 0.3f) / 0.6f).coerceIn(0f, 1f) else 1f
+            try { drawKey(canvas, pal, al, k, down = false) } finally { k.rect.set(end); travel = -1f; travelFace = 1f }
+            return
+        }
+        // a new key: in from half size and a little low, with a small overshoot, nearer ABC first
+        val cx = k.rect.centerX(); val cy = k.rect.centerY()
+        val far = kotlin.math.hypot(card.width(), card.height() * MORPH_Y_WEIGHT).coerceAtLeast(1f)
+        val dist = (kotlin.math.hypot(cx - m.originX, (cy - m.originY) * MORPH_Y_WEIGHT) / far).coerceIn(0f, 1f)
+        val d = MORPH_DELAY_MIN + MORPH_DELAY_SPREAD * dist
+        val local = (m.p - d) / (1f - d)
+        if (local <= 0f) return
+        val e = if (local < 1f) backOut(local) else local
+        val scale = 0.5f + 0.5f * e
+        val saved = canvas.save()
+        canvas.clipRect(card.left - card.width(), m.clipTop, card.right + card.width(), card.bottom + card.height())
+        canvas.translate(0f, (1f - local.coerceAtMost(1f)) * host.dp(10f))
+        canvas.scale(scale, scale, cx, cy)
+        try { drawKey(canvas, pal, al * (local * 1.8f).coerceIn(0f, 1f), k, down = false) } finally { canvas.restoreToCount(saved) }
+    }
+
+    private fun backOut(x: Float): Float { val c1 = 1.70158f; val c3 = c1 + 1f; val y = x - 1f; return 1f + c3 * y * y * y + c1 * y * y }
 
     /** The resize grip: a wider pill in the command color, ⌃ and ⌄ either side of the height. */
     private fun drawGrip(canvas: Canvas, pal: Palette, al: Float) {
@@ -1673,17 +1735,34 @@ class PopKeys(private val host: Host) {
         label.typeface = Typeface.DEFAULT
     }
 
-    private fun drawStrip(canvas: Canvas, pal: Palette, al: Float) {
-        val cx = voiceButton.centerX()
-        val cy = voiceButton.centerY()
+    private fun drawStrip(canvas: Canvas, pal: Palette, alIn: Float) {
+        var cx = voiceButton.centerX()
+        var cy = voiceButton.centerY()
         val d = host.dp(1f)
-        fill.color = alpha(pal.onCardinal, al)
+        var micInk = pal.onCardinal
+        val m = morph
+        val v = m?.voice
+        if (v != null) {
+            // the voice pill shrinks onto the mic and lets go of its color
+            val t = m.p
+            val c = t.coerceIn(0f, 1f)
+            val h = host.dp(18f)
+            val l = v.left + (cx - h - v.left) * t; val r = v.right + (cx + h - v.right) * t
+            val top = v.top + (cy - h - v.top) * t; val b = v.bottom + (cy + h - v.bottom) * t
+            val rad = v.height() / 2 + (h - v.height() / 2) * c
+            fill.color = alpha(m.voiceFill, alIn * (1f - c))
+            canvas.drawRoundRect(l, top, r, b, rad, rad, fill)
+            cx = (l + r) / 2; cy = (top + b) / 2
+            micInk = ColorUtils.blendARGB(m.voiceInk, pal.onCardinal, c)
+        }
+        fill.color = alpha(micInk, alIn)
         canvas.drawRoundRect(cx - 3 * d, cy - 9 * d, cx + 3 * d, cy + 3 * d, 3 * d, 3 * d, fill)
         stroke.color = fill.color
         stroke.strokeWidth = 2 * d
         canvas.drawArc(cx - 6 * d, cy - 6 * d, cx + 6 * d, cy + 6 * d, 0f, 180f, false, stroke)
         canvas.drawLine(cx, cy + 6 * d, cx, cy + 10 * d, stroke)
         canvas.drawLine(cx - 4 * d, cy + 10 * d, cx + 4 * d, cy + 10 * d, stroke)
+        val al = alIn * morphFade()
         if (searching) { drawEmojiSearchStrip(canvas, pal, al); return }
         offer?.let { drawOffer(canvas, pal, al, it); return }
         if (suggestions.isEmpty()) return
@@ -1874,6 +1953,10 @@ class PopKeys(private val host: Host) {
             k.kind == Kind.CHAR -> keyColors(pal, pal.pressed, pal.onPressed)
             else -> keyColors(pal, ColorUtils.blendARGB(bg, fg, 0.16f), fg)
         }
+        val tr = travel
+        val fillNow = if (tr >= 0f) ColorUtils.blendARGB(morph?.fromFill ?: colors.fill, colors.fill, tr) else colors.fill
+        val inkNow = if (tr >= 0f) ColorUtils.blendARGB(morph?.fromInk ?: colors.ink, colors.ink, tr) else colors.ink
+        val radNow = if (tr >= 0f) r.height() / 2 + (rad - r.height() / 2) * tr else rad
         val saved = canvas.save()
         if (down) {
             val sx = if (k.kind == Kind.SPACE) 1.02f else 1f + PRESS_GROW
@@ -1883,9 +1966,9 @@ class PopKeys(private val host: Host) {
             fill.color = alpha(Color.BLACK, al * if (pal.dark) 0.20f else 0.06f)
             canvas.drawRoundRect(r.left, r.top + shadowOffset, r.right, r.bottom + shadowOffset, rad, rad, fill)
         }
-        fill.color = alpha(colors.fill, al)
-        canvas.drawRoundRect(r, rad, rad, fill)
-        try { drawKeyFace(canvas, al, k, colors.ink, colors.hint) } finally { canvas.restoreToCount(saved) }
+        fill.color = alpha(fillNow, al)
+        canvas.drawRoundRect(r, radNow, radNow, fill)
+        try { drawKeyFace(canvas, al * travelFace, k, inkNow, colors.hint) } finally { canvas.restoreToCount(saved) }
     }
 
     private fun drawKeyFace(canvas: Canvas, al: Float, k: Key, fgNow: Int, hint: Int) {
@@ -2133,6 +2216,11 @@ class PopKeys(private val host: Host) {
     @androidx.annotation.VisibleForTesting internal fun testChoices(id: Int): List<RectF>? = touches[id]?.choiceRects?.takeIf { touches[id]?.choices != null }
 
     companion object {
+        /** A morph's new keys: the nearest to ABC start at this point of it, the farthest this much later. */
+        const val MORPH_DELAY_MIN = 0.03f
+        const val MORPH_DELAY_SPREAD = 0.15f
+        /** Rows count this much more than columns in how far a key is from ABC (the ripple goes up). */
+        const val MORPH_Y_WEIGHT = 1.4f
         /** The number pad's digit keys, against the side columns' 1 (and ⌫, ␣, ↵'s [PAD_SIDE_FLEX]), so the columns line up. */
         const val PAD_DIGIT_FLEX = 1.5f
         const val PAD_SIDE_FLEX = 1.3f

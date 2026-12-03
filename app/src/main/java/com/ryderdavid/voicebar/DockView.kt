@@ -385,7 +385,8 @@ class DockView(context: Context, attrs: AttributeSet?) : View(context, attrs), K
     override fun openKeys(remember: Boolean) {
         if (talking || preview) return
         resetting = !remember
-        try { setDrawer(Drawer.KEYS) } finally { resetting = false }
+        instant = true
+        try { setDrawer(Drawer.KEYS) } finally { resetting = false; instant = false }
     }
 
     /** True while [reset] closes the keyboard (leaving the field), or an app's rule opens it: not a choice of mode. */
@@ -481,6 +482,17 @@ class DockView(context: Context, attrs: AttributeSet?) : View(context, attrs), K
     private var roomFor = Drawer.NONE
     /** The drawer's room stays while a closing panel shrinks back into its pill. */
     private var drawerRoom = false
+    /** The voice bar turning into the keyboard and back (voicebar-aep): 0 the bar, 1 the keyboard, sprung. */
+    private var keysShow = 0f
+    private var keysShowVel = 0f
+    /** A morph is playing: a tap switched between the bar and the keyboard. */
+    private var morphing = false
+    /** The bar's buttons where they last stood (the span layouts only): where a morph starts or ends. */
+    private val barRects = HashMap<String, RectF>()
+    /** The bar buttons a morph draws as travelling keys, so the bar doesn't draw them too. */
+    private val morphHidden = HashSet<String>()
+    /** A field is opening the keyboard by itself (the mode it was left in): no morph for that. */
+    private var instant = false
     private val handleHeight get() = if (!floating && drawer == Drawer.NONE && !drawerRoom) dp(PopKeys.HANDLE_DP) else 0f
     private val barTop get() = when {
         freeFloat -> floatTop()
@@ -852,6 +864,11 @@ class DockView(context: Context, attrs: AttributeSet?) : View(context, attrs), K
         val opening = drawer == Drawer.NONE
         val was = drawer
         drawer = d
+        if (was == Drawer.KEYS || d == Drawer.KEYS) {
+            // a tap between the bar and the keyboard morphs one into the other; anything else just switches
+            morphing = (was == Drawer.NONE || d == Drawer.NONE) && !resetting && !instant && !preview && barRects.isNotEmpty()
+            if (!morphing) { keysShow = if (d == Drawer.KEYS) 1f else 0f; keysShowVel = 0f }
+        }
         if (was == Drawer.KEYS) { keys.cancel(); listener?.onKeysShown(false) }
         // the mode chosen (typing on the keyboard, or the voice bar) is the one the next field opens in
         if (!resetting && !preview && (was == Drawer.KEYS || d == Drawer.KEYS))
@@ -897,6 +914,7 @@ class DockView(context: Context, attrs: AttributeSet?) : View(context, attrs), K
     private fun layoutAll() {
         items.clear()
         drawerItems.clear()
+        if (drawer == Drawer.NONE) barRects.clear()
         if (width <= 0) return
         if (vert) { layoutUpright(); return }
         if (collapsed) { layoutCollapsed(); return }
@@ -906,6 +924,8 @@ class DockView(context: Context, attrs: AttributeSet?) : View(context, attrs), K
         try { layoutSpan(w) } finally {
             if (x0 != 0f) (items + drawerItems).map { it.rect }.distinctBy { System.identityHashCode(it) }.forEach { it.offset(x0, 0f) }
         }
+        // the bar's buttons, for a morph to start or end at (after the offset, like the keys)
+        if (drawer == Drawer.NONE) for (it in items) if (it.id in MORPH_IDS && it.alpha > 0f) barRects[it.id] = RectF(it.rect)
         // the keyboard's keys, in its open panel (after the offset, so they sit where it is drawn)
         if (drawer == Drawer.KEYS) items.firstOrNull { it.id == "keysPanel" }?.let { keys.layout(it.rect) }
         if (noticeCard) layoutNotice(pillRect())
@@ -1316,6 +1336,10 @@ class DockView(context: Context, attrs: AttributeSet?) : View(context, attrs), K
     @VisibleForTesting internal fun testHas(act: Act): Boolean = testItem(act) != null
     /** Where control [id] is drawn right now (mid-animation included), in view coordinates. */
     @VisibleForTesting internal fun testAnimRect(id: String): RectF? = anims[id]?.rect?.let { RectF(it).apply { offset(0f, barTop) } }
+    /** The morph's progress (0 the bar, 1 the keyboard) and whether one is playing. */
+    @VisibleForTesting internal val testMorph get() = keysShow to morphing
+    /** The keyboard's own close (its handle pulled down, or the mic), as a test would press it. */
+    @VisibleForTesting internal fun testCloseKeys() { if (drawer == Drawer.KEYS) setDrawer(Drawer.NONE) }
     @VisibleForTesting internal fun testFrame() { layoutAll(); step(SystemClock.uptimeMillis()) }
 
     // ---------------------------------------------------------------- motion
@@ -1363,9 +1387,22 @@ class DockView(context: Context, attrs: AttributeSet?) : View(context, attrs), K
             a.rect.set(a.v[0], a.v[1], a.v[2], a.v[3])
         }
         anims.entries.removeAll { !it.value.present && it.value.v[5] <= 0.01f && it.value.target[5] == 0f }
+        // the morph's own spring: one progress for every key, so the keys move as one and a tap back
+        // part way reverses from wherever they are
+        val goal = if (drawer == Drawer.KEYS) 1f else 0f
+        if (dt > 0f) {
+            keysShowVel += (MORPH_K * (goal - keysShow) - 2f * MORPH_ZETA * sqrt(MORPH_K) * keysShowVel) * dt
+            keysShow += keysShowVel * dt
+        }
+        // it ends once the panel has settled too, so the keys never dip as it hands back to the plain keyboard
+        val panelMoving = anims["keysPanel"]?.let { abs(it.target[1] - it.v[1]) > 0.5f || abs(it.vel[1]) > 1f } == true
+        if (abs(goal - keysShow) < 0.002f && abs(keysShowVel) < 0.02f) {
+            keysShow = goal; keysShowVel = 0f
+            if (!panelMoving) morphing = false
+        } else moving = true
         // the drawer's room goes once nothing is left in it
         if (drawer == Drawer.NONE && drawerRoom) {
-            val busy = anims.values.any { it.rect.top < -dp(2f) && it.v[5] > 0.02f }
+            val busy = morphing || anims.values.any { it.rect.top < -dp(2f) && it.v[5] > 0.02f }
             if (!busy) { drawerRoom = false; requestLayout() }
         }
         return moving
@@ -1378,6 +1415,9 @@ class DockView(context: Context, attrs: AttributeSet?) : View(context, attrs), K
         step(SystemClock.uptimeMillis())
         for (a in anims.values) { System.arraycopy(a.target, 0, a.v, 0, 6); a.vel.fill(0f); a.rect.set(a.v[0], a.v[1], a.v[2], a.v[3]) }
         anims.entries.removeAll { !it.value.present }
+        keysShow = if (drawer == Drawer.KEYS) 1f else 0f
+        keysShowVel = 0f
+        morphing = false
         if (drawer == Drawer.NONE && drawerRoom) { drawerRoom = false; requestLayout() }
     }
 
@@ -3385,10 +3425,13 @@ class DockView(context: Context, attrs: AttributeSet?) : View(context, attrs), K
             inPill -> drawPillSurface(canvas, pillRect().apply { offset(0f, barTop) })
             else -> {
                 // the surface starts below any floating room (that stays see-through, over the app)
-                val surfTop = floatRoom().toFloat()
+                // mid-morph, the bar's own surface stops at the bar: the keyboard's panel is the sheet that
+                // slides up over the app (or back down), with the soft edge on its top
+                val sheet = if (morphing) barTop + sheetTop() + keys.pull else null
+                val surfTop = if (sheet != null) barTop else floatRoom().toFloat()
                 fill.color = pal.disc
                 canvas.drawRect(0f, surfTop, width.toFloat(), height.toFloat(), fill)
-                edgeFadeTop()?.let { drawEdgeFade(canvas, it) }
+                (sheet ?: edgeFadeTop())?.let { drawEdgeFade(canvas, it) }
                 if (handleHeight > 0f) keys.drawHandle(canvas, width / 2f, barTop - handleHeight / 2f, pal, 1f)
             }
         }
@@ -3398,7 +3441,12 @@ class DockView(context: Context, attrs: AttributeSet?) : View(context, attrs), K
         canvas.translate(0f, barTop)
         // panels first, then what's inside them, then the bar; with the keyboard up, the bar's controls
         // still fading out go under it instead
-        val keysOver = drawer == Drawer.KEYS
+        val keysOver = drawer == Drawer.KEYS && !morphing
+        if (morphing) {
+            // the sheet the keys sit on, solid, sliding up from the bar (or back down) with the keys' own spring
+            fill.color = pal.disc
+            canvas.drawRect(0f, sheetTop() + keys.pull, width.toFloat(), height - barTop, fill)
+        }
         for ((id, a) in anims) if (a.act == Act.PANEL && !(keysOver && id == "keysPanel")) drawPanel(canvas, id, a)
         if (keysOver) {
             drawControls(canvas, now)
@@ -3415,7 +3463,17 @@ class DockView(context: Context, attrs: AttributeSet?) : View(context, attrs), K
         } ?: 0f
         val contentAlpha = ((p - 0.55f) / 0.45f).coerceIn(0f, 1f)
         if (contentAlpha > 0f) for (it in drawerItems) drawDrawerItem(canvas, it, contentAlpha)
-        if (contentAlpha > 0f && drawer == Drawer.KEYS) {
+        if (morphing) {
+            // the bar turning into the keyboard or back: the keyboard draws it all, key by key
+            if (keysShow > 0.001f) {
+                canvas.save()
+                canvas.translate(0f, keys.pull)
+                keys.morph = morph()
+                try { keys.draw(canvas, pal, 1f) } finally { keys.morph = null }
+                canvas.restore()
+                if (drawer == Drawer.KEYS) listener?.onKeyboardFrame()
+            }
+        } else if (contentAlpha > 0f && drawer == Drawer.KEYS) {
             canvas.save()
             canvas.translate(0f, keys.pull)
             keys.draw(canvas, pal, contentAlpha)
@@ -3432,9 +3490,42 @@ class DockView(context: Context, attrs: AttributeSet?) : View(context, attrs), K
 
     /** The bar's controls, the leaving ones under the ones that stay or arrive. */
     private fun drawControls(canvas: Canvas, now: Long) {
-        for ((_, a) in anims) if (a.act != Act.PANEL && !a.present) drawControl(canvas, a, now)
-        for ((_, a) in anims) if (a.act != Act.PANEL && a.present) drawControl(canvas, a, now)
+        for ((id, a) in anims) if (a.act != Act.PANEL && !a.present && !(morphing && id in morphHidden)) drawControl(canvas, a, now)
+        for ((id, a) in anims) if (a.act != Act.PANEL && a.present && !(morphing && id in morphHidden)) drawControl(canvas, a, now)
     }
+
+    /**
+     * The morph as it stands: ☰ and the bar's own space, ⌫ and ↵ keys travel to their keys, the voice
+     * pill into the strip's mic, and the rest of the keys ripple in from ABC (voicebar-aep).
+     */
+    private fun morph(): PopKeys.Morph {
+        val from = HashMap<PopKeys.Kind, RectF>()
+        morphHidden.clear()
+        barRects["more"]?.let { from[PopKeys.Kind.MENU] = it; morphHidden += "more" }
+        for ((id, act) in listOf("space" to Act.SPACE_ALT, "bksp" to Act.BACKSPACE, "enter" to Act.ENTER)) {
+            val r = barRects[id] ?: continue
+            val kind = when (own[act]) {
+                Bar.ExtraKey.SPACE -> PopKeys.Kind.SPACE
+                Bar.ExtraKey.BACKSPACE -> PopKeys.Kind.BACK
+                Bar.ExtraKey.ENTER -> PopKeys.Kind.ENTER
+                else -> null
+            } ?: continue
+            if (kind in from) continue
+            from[kind] = r
+            morphHidden += id
+        }
+        val voice = barRects["voice"]?.also { morphHidden += "voice" }
+        val origin = barRects["abc"] ?: voice ?: RectF(width / 2f, 0f, width / 2f, 0f)
+        val pal = palette
+        return PopKeys.Morph(keysShow, origin.centerX(), origin.centerY(), from, pal.diagonal, pal.onDiagonal, voice, pal.pressed, pal.onPressed,
+            clipTop = sheetTop())
+    }
+
+    /**
+     * Mid-morph, the top of the sheet the keyboard sits on, relative to the bar's top: it rides the
+     * morph's spring, a little ahead of the keys (there by 70% of it), so a key never shows over the app.
+     */
+    private fun sheetTop(): Float = min(keys.cardTop, floatRoom() - barTop) * (keysShow / MORPH_SHEET_LEAD).coerceIn(0f, 1f)
 
     private fun drawPanel(canvas: Canvas, id: String, a: Anim) {
         val al = a.v[5]
@@ -3443,7 +3534,7 @@ class DockView(context: Context, attrs: AttributeSet?) : View(context, attrs), K
         if (id == "keysPanel") {
             // Keep outgoing controls covered while the keys open, using the same edge-to-edge
             // app-colored surface as the bar. The keyboard has no separate enclosing card.
-            if (drawer == Drawer.KEYS) {
+            if (drawer == Drawer.KEYS && !morphing) {
                 fill.color = alpha(pal.disc, al)
                 canvas.drawRect(0f, a.rect.top + keys.pull, width.toFloat(), a.rect.bottom + keys.pull, fill)
             }
@@ -4619,6 +4710,13 @@ class DockView(context: Context, attrs: AttributeSet?) : View(context, attrs), K
         const val DISABLED_ALPHA = 0.38f
         /** One spring for every move: a slight overshoot, settled in about a third of a second. */
         const val SPRING_K = 420f
+        /** The bar-to-keyboard morph's spring: settled in about a third of a second, barely past its end. */
+        const val MORPH_K = 300f
+        const val MORPH_ZETA = 0.8f
+        /** The sheet is all the way up when the morph is this far along. */
+        const val MORPH_SHEET_LEAD = 0.7f
+        /** The bar's buttons a morph starts from or ends at. */
+        val MORPH_IDS = setOf("more", "space", "cursor", "abc", "voice", "bksp", "enter")
         const val SPRING_ZETA = 0.72f
         val TONAL = setOf(Act.DISCARD, Act.FINISH, Act.BACKSPACE)
         const val NUM_LEFT = "-+*"
