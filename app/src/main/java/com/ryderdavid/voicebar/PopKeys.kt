@@ -213,6 +213,7 @@ class PopKeys(private val host: Host) {
     /** Back to letters, no shift (a new field); the number pad in a field for numbers. */
     fun reset() {
         cancel()
+        emojiQuery = null
         page = if (pad != null) Page.PAD else Page.LETTERS
         shift = Shift.OFF
         autoOff = false
@@ -229,8 +230,15 @@ class PopKeys(private val host: Host) {
     /** The cursor pad's chips (select all, cut, copy, paste, delete) and the pad, on [Page.CURSOR]. */
     private val padChips = List(5) { RectF() }
     private val cursorPad = RectF()
-    /** The emoji panel's grid, on [Page.EMOJI]. */
+    /** The emoji panel's grid, on [Page.EMOJI], under its search bar ([emojiSearch]). */
     private val emojiGrid = RectF()
+    private val emojiSearch = RectF()
+    /**
+     * Searching emoji: what's typed so far (the keys type here, not into the field, and the strip
+     * shows what matches); null when not searching.
+     */
+    private var emojiQuery: String? = null
+    private val searching get() = emojiQuery != null && (page == Page.LETTERS || page == Page.NUMBERS || page == Page.SYMBOLS)
     private var rows: List<List<Key>> = emptyList()
     private var cachedLetterGrid: com.ryderdavid.voicebar.voice.KeyGrid? = null
     /** Where the keys are across the panel: all of it, or one-handed, the part against [hand]'s edge. */
@@ -354,7 +362,11 @@ class PopKeys(private val host: Host) {
         // the emoji grid: from the suggestions' row down to the bottom row
         val gridWas = RectF(emojiGrid)
         emojiGrid.setEmpty()
-        if (page == Page.EMOJI) emojiGrid.set(keysLeft, strip.top, keysRight, lastTop - rowGap)
+        emojiSearch.setEmpty()
+        if (page == Page.EMOJI) {
+            if (host.emoji() != null) emojiSearch.set(keysLeft + host.dp(8f), strip.top + host.dp(4f), keysRight - host.dp(8f), strip.top + host.dp(EMOJI_SEARCH_DP))
+            emojiGrid.set(keysLeft, if (emojiSearch.isEmpty) strip.top else emojiSearch.bottom + host.dp(2f), keysRight, lastTop - rowGap)
+        }
         if (emojiGrid != gridWas) layoutEmoji()
         // one-handed: its two keys stacked in the room beside the letters, against them (on a wide
         // screen the room is wide, and the far edge is out of reach), level with the middle rows
@@ -455,7 +467,7 @@ class PopKeys(private val host: Host) {
         /** On a page key: it slid off the key it came down on. */
         var slid = false
         val repeat = object : Runnable {
-            override fun run() { host.key(Bar.Key.DELETE, true); host.post(this, REPEAT_MS) }
+            override fun run() { back(true); host.post(this, REPEAT_MS) }
         }
     }
 
@@ -643,6 +655,15 @@ class PopKeys(private val host: Host) {
             }
             page == Page.CURSOR && cursorPad.contains(x, y) -> padDown(t, x, y, arrows = true)
             page == Page.CURSOR && y < cursorPad.top -> Unit
+            page == Page.EMOJI && emojiSearch.contains(x, y) -> {
+                t.done = true
+                host.haptic(HapticFeedbackConstants.KEYBOARD_TAP)
+                startEmojiSearch()
+            }
+            searching && strip.contains(stripX(x), y) && stripX(x) < slots[2].right -> {
+                t.done = true
+                searchTap(stripX(x))
+            }
             page == Page.EMOJI && emojiGrid.contains(x, y) -> {
                 host.cancel(emojiFling)
                 t.onEmoji = true
@@ -691,7 +712,7 @@ class PopKeys(private val host: Host) {
                 } else previousOrdinaryDown = null
                 when (k.kind) {
                     Kind.CHAR -> if (choicesFor(k).isNotEmpty()) host.post(t.hold, HOLD_MS)
-                    Kind.BACK -> { host.key(Bar.Key.DELETE, false); t.done = true; host.post(t.repeat, REPEAT_START_MS) }
+                    Kind.BACK -> { back(false); t.done = true; host.post(t.repeat, REPEAT_START_MS) }
                     Kind.SPACE -> {
                         t.useCapturedChoice = structuredSuggestions
                         // (an empty field's shortcuts aren't a word a flick puts in)
@@ -831,6 +852,7 @@ class PopKeys(private val host: Host) {
     /** The word a flick right on Space puts in: the strip's middle one (none while it's asking something). */
     private fun flickWord(t: Touch): String? = when {
         offer != null -> null
+        searching -> null
         t.useCapturedChoice -> t.stripChoice?.takeUnless { it.shortcut }?.text
         structuredSuggestions && stripChoices.firstOrNull()?.shortcut == true -> null
         else -> suggestions.firstOrNull()
@@ -935,6 +957,7 @@ class PopKeys(private val host: Host) {
 
     /** The letter rows' frame (the swipe models' [0, 1] square), and a swipe sent in it. */
     private fun sendSwipe(t: Touch) {
+        if (searching) return // the swipe models write words into the field, not a search
         val letters = rows.take(3).flatten().filter { it.kind == Kind.CHAR && it.label[0] in 'a'..'z' }
         if (letters.size != 26) return
         val l = letters.minOf { it.rect.left }; val r = letters.maxOf { it.rect.right }
@@ -1004,12 +1027,136 @@ class PopKeys(private val host: Host) {
     private fun openEmoji(t: Touch, feel: Int = HapticFeedbackConstants.LONG_PRESS) {
         t.done = true
         host.haptic(feel)
+        showEmojiPanel()
+    }
+
+    private fun showEmojiPanel() {
+        emojiQuery = null
         page = Page.EMOJI
         emojiScroll = 0f
         emojiRecents = host.emojiMemory()?.recent().orEmpty()
         build()
         layoutEmoji()
         host.invalidate()
+    }
+
+    // ---------------------------------------------------------------- emoji search
+
+    /** The search bar tapped: the letters back, typing into the search; the strip shows what matches. */
+    private fun startEmojiSearch() {
+        emojiQuery = ""
+        page = Page.LETTERS
+        shift = Shift.OFF
+        build()
+        host.invalidate()
+    }
+
+    /** ✕ or Enter: back to the panel. */
+    private fun endEmojiSearch() {
+        showEmojiPanel()
+    }
+
+    /**
+     * What the search finds: each word of it starting one of an emoji's words, the ones you've used
+     * lately first ("heart": your ❤️ before 😍), in its remembered tone; recents before anything's typed.
+     */
+    private fun searchResults(): List<String> {
+        val q = emojiQuery?.trim() ?: return emptyList()
+        val set = host.emoji() ?: return emptyList()
+        val memory = host.emojiMemory()
+        val recent = emojiRecents.ifEmpty { memory?.recent().orEmpty() }
+        if (q.isEmpty()) return recent
+        val used = recent.map { EmojiTones.base(it) }
+        return set.search(q, EMOJI_SEARCH_RESULTS).sortedBy { e -> used.indexOf(e.text).let { if (it < 0) Int.MAX_VALUE else it } }
+            .map { e -> if (e.tones) EmojiTones.apply(e.text, memory?.tone(e.text) ?: 0) else e.text }
+    }
+
+    /** The strip while searching: the search (with ✕ at its end), then the emoji it finds, across the suggestions' room. */
+    private fun searchLayout(): Triple<RectF, RectF, List<Pair<RectF, String>>> {
+        val room = RectF(slots[0].left, strip.top, slots[2].right, strip.bottom)
+        val inset = host.dp(5f)
+        val pill = RectF(room.left + inset, room.top + inset, room.left + min(host.dp(EMOJI_SEARCH_PILL_DP), room.width() * 0.5f), room.bottom - inset)
+        val close = RectF(pill.right - pill.height(), pill.top, pill.right, pill.bottom)
+        val cw = host.dp(EMOJI_SEARCH_CELL_DP)
+        val cells = ArrayList<Pair<RectF, String>>()
+        var x = pill.right + host.dp(4f)
+        for (e in searchResults()) {
+            if (x + cw > room.right) break
+            cells += RectF(x, room.top, x + cw, room.bottom) to e
+            x += cw
+        }
+        return Triple(pill, close, cells)
+    }
+
+    private fun searchTap(x: Float) {
+        val (pill, close, cells) = searchLayout()
+        when {
+            x >= close.left && x <= close.right -> {
+                host.haptic(HapticFeedbackConstants.KEYBOARD_TAP)
+                endEmojiSearch()
+            }
+            else -> cells.firstOrNull { x >= it.first.left && x < it.first.right }?.let { (_, e) ->
+                host.haptic(HapticFeedbackConstants.KEYBOARD_TAP)
+                typeEmoji(e)
+            }
+        }
+    }
+
+    private fun drawEmojiSearchStrip(canvas: Canvas, pal: Palette, al: Float) {
+        val (pill, close, cells) = searchLayout()
+        fill.color = alpha(pal.diagonal, al)
+        canvas.drawRoundRect(pill, pill.height() / 2, pill.height() / 2, fill)
+        val fg = alpha(pal.onDiagonal, al)
+        fill.color = fg
+        val iw = host.dp(18f)
+        Icons.draw(canvas, Icons.Glyph.SEARCH, pill.left + host.dp(8f) + iw / 2, pill.centerY(), iw, fill)
+        Icons.draw(canvas, Icons.Glyph.DISCARD, close.centerX(), close.centerY(), host.dp(18f), fill)
+        val q = emojiQuery.orEmpty()
+        label.textSize = host.dp(15f)
+        label.textAlign = Paint.Align.LEFT
+        val textLeft = pill.left + host.dp(12f) + iw
+        val room = close.left - textLeft - host.dp(2f)
+        val shown = if (q.isEmpty()) host.string(R.string.emoji_search) else q
+        label.color = if (q.isEmpty()) alpha(pal.onDiagonal, al * 0.6f) else fg
+        // the end of a long search shows (where the typing is)
+        var fit = shown
+        while (fit.length > 1 && label.measureText(fit) > room) fit = fit.drop(1)
+        val baseline = pill.centerY() - (label.ascent() + label.descent()) / 2
+        canvas.drawText(fit, textLeft, baseline, label)
+        if (q.isNotEmpty()) {
+            val cx = textLeft + label.measureText(fit) + host.dp(1.5f)
+            fill.color = alpha(pal.pressed, al)
+            canvas.drawRect(cx, pill.top + host.dp(9f), cx + host.dp(2f), pill.bottom - host.dp(9f), fill)
+        }
+        label.textAlign = Paint.Align.CENTER
+        if (cells.isEmpty() && q.isNotBlank()) {
+            label.textSize = host.dp(13f)
+            label.color = alpha(pal.onCardinal, al * 0.6f)
+            val area = RectF(pill.right, strip.top, slots[2].right, strip.bottom)
+            canvas.drawText(host.string(R.string.emoji_search_none), area.centerX(), area.centerY() - (label.ascent() + label.descent()) / 2, label)
+            return
+        }
+        for ((r, e) in cells) {
+            label.textSize = min(r.width(), r.height()) * EMOJI_SIZE
+            label.color = alpha(Color.BLACK, al)
+            canvas.drawText(e, r.centerX(), r.centerY() - (label.ascent() + label.descent()) / 2, label)
+        }
+    }
+
+    /** The search bar atop the panel. */
+    private fun drawEmojiSearchBar(canvas: Canvas, pal: Palette, al: Float) {
+        val r = emojiSearch
+        if (r.isEmpty) return
+        fill.color = alpha(pal.diagonal, al)
+        canvas.drawRoundRect(r, r.height() / 2, r.height() / 2, fill)
+        fill.color = alpha(pal.onDiagonal, al)
+        val iw = host.dp(18f)
+        Icons.draw(canvas, Icons.Glyph.SEARCH, r.left + host.dp(12f) + iw / 2, r.centerY(), iw, fill)
+        label.textSize = host.dp(15f)
+        label.textAlign = Paint.Align.LEFT
+        label.color = alpha(pal.onDiagonal, al * 0.7f)
+        canvas.drawText(host.string(R.string.emoji_search), r.left + host.dp(18f) + iw, r.centerY() - (label.ascent() + label.descent()) / 2, label)
+        label.textAlign = Paint.Align.CENTER
     }
 
     /** Lays the grid out: a heading, then rows of emoji, for recents (if any) and each group. */
@@ -1138,6 +1285,7 @@ class PopKeys(private val host: Host) {
 
     /** The grid: each group's heading and its emoji, clipped to the grid, the one under a finger lit. */
     private fun drawEmojiPanel(canvas: Canvas, pal: Palette, al: Float) {
+        drawEmojiSearchBar(canvas, pal, al)
         val g = emojiGrid
         if (g.isEmpty) return
         val saved = canvas.save()
@@ -1364,7 +1512,15 @@ class PopKeys(private val host: Host) {
         return (if (upper) s.uppercase() else s).map { it.toString() }
     }
 
+    /** ⌫: a letter off the emoji search while searching, else the field's. */
+    private fun back(repeat: Boolean) {
+        val q = emojiQuery
+        if (searching && q != null) { emojiQuery = q.dropLast(1); host.invalidate() } else host.key(Bar.Key.DELETE, repeat)
+    }
+
     private fun commit(k: Key, t: Touch? = null) {
+        if (searching && k.kind == Kind.SPACE) { typeChar(" "); return }
+        if (searching && k.kind == Kind.ENTER) { endEmojiSearch(); return }
         when (k.kind) {
             Kind.CHAR -> typeChar(if (upper) k.label.uppercase() else k.label, t?.takeIf { k.isLetter() }?.let { evidence(it, k) })
             Kind.SPACE -> {
@@ -1400,6 +1556,13 @@ class PopKeys(private val host: Host) {
     }
 
     private fun typeChar(s: String, evidence: TapEvidence? = null) {
+        val q = emojiQuery
+        if (searching && q != null) {
+            if (q.length < EMOJI_QUERY_MAX) emojiQuery = q + s.lowercase()
+            if (shift == Shift.ONCE) shift = Shift.OFF
+            host.invalidate()
+            return
+        }
         if (evidence == null) host.type(s) else host.typeTap(s, evidence)
         if (shift == Shift.ONCE) shift = Shift.OFF
     }
@@ -1521,6 +1684,7 @@ class PopKeys(private val host: Host) {
         canvas.drawArc(cx - 6 * d, cy - 6 * d, cx + 6 * d, cy + 6 * d, 0f, 180f, false, stroke)
         canvas.drawLine(cx, cy + 6 * d, cx, cy + 10 * d, stroke)
         canvas.drawLine(cx - 4 * d, cy + 10 * d, cx + 4 * d, cy + 10 * d, stroke)
+        if (searching) { drawEmojiSearchStrip(canvas, pal, al); return }
         offer?.let { drawOffer(canvas, pal, al, it); return }
         if (suggestions.isEmpty()) return
         // Gboard's strip: three equal cells, each wholly the word's target, parted by thin rules
@@ -1943,6 +2107,10 @@ class PopKeys(private val host: Host) {
     @androidx.annotation.VisibleForTesting internal fun testKind(kind: Kind): RectF? = rows.flatten().firstOrNull { it.kind == kind }?.rect
     @androidx.annotation.VisibleForTesting internal val testVoiceButton get() = RectF(voiceButton)
     @androidx.annotation.VisibleForTesting internal fun testSlot(i: Int): RectF = slots[i]
+    @androidx.annotation.VisibleForTesting internal fun testEmojiSearch(): RectF = RectF(emojiSearch)
+    @androidx.annotation.VisibleForTesting internal val testEmojiQuery get() = emojiQuery
+    /** While searching: the ✕ and each found emoji's cell in the strip. */
+    @androidx.annotation.VisibleForTesting internal fun testSearchStrip(): Pair<RectF, List<Pair<RectF, String>>> = searchLayout().let { it.second to it.third }
     @androidx.annotation.VisibleForTesting internal fun testHandKey(kind: Kind): RectF? = handKeys.firstOrNull { it.kind == kind }?.rect?.takeIf { hand != null }
     @androidx.annotation.VisibleForTesting internal val testHandle get() = RectF(handle)
     @androidx.annotation.VisibleForTesting internal val testCursorPad get() = RectF(cursorPad)
@@ -2035,6 +2203,12 @@ class PopKeys(private val host: Host) {
         const val SHORTCUT_TEXT_ALPHA = 0.72f
         /** How many recent emoji the empty field's emoji cell shows. */
         const val EMOJI_CELL_RECENTS = 3
+        /** The emoji panel's search bar's height; while searching, the search's width in the strip, each found emoji's cell, how many are looked for, and the longest search. */
+        const val EMOJI_SEARCH_DP = 42f
+        const val EMOJI_SEARCH_PILL_DP = 170f
+        const val EMOJI_SEARCH_CELL_DP = 40f
+        const val EMOJI_SEARCH_RESULTS = 24
+        const val EMOJI_QUERY_MAX = 40
         /**
          * A key's corner radius for a keyboard [widthDp] wide, as Gboard picks it (its default theme's
          * style sheets): 6 dp on a narrow phone keyboard, 8 on most phones, 10 on a foldable's or small

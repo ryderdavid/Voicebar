@@ -19,6 +19,9 @@ class EmojiTest {
         assertTrue(set.search("thumbs up").any { it.text == "👍" })
         assertTrue(set.search("pizza").any { it.text == "🍕" })
         assertTrue(set.search("zzqx").isEmpty())
+        val hearts = set.search("heart").map { it.text }
+        assertTrue(hearts.indexOf("❤️") in 0 until hearts.indexOf("🥰"), "a whole word before a word's start: $hearts")
+        assertEquals(hearts.distinct(), hearts, "each emoji once")
     }
 
     @Test fun skinTonesGoAfterTheFirstCharacterInPlaceOfTheVariationSelector() {

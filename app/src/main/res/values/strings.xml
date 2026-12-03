@@ -98,6 +98,8 @@
     <string name="dock_delete">Delete</string>
     <!-- the emoji panel's group headings -->
     <string name="emoji_recent">Recently used</string>
+    <string name="emoji_search">Search emoji</string>
+    <string name="emoji_search_none">No emoji found</string>
     <string name="emoji_smileys">Smileys and emotion</string>
     <string name="emoji_people">People and body</string>
     <string name="emoji_animals">Animals and nature</string>

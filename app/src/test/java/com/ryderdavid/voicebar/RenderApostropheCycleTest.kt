@@ -126,6 +126,17 @@ class RenderApostropheCycleTest {
     @org.robolectric.annotation.Config(qualifiers = "night")
     @Test fun emptyFieldShortcutsDark() = shortcuts("10-shortcuts-dark")
 
+    @Test fun emojiSearch() {
+        val keys = keyboard()
+        val c = keys.testKey(",")!!
+        keys.down(0, c.centerX(), c.centerY()); keys.testHoldNow(0); keys.up(0, c.centerX(), c.centerY())
+        shot(keys, "11-emoji-with-search")
+        val bar = keys.testEmojiSearch()
+        keys.down(0, bar.centerX(), bar.centerY()); keys.up(0, bar.centerX(), bar.centerY())
+        for (ch in "heart") keys.testKey(ch.toString())!!.let { keys.down(0, it.centerX(), it.centerY()); keys.up(0, it.centerX(), it.centerY()) }
+        shot(keys, "12-emoji-searching")
+    }
+
     @Test fun cycleKey() {
         val keys = keyboard()
         keys.suggestions = listOf("well", "wall", "will")

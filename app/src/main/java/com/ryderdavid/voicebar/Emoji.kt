@@ -13,14 +13,22 @@ class EmojiSet(val groups: List<Group>) {
     /** The emoji [text] is (with any skin tone taken off), if it's one of ours. */
     fun find(text: String): Emoji? = byText[text] ?: byText[EmojiTones.base(text)]
 
-    /** Emoji whose words have one starting with each of [query]'s, best (a name match) first. */
+    /**
+     * Emoji whose words have one starting with each of [query]'s: those with a whole word for each
+     * first ("heart": ❤️ before 🥰's "hearts"), then in the panel's order; each emoji once.
+     */
     fun search(query: String, limit: Int = 64): List<Emoji> {
         val parts = query.lowercase().split(' ').filter { it.isNotBlank() }
         if (parts.isEmpty()) return emptyList()
-        return groups.asSequence().flatMap { it.emoji }.filter { e ->
-            val words = e.words.split(' ')
-            parts.all { p -> words.any { it.startsWith(p) } }
-        }.take(limit).toList()
+        return groups.asSequence().flatMap { it.emoji }.distinctBy { it.text }.mapNotNull { e ->
+            val words = e.words.split(' ', '-')
+            var whole = 0
+            for (p in parts) when {
+                words.any { it == p } -> whole++
+                words.none { it.startsWith(p) } -> return@mapNotNull null
+            }
+            e to whole
+        }.sortedByDescending { it.second }.take(limit).map { it.first }.toList()
     }
 
     companion object {

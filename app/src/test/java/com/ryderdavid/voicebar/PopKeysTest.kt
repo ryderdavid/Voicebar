@@ -19,6 +19,7 @@ import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
 import kotlin.test.assertNotNull
+import kotlin.test.assertNull
 import kotlin.test.assertTrue
 
 @RunWith(RobolectricTestRunner::class)
@@ -649,6 +650,49 @@ class PopKeysTest {
     private fun openEmoji() {
         val (cx, cy) = center(keys.testKey(",")!!)
         keys.down(0, cx, cy); elapse(); keys.up(0, cx, cy)
+    }
+
+    /** The panel's search bar: the letters type into the search, the strip shows what it finds, a tap types one; ✕ or Enter goes back. */
+    @Test fun theEmojiPanelSearchesByTypedWords() {
+        openEmoji()
+        val bar = keys.testEmojiSearch()
+        assertFalse(bar.isEmpty, "a search bar atop the panel")
+        keys.down(0, bar.centerX(), bar.centerY()); keys.up(0, bar.centerX(), bar.centerY())
+        assertEquals(PopKeys.Page.LETTERS, keys.page)
+        assertEquals("", keys.testEmojiQuery)
+        out.clear()
+        for (c in "lol") tap(c.toString())
+        tap("z"); keys.down(0, keys.testKind(PopKeys.Kind.BACK)!!.centerX(), keys.testKind(PopKeys.Kind.BACK)!!.centerY())
+        keys.up(0, keys.testKind(PopKeys.Kind.BACK)!!.centerX(), keys.testKind(PopKeys.Kind.BACK)!!.centerY())
+        assertEquals("lol", keys.testEmojiQuery, "letters and ⌫ go to the search")
+        assertEquals(emptyList(), out, "nothing into the field yet")
+        val (_, found) = keys.testSearchStrip()
+        assertEquals("😂", found.first().second, "${found.map { it.second }}")
+        val cell = found.first().first
+        keys.down(0, cell.centerX(), cell.centerY()); keys.up(0, cell.centerX(), cell.centerY())
+        assertEquals(listOf("😂"), out, "a found emoji goes into the field")
+        assertEquals("😂", memory.recent().first())
+        assertEquals("lol", keys.testEmojiQuery, "and the search stays, for another")
+        // "laugh" finds 🤣 before 😂 in the panel's order; the one used lately comes first
+        repeat(3) { keys.testKind(PopKeys.Kind.BACK)!!.let { keys.down(0, it.centerX(), it.centerY()); keys.up(0, it.centerX(), it.centerY()) } }
+        for (c in "laugh") tap(c.toString())
+        val laughs = keys.testSearchStrip().second.map { it.second }
+        assertTrue("🤣" in laughs && laughs.first() == "😂", "lately used first among what matches: $laughs")
+        repeat(5) { keys.testKind(PopKeys.Kind.BACK)!!.let { keys.down(0, it.centerX(), it.centerY()); keys.up(0, it.centerX(), it.centerY()) } }
+        for (c in "lol") tap(c.toString())
+
+        tap(" "); for (c in "zqx") tap(c.toString())
+        assertTrue(keys.testSearchStrip().second.isEmpty(), "nothing found")
+        val (close, _) = keys.testSearchStrip()
+        keys.down(0, close.centerX(), close.centerY()); keys.up(0, close.centerX(), close.centerY())
+        assertEquals(PopKeys.Page.EMOJI, keys.page, "✕: back to the panel")
+        assertNull(keys.testEmojiQuery)
+
+        keys.down(0, bar.centerX(), bar.centerY()); keys.up(0, bar.centerX(), bar.centerY())
+        tap("h")
+        tapKind(PopKeys.Kind.ENTER)
+        assertEquals(PopKeys.Page.EMOJI, keys.page, "Enter: back to the panel")
+        assertEquals(listOf("😂"), out, "no Enter into the field")
     }
 
     @Test fun holdingTheCommaOpensTheEmojiPanelAndATapTypesAnEmoji() {
