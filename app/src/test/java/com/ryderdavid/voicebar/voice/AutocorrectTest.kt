@@ -5,6 +5,7 @@ import org.robolectric.RobolectricTestRunner
 import java.io.File
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertFalse
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
 
@@ -372,4 +373,22 @@ class AutocorrectTest {
         assertEquals(listOf(t1), trail.forWord("a"))
     }
 
+
+    /** "in the prevailing 30 years": a plural is never made possessive by anything automatic. */
+    @Test fun aPluralIsNeverMadePossessive() {
+        assertTrue(WordSuggester.pluralMadePossessive("years", "year's"))
+        assertTrue(WordSuggester.pluralMadePossessive("Years", "years'"))
+        assertFalse(WordSuggester.pluralMadePossessive("its", "it's"), "a contraction, not a possessive")
+        assertFalse(WordSuggester.pluralMadePossessive("lets", "let's"))
+        assertFalse(WordSuggester.pluralMadePossessive("year", "year's"))
+        assertFalse(WordSuggester.pluralMadePossessive("years", "yeast"))
+        assertEquals("in the prevailing 30 years, they said",
+            WordSuggester.keepPlurals("in the prevailing 30 years, they sed", "in the prevailing 30 year's, they said", s::known),
+            "the plural put back, the other fix kept")
+        assertEquals("today's news", WordSuggester.keepPlurals("todays news", "today's news") { it != "todays" }, "not a word: the apostrophe is the fix")
+        for (left in listOf("in the prevailing 30 ", "for 2,000 ", "thirty ", "twenty-five ".replace("-", " "), "several ", "(12 "))
+            assertTrue(WordSuggester.afterACount(left), left)
+        for (left in listOf("in the ", "1 ", "the city ", "")) assertFalse(WordSuggester.afterACount(left), left)
+        assertTrue(TapDecoder(s).decode(active("years")).alternatives.none { '\'' in it.replacement }, "tapped: never offered as a fix")
+    }
 }

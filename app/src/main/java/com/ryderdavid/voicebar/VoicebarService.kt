@@ -858,7 +858,7 @@ class VoicebarService : InputMethodService(), Bar.Listener {
                 typingEdit = true
                 val change = try {
                     ownEdit()
-                    SemanticEdit.applyContext(ic, ContextTypingCheck.Proposal(target, fixed))
+                    SemanticEdit.applyContext(ic, ContextTypingCheck.Proposal(target, fixed), suggester::known)
                 } finally { typingEdit = false }
                 if (change != null) {
                     val after = expected.before.replaceRange(wordStart, wordStart + word.length, fixed)
@@ -1371,13 +1371,16 @@ class VoicebarService : InputMethodService(), Bar.Listener {
         rememberChecked(flight.key())
         if (plan != null) {
             val key = "cleanup|" + flight.key()
-            if (!learnedFixes.refusedContext(key, plan.after)) {
+            // a cleanup that would make a plural possessive ("30 years" to "30 year's") isn't put in at all
+            val pluralKept = WordSuggester.keepPlurals(current.before.substring(range.first, range.last + 1), plan.after, suggester::known) == plan.after
+            if (!pluralKept) AppLog.log("keys", "typing cleanup left out: it would make a plural possessive")
+            if (pluralKept && !learnedFixes.refusedContext(key, plan.after)) {
                 val proposal = ContextTypingCheck.Proposal(
                     ContextTypingCheck.Target(current.before, range.first, range.last + 1,
                         emptyList(), contextKeyOverride = key), plan.after)
                 val ic = currentInputConnection ?: return
                 typingEdit = true
-                val change = try { SemanticEdit.applyContext(ic, proposal) } finally { typingEdit = false }
+                val change = try { SemanticEdit.applyContext(ic, proposal, suggester::known) } finally { typingEdit = false }
                 if (change != null) {
                     contextUndo.addLast(change)
                     while (contextUndo.size > 6) contextUndo.removeFirst()
@@ -1521,7 +1524,7 @@ class VoicebarService : InputMethodService(), Bar.Listener {
         if (selStart >= 0 && selStart != selEnd) return
         cancelSemanticCheck()
         ownEdit()
-        val change = SemanticEdit.apply(ic, p, next, winner) ?: return
+        val change = SemanticEdit.apply(ic, p, next, winner, suggester::known) ?: return
         contextFix = change
         val word = change.now
         if (mayLearnTyping()) learnedFixes.made(word, p.left, SystemClock.uptimeMillis())
@@ -1688,7 +1691,9 @@ class VoicebarService : InputMethodService(), Bar.Listener {
                 val top = words.firstOrNull() ?: return@post
                 // a correction you taught it wins over its own word; a name or abbreviation is written as it is
                 val taught = if (typingPolicy().automatic == TypingPolicy.Automatic.FULL) learnedSpellingAlternative(top) ?: top else top
-                val best = (if (lexiconReady) suggester.properCase(taught) else null) ?: taught
+                val named = (if (lexiconReady) suggester.properCase(taught) else null) ?: taught
+                // after a count ("30", "thirty", "several") a plural is meant, even through the apostrophe
+                val best = if (lexiconReady) pluralAfterCount(named, context) else named
                 fun cased(w: String) = when (caps) { 2 -> w.uppercase(); 1 -> w.replaceFirstChar { it.uppercaseChar() }; else -> w }
                 val ic = currentInputConnection ?: return@post
                 ownEdit()
@@ -1721,6 +1726,19 @@ class VoicebarService : InputMethodService(), Bar.Listener {
                 scheduleSemanticCheck()
             }
         }
+    }
+
+    /**
+     * [word] as the plural it was meant to be, after a count in [left] ("30 year's" is "30 years"),
+     * when that plural is a word; [word] as it is otherwise.
+     */
+    private fun pluralAfterCount(word: String, left: String): String {
+        val plural = when {
+            word.endsWith("'s") || word.endsWith("’s") -> word.dropLast(2) + "s"
+            word.endsWith("s'") || word.endsWith("s’") -> word.dropLast(1)
+            else -> return word
+        }
+        return if (WordSuggester.afterACount(left) && WordSuggester.pluralMadePossessive(plural, word) && suggester.known(plural)) plural else word
     }
 
     /** Suggestions for the word at the cursor, and whether a capital is due there. */

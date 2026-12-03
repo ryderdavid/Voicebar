@@ -8,20 +8,26 @@ import com.ryderdavid.voicebar.voice.WordSuggester
 object SemanticEdit {
     data class Change(val was: String, val now: String, val after: String, val left: String, val contextKey: String? = null)
 
-    /** Exact snapshot match: no delayed edit against text the user has since changed. */
-    fun applyContext(ic: InputConnection, proposal: com.ryderdavid.voicebar.voice.ContextTypingCheck.Proposal): Change? {
+    /**
+     * Exact snapshot match: no delayed edit against text the user has since changed. A plural that is
+     * a word ([known]) is never made possessive ("years" to "year's"): that word is left as it was.
+     */
+    fun applyContext(ic: InputConnection, proposal: com.ryderdavid.voicebar.voice.ContextTypingCheck.Proposal,
+                     known: (String) -> Boolean = { true }): Change? {
         val t = proposal.target
+        val replacement = WordSuggester.keepPlurals(t.word, proposal.replacement, known)
+        if (replacement == t.word) return null
         if (!ic.getSelectedText(0).isNullOrEmpty() || ic.getTextBeforeCursor(t.before.length, 0)?.toString() != t.before) return null
         val old = t.word + t.after
         ic.beginBatchEdit()
         try {
             if (!ic.deleteSurroundingText(old.length, 0)) return null
-            if (!ic.commitText(proposal.replacement + t.after, 1)) {
+            if (!ic.commitText(replacement + t.after, 1)) {
                 ic.commitText(old, 1)
                 return null
             }
         } finally { ic.endBatchEdit() }
-        return Change(t.word, proposal.replacement, t.after, t.left, t.checkKey)
+        return Change(t.word, replacement, t.after, t.left, t.checkKey)
     }
 
     /** Replace the exact text immediately before a collapsed cursor. Restore it on a rejected commit. */
@@ -37,7 +43,8 @@ object SemanticEdit {
         } finally { ic.endBatchEdit() }
     }
 
-    fun apply(ic: InputConnection, p: NextWordCheck.Pending, next: String, winner: String): Change? {
+    fun apply(ic: InputConnection, p: NextWordCheck.Pending, next: String, winner: String, known: (String) -> Boolean = { true }): Change? {
+        if (WordSuggester.pluralMadePossessive(p.word, winner) && known(p.word)) return null
         val expected = p.expected(next)
         val now = ic.getTextBeforeCursor(expected.length + if (p.sentenceStart) 80 else 3, 0)?.toString() ?: return null
         val trailing = NextWordCheck.trailing(now, expected, followingWords = p.sentenceStart) ?: return null

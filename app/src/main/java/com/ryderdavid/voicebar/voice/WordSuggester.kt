@@ -431,6 +431,54 @@ class WordSuggester(
         /** And a listed word, by this much. */
         const val LISTED_MARGIN = 2.0f
 
+        /** Words whose "'s" is a contraction ("it's", "that's", "let's"), not a possessive: their s-forms may change. */
+        private val S_CONTRACTIONS = setOf("it", "he", "she", "that", "what", "who", "there", "here", "where", "let",
+            "how", "when", "why", "everyone", "everybody", "someone", "somebody", "nobody")
+
+        /**
+         * Whether [to] is [from], a plural, made possessive: "years" to "year's" or "years'". Nothing
+         * automatic may do that ("in the last 30 years"); only an apostrophe typed or swiped puts one in.
+         * "its" to "it's" isn't this: that's a contraction.
+         */
+        fun pluralMadePossessive(from: String, to: String): Boolean {
+            val f = from.lowercase(Locale.ROOT).replace('’', '\'')
+            val t = to.lowercase(Locale.ROOT).replace('’', '\'')
+            if (f.length < 3 || !f.endsWith('s') || '\'' in f || !f.all { it.isLetter() }) return false
+            val base = f.dropLast(1)
+            return base !in S_CONTRACTIONS && (t == "$base's" || t == "$f'")
+        }
+
+        /**
+         * [after] with every word that would turn a plural of [before] possessive ([pluralMadePossessive])
+         * put back as it was, when the plural is a word ([known]). Only where both have the same words,
+         * one for one; otherwise [after] as it is.
+         */
+        fun keepPlurals(before: String, after: String, known: (String) -> Boolean): String {
+            val token = Regex("[\\p{L}'’]+")
+            val old = token.findAll(before).toList(); val new = token.findAll(after).toList()
+            if (old.size != new.size) return after
+            var out = after
+            for (i in new.indices.reversed()) {
+                val was = old[i].value; val now = new[i].value
+                if (pluralMadePossessive(was, now) && known(was)) out = out.replaceRange(new[i].range, caseLike(now, was))
+            }
+            return out
+        }
+
+        /** Words that count more than one: after them a plural is meant ("30 years", "two days"), never a possessive. */
+        private val COUNTS = setOf("two", "three", "four", "five", "six", "seven", "eight", "nine", "ten", "eleven", "twelve",
+            "thirteen", "fourteen", "fifteen", "sixteen", "seventeen", "eighteen", "nineteen", "twenty", "thirty", "forty",
+            "fifty", "sixty", "seventy", "eighty", "ninety", "hundred", "thousand", "million", "billion", "dozen",
+            "several", "many", "few", "couple", "multiple", "numerous", "both")
+
+        /** Whether the last word of [left] counts more than one ("30", "thirty", "several"): a plural follows it. */
+        fun afterACount(left: String): Boolean {
+            val last = left.trimEnd().substringAfterLast(' ').trim('(', '"', '“', ',').lowercase(Locale.ROOT)
+            if (last.isEmpty()) return false
+            if (last.all { it.isDigit() || it == ',' || it == '.' }) return last.any { it.isDigit() } && last.trimStart('0') != "1"
+            return last in COUNTS || last.endsWith("ty") && last.removeSuffix("ty") in setOf("twen", "thir", "for", "fif", "six", "seven", "eigh", "nine")
+        }
+
         /** [word] in the case [prefix] was typed in: capitalized, all capitals, or as the word has it. */
         fun caseLike(prefix: String, word: String): String = when {
             prefix.length > 1 && prefix.all { !it.isLetter() || it.isUpperCase() } -> word.uppercase()
