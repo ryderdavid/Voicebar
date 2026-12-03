@@ -2306,8 +2306,8 @@ class PopKeys(private val host: Host) {
         const val TRAIL_POINTS = 40
 
         /** Held keys: the number or symbol hinted on the key first (as Gboard's), then the accents. */
-        /** On the letters, a hold's second symbol, after the digit: / on q, ~ on r, ` on t. */
-        val CORNER_SUBS = mapOf("q" to "/", "r" to "~", "t" to "`")
+        /** On the letters, a hold's second symbol, after the digit: / on q, ~ on r, ` on t, ° on p. */
+        val CORNER_SUBS = mapOf("q" to "/", "r" to "~", "t" to "`", "p" to "°")
         /** A vowel's corner hint that a hold has its accents. */
         val ACCENT_HINTS = mapOf("a" to "á", "e" to "é", "i" to "í", "o" to "ó", "u" to "ú")
         /** The corner hints against the digit's. */

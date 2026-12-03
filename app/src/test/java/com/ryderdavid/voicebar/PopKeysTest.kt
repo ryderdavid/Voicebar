@@ -226,8 +226,8 @@ class PopKeysTest {
     }
 
     /** Holding q, r or t: its number first, then / ~ ` (marked faintly in the key's other corner). */
-    @Test fun holdingQRTOffersSlashTildeAndBacktickAfterTheNumber() {
-        for ((letter, symbol) in listOf("q" to "/", "r" to "~", "t" to "`")) {
+    @Test fun holdingQRTPOffersSlashTildeBacktickAndDegreeAfterTheNumber() {
+        for ((letter, symbol) in listOf("q" to "/", "r" to "~", "t" to "`", "p" to "°")) {
             out.clear()
             val (x, y) = center(keys.testKey(letter)!!)
             keys.down(0, x, y); elapse()
@@ -235,7 +235,8 @@ class PopKeysTest {
             assertEquals(2, choices.size, letter)
             keys.up(0, x, y)
             keys.down(1, x, y); elapse()
-            val r = keys.testChoices(1)!![1]
+            // the number stays under the finger; the symbol is the other slot (left of it on p, at the edge)
+            val r = keys.testChoices(1)!!.maxBy { kotlin.math.abs(it.centerX() - x) }
             keys.move(1, r.centerX(), r.centerY()); keys.up(1, r.centerX(), r.centerY())
             assertEquals(listOf("1234567890"["qwertyuiop".indexOf(letter)].toString(), symbol), out, letter)
         }
