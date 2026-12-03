@@ -51,9 +51,9 @@ internal class TapDecoder(private val dictionary: WordSuggester) {
         fun add(choice: Choice) {
             if (choice.score > (choices[choice.edit]?.score ?: Float.NEGATIVE_INFINITY)) choices[choice.edit] = choice
         }
-        fun offer(candidate: String, family: Family, cost: Float, supported: Boolean = false, source: String = word) {
+        fun offer(candidate: String, family: Family, cost: Float, supported: Boolean = false, source: String = word, caseFrom: String = source) {
             val lexeme = dictionary.repairLexeme(candidate) ?: return
-            val replacement = WordSuggester.caseLike(source, lexeme.word)
+            val replacement = WordSuggester.caseLike(caseFrom, lexeme.word)
             val score = WordSuggester.FREQ_WEIGHT * WordSuggester.lnWeight(lexeme.frequency) - cost + if (source == word) keptFirst else 0f
             add(Choice(source, replacement, family, score, supported))
         }
@@ -92,7 +92,8 @@ internal class TapDecoder(private val dictionary: WordSuggester) {
         }
         if (complete && boundary != null) {
             complete = visitBoundaryEdits(active, boundary, layout, ::visit) { candidate, source, family, cost, supported ->
-                offer(candidate, family, cost, supported, source)
+                // in the capitals it was typed in: "ai h" for "with", though "ai" was put as "AI"
+                offer(candidate, family, cost, supported, source, caseFrom = "${boundary.typed} $word")
             }
         }
         val local = retain(choices.values + literal)
@@ -142,9 +143,9 @@ internal class TapDecoder(private val dictionary: WordSuggester) {
         val letters = boundary.letters + active.letters
         val edge = !boundary.space.center
         val spaceCost = if (edge) .45f else 1.25f
-        dictionary.joinSlip(boundary.word, active.word)?.let { joinedWord ->
+        dictionary.joinSlipCost(boundary.typed, active.word, layout)?.let { (joinedWord, slips) ->
             if (!visit()) return false
-            offer(joinedWord.lowercase(), source, Family.JOIN, spaceCost, edge)
+            offer(joinedWord.lowercase(), source, Family.JOIN, spaceCost + slips, edge)
         }
         return dictionary.visitSingleEdits(joined, layout) { candidate, edit, at ->
             if (!visit()) return@visitSingleEdits false

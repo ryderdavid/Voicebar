@@ -119,7 +119,8 @@ class TapTrail {
 
 /** Evidence from successful keyboard edits only, at one editor revision and one layout. */
 internal class TapWindow {
-    data class Boundary(val word: String, val letters: List<TapEvidence>, val space: TapEvidence)
+    /** The word before the space as it reads ([word]) and as it was typed ([typed]: "ai" before it was put as "AI"). */
+    data class Boundary(val word: String, val letters: List<TapEvidence>, val space: TapEvidence, val typed: String = word)
     data class Active(val word: String, val letters: List<TapEvidence>, val boundary: Boundary?)
 
     private var revision = -1L
@@ -158,6 +159,22 @@ internal class TapWindow {
         }
         revision = to
         layout = contact.layout
+    }
+
+    /**
+     * The word being typed was finished by [space] and only put in other capitals ("ai" as "AI",
+     * [fixed]): its taps still spell it, so it stays the word before the space. Anything else clears.
+     */
+    fun recased(before: String, fixed: String, space: TapEvidence, to: Long) {
+        if (space.emitted != ' ' || layout !== space.layout || word.isEmpty() || WordSuggester.currentWord(before) != word ||
+            fixed == word || !fixed.equals(word, ignoreCase = true)) {
+            clear()
+            return
+        }
+        boundary = Boundary(fixed, letters.toList(), space, typed = word)
+        word = ""
+        letters.clear()
+        revision = to
     }
 
     fun active(before: String, expectedRevision: Long): Active? {

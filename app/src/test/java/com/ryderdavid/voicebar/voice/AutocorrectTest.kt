@@ -210,6 +210,19 @@ class AutocorrectTest {
         assertNull(s.joinSlip("ma", "kde"))
     }
 
+    /** A word a stray space broke, with a slip on top, put back only when the piece before isn't an ordinary word. */
+    @Test fun brokenWordsWithASlipAreJoined() {
+        val lines = File("src/main/assets/words_en.txt").readLines().filter { it.contains('\t') }
+        val s = WordSuggester(lines.map { it.substringBefore('\t') }, freqs = IntArray(lines.size) { lines[it].substringAfter('\t').trim().toInt() },
+            spelling = File("src/main/assets/spelling_en.txt").readLines(),
+            casing = File("src/main/assets/casing_en.txt").readLines().filter { it.isNotBlank() && !it.startsWith("#") })
+        assertEquals("with", s.joinSlip("ai", "h", grid), "the space for t, a for the w beside it (ai: AI typed in lowercase)")
+        assertNull(s.joinSlip("ai", "h"), "without the keys, plain joins only")
+        assertNull(s.joinSlip("The", "ine", grid), "an ordinary word, then one on its way")
+        assertNull(s.joinSlip("ai", "is", grid), "the piece after is a word")
+        assertEquals("ignoring", s.joinSlip("ig", "noring", grid))
+    }
+
     /** [typed] tapped dead center on each key, except where [aimed] differs: there, [toward] of the way from the typed key toward the aimed one. */
     private fun fix(typed: String, aimed: String = typed, toward: Float = 0.45f): String? {
         val taps = typed.mapIndexed { i, c ->

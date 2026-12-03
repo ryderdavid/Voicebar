@@ -168,6 +168,23 @@ class SpaceTypingFlowTest {
         assertEquals(want, got)
     }
 
+    /** A word broken by a stray space with a slip on top ("ai h" for "with") is put back together. */
+    @Test fun aBrokenWordWithASlipIsJoined() {
+        val replay = TouchReplay()
+        val lex = ReflectionHelpers.getField<ExecutorService>(service, "lexicalWork")
+        val got = linkedMapOf<String, String>()
+        for ((typed, want) in listOf("ai h" to "with", "ig noring" to "ignoring", "a part" to "a part", "is a" to "is a")) {
+            field(InputType.TYPE_CLASS_TEXT, EditorInfo.IME_ACTION_DONE, initial = "I said ")
+            update(); settle()
+            replay.type(typed)
+            update(); settle()
+            replay.type(" ")
+            lex.submit {}.get(5, TimeUnit.SECONDS); settle(); lex.submit {}.get(5, TimeUnit.SECONDS); settle()
+            got[typed] = edit.text.toString().removePrefix("I said ").trimEnd()
+            assertEquals(want, got[typed], "$typed: ${replay.emissions}")
+        }
+    }
+
     @Test fun tapAccuracyDecoderShipsEnabled() {
         assertTrue(ReflectionHelpers.getField(service, "tapDecodingEnabled"))
     }

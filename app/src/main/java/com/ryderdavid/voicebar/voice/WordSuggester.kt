@@ -144,16 +144,46 @@ class WordSuggester(
     /**
      * A word broken by a stray space put back together: [first] and [second] ("ig" "noring") as
      * "ignoring", or with a letter just above space where the space went ("ig" "oring"). Never two
-     * words that are both words; null unless the joined word is listed.
+     * words that are both words; null unless the joined word is listed. With the keys' [grid], a
+     * piece after the space that isn't a word may carry one slip more ("ai" "h" as "with": the
+     * space stood for the t, the a for the w beside it).
      */
-    @Synchronized fun joinSlip(first: String, second: String): String? {
+    @Synchronized fun joinSlip(first: String, second: String, grid: KeyGrid? = null): String? = joinSlipCost(first, second, grid)?.first
+
+    /** [joinSlip], with what its slips cost (0 for a plain join). */
+    @Synchronized internal fun joinSlipCost(first: String, second: String, grid: KeyGrid? = null): Pair<String, Float>? {
         if (first.isEmpty() || second.isEmpty() || first.length + second.length + 1 > MAX_TOKEN ||
             !first.all { it.isLetter() } || !second.all { it.isLetter() }) return null
         val f = normalize(first); val s = normalize(second)
         if (known(f) && known(s)) return null
-        val best = (listOf(f + s) + SPACE_NEIGHBORS.map { "$f$it$s" })
-            .filter { usable(it, KNOWN_FREQ) }.maxByOrNull { freqOf(it) } ?: return null
-        return caseLike(first, canonical[best] ?: best)
+        (listOf(f + s) + SPACE_NEIGHBORS.map { "$f$it$s" }).filter { usable(it, KNOWN_FREQ) }.maxByOrNull { freqOf(it) }
+            ?.let { return caseLike(first, canonical[it] ?: it) to 0f }
+        // one slip more: only when the piece just typed is no word (a broken word's tail) and the one
+        // before no ordinary word either (a fragment, or an abbreviation typed in lowercase: "ai"; not
+        // "the", where "ine" is on its way to "inevitable"), never past what a long correction may
+        // cost, and only a clear winner
+        // (a letter on its own is no word here, but for "a" and "I": "h" is common in the list, as initials and units)
+        fun word(p: String) = known(p) && (p.length > 1 || p == "a" || p == "i")
+        if (grid == null || word(s) || (word(f) && properCase(f) == null) || f.length + s.length < 3) return null
+        val costs = HashMap<String, Float>()
+        fun around(base: String, baseCost: Float) = visitSingleEdits(base, grid) { candidate, edit, _ ->
+            val cost = baseCost + when (edit) {
+                LetterEdit.NEIGHBOR -> NEIGHBOR_SLIP_COST
+                LetterEdit.SWAP -> SWAP_COST
+                LetterEdit.EXTRA -> EXTRA_COST
+                LetterEdit.MISSING -> MISSED_COST
+            }
+            if (cost <= MAX_SLIP_COST && candidate != f && candidate != s && cost < (costs[candidate] ?: Float.MAX_VALUE) &&
+                usable(candidate, KNOWN_FREQ)) costs[candidate] = cost
+            true
+        }
+        around(f + s, 0f)
+        for (c in 'a'..'z') around("$f$c$s", if (c in SPACE_NEIGHBORS) 0f else SPACE_FOR_LETTER_COST)
+        val ranked = costs.entries.map { (w, cost) -> Triple(w, cost, FREQ_WEIGHT * lnWeight(freqOf(w)) - cost) }
+            .sortedByDescending { it.third }
+        val best = ranked.firstOrNull() ?: return null
+        if (ranked.size > 1 && best.third - ranked[1].third < MARGIN) return null
+        return caseLike(first, canonical[best.first] ?: best.first) to best.second
     }
 
     private data class Candidate(val word: String, val cost: Float, val freq: Int) {
@@ -381,6 +411,10 @@ class WordSuggester(
         const val SPLIT_FREQ = 50
         /** And costs this much against a split at a letter above space. */
         const val MISSED_SPACE_COST = 1.0f
+        /** A space where a letter should be (not one of the keys just above it): the letter went missing there. */
+        const val SPACE_FOR_LETTER_COST = 2.0f
+        /** A key beside the meant one, when there's no tap to say how far off it was. */
+        const val NEIGHBOR_SLIP_COST = 2.0f
 
         /** Two-letter listed words are words by use only this common ("tv", "uk", "dr"; not "pn"). */
         const val SHORT_KNOWN_FREQ = 100

@@ -899,10 +899,12 @@ class VoicebarService : InputMethodService(), Bar.Listener {
         // space slips: a run-together word split ("thebtyped"), or a word a stray space broke joined ("ig noring")
         val split = if (keyFix == null && eligible) suggester.splitSlip(word) else null
         val active = if (tapDecodingEnabled && eligible && keyFix == null) tapWindow.active(context, editorRevision) else null
-        val join = lastBreak?.takeIf { keyFix == null && eligible && word.isNotEmpty() && context.endsWith(it + word) &&
-            (!tapDecodingEnabled || active?.boundary != null) }?.let { brk ->
+        // the piece before the space: as the taps saw it (typed "ai", though put as "AI"), else as the text has it
+        val join = if (tapDecodingEnabled) active?.boundary?.takeIf { word.isNotEmpty() }?.let { b ->
+            suggester.joinSlip(b.typed, word, grid)?.let { CorrectionPreview(context, word, it, b.word.length + 1 + word.length, "${b.word} $word") to b.typed }
+        } else lastBreak?.takeIf { keyFix == null && eligible && word.isNotEmpty() && context.endsWith(it + word) }?.let { brk ->
             val first = com.ryderdavid.voicebar.voice.WordSuggester.currentWord(brk.dropLast(1))
-            suggester.joinSlip(first, word)?.let { CorrectionPreview(context, word, it, first.length + 1 + word.length, "$first $word") to first }
+            suggester.joinSlip(first, word, grid)?.let { CorrectionPreview(context, word, it, first.length + 1 + word.length, "$first $word") to first }
         }
         // a join wins when the piece before wasn't a word; otherwise the word's own fix does
         fun choose(f: String?): CorrectionPreview = join?.takeIf { (j, first) -> f == null || !suggester.known(first) }?.first
@@ -1907,7 +1909,7 @@ class VoicebarService : InputMethodService(), Bar.Listener {
                 val fixed = preview?.fixed?.takeIf { policy.automatic == TypingPolicy.Automatic.FULL &&
                     it == shown && (!tapDecodingEnabled || chosen != null) && !state.selected && state.after.firstOrNull()?.isLetter() != true }
                 if (tapDecodingEnabled && chosen != null && fixed != null) {
-                    if (!applyStripRepair(chosen, state, explicit = false) && snapshot(fresh = true)?.let {
+                    if (!applyStripRepair(chosen, state, explicit = false, space = measured) && snapshot(fresh = true)?.let {
                             it.before == state.before && it.after == state.after && !it.selected
                         } == true) commitTyping(" ")
                     return
@@ -2097,7 +2099,7 @@ class VoicebarService : InputMethodService(), Bar.Listener {
         }
     }
 
-    private fun applyStripRepair(choice: StripChoice, state: EditorSnapshot, explicit: Boolean): Boolean {
+    private fun applyStripRepair(choice: StripChoice, state: EditorSnapshot, explicit: Boolean, space: TapEvidence? = null): Boolean {
         if (!currentChoice(choice, state) || bar?.keyOffer != null || state.after.firstOrNull()?.isLetter() == true ||
             typingPolicy().automatic != TypingPolicy.Automatic.FULL ||
             ContextTypingCheck.protectedSpan(state.before + state.after, state.before.length - choice.source.length, state.before.length)) return false
@@ -2108,11 +2110,14 @@ class VoicebarService : InputMethodService(), Bar.Listener {
         lastFix = null
         clearCorrectionPreview()
         lastBreak = null
-        tapWindow.clear()
+        // only other capitals ("ai" as "AI"), put in by the space: its taps still spell it, for a join after
+        val recased = space != null && tapDecodingEnabled && choice.text != choice.source && choice.text.equals(choice.source, ignoreCase = true)
+        if (!recased) tapWindow.clear()
         tapTrail.clear()
         lastKeyState = null
         val applied = editorRoundTrip { SemanticEdit.replaceTail(ic, choice.source, typed) }
         editorRevision++
+        if (recased && applied) tapWindow.recased(state.before, choice.text, space!!, editorRevision) else tapWindow.clear()
         if (!applied) {
             editorSnapshot = null
             typingDiagnostics.record(mayLearnTyping(), TypingDiagnostics.Event.EDIT_REJECTED)
