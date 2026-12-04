@@ -40,14 +40,17 @@ class SwipeModels private constructor(
         val coef = out[1].toTensor().dataAsFloatArray   // [1, 32, 64]
         val gate = out[2].toTensor().dataAsFloatArray   // [1, 32, 1]
         val logp = decoderOutput(decoderInput(logE, coef, gate))
-        val deep = if (apostrophe) maxOf(n, APOSTROPHE_DEPTH) else n
-        fun plain() = SwipeDecoder.spellings(SwipeDecoder.search(logp, lexicon, params, deep, apostrophe), apostrophe).take(n)
+        // a loop over a key asks for that letter doubled: look deeper, so the doubled word is among those found
+        val loops = SwipeDecoder.loops(points, keys)
+        val deep = maxOf(n, if (apostrophe) APOSTROPHE_DEPTH else 0, if (loops.isNotEmpty()) LOOP_DEPTH else 0)
+        fun plain() = SwipeDecoder.spellings(SwipeDecoder.withLoops(SwipeDecoder.search(logp, lexicon, params, deep, apostrophe), loops), apostrophe).take(n)
         if (lm == null) return plain()
         // with the context model: FUTO's scoring tuned for it, and each word's odds in context added in
         val found = SwipeDecoder.search(logp, lexicon, lmParams, maxOf(deep, LM_RERANK), apostrophe)
         val lms = found.takeIf { it.isNotEmpty() }?.let { lm(it.map { c -> c.word }) }?.takeIf { it.size == found.size }
             ?: return plain()
-        val ranked = found.mapIndexed { i, c -> SwipeDecoder.Candidate(c.word, c.score + lmAlpha * lms[i], c.other) }.sortedByDescending { it.score }
+        val ranked = SwipeDecoder.withLoops(found.mapIndexed { i, c -> SwipeDecoder.Candidate(c.word, c.score + lmAlpha * lms[i], c.other) }, loops)
+            .sortedByDescending { it.score }
         return SwipeDecoder.spellings(ranked, apostrophe).take(n)
     }
 
@@ -70,6 +73,8 @@ class SwipeModels private constructor(
         private const val LM_RERANK = 12
         /** Swiped through the apostrophe key: how far down the words with an apostrophe are looked for. */
         private const val APOSTROPHE_DEPTH = 12
+        /** How many words a swipe with a loop is searched for. */
+        private const val LOOP_DEPTH = 24
         private const val DECODER_IN = 27 + 64 + 1
 
         internal fun decoderInput(logE: FloatArray, coef: FloatArray, gate: FloatArray): FloatArray {

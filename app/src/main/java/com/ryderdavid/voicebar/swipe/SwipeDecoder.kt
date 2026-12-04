@@ -269,6 +269,112 @@ object SwipeDecoder {
         return out.ifEmpty { points }
     }
 
+    /** A loop drawn in the swipe (Swype's sign for a doubled letter): the letters under it, one or two when it sits between keys. */
+    class Loop(val letters: Set<Char>)
+
+    /**
+     * The loops drawn in [points], over the keyboard whose a-to-z key centers are [keys] (both in the
+     * [0, 1] frame). Measured in keys (a key's width across, a row's height down): the path, taken a
+     * step of [LOOP_STEP] at a time, turns at least [LOOP_TURN] one way within [LOOP_MAX_LENGTH] of
+     * travel, and stays in a patch at most [LOOP_MAX_SIZE] across but not under [LOOP_MIN_SIZE] (finger
+     * jitter). A corner or a hairpin turns half that, and a squiggle's turns cancel out.
+     */
+    fun loops(points: List<Point>, keys: FloatArray): List<Loop> {
+        if (points.size < 3 || keys.size < 2 * LETTERS) return emptyList()
+        fun kx(c: Char) = keys[2 * (c - 'a')]
+        fun ky(c: Char) = keys[2 * (c - 'a') + 1]
+        val kw = kotlin.math.abs(kx('w') - kx('q')); val kh = kotlin.math.abs(ky('a') - ky('q'))
+        if (kw < 1e-6f || kh < 1e-6f) return emptyList()
+        // the path in keys, a point every LOOP_STEP along it
+        val xs = ArrayList<Double>(); val ys = ArrayList<Double>()
+        var px = points[0].x / kw.toDouble(); var py = points[0].y / kh.toDouble()
+        xs += px; ys += py
+        var carry = 0.0
+        for (k in 1 until points.size) {
+            val qx = points[k].x / kw.toDouble(); val qy = points[k].y / kh.toDouble()
+            var seg = kotlin.math.hypot(qx - px, qy - py)
+            while (carry + seg >= LOOP_STEP) {
+                val f = (LOOP_STEP - carry) / seg
+                px += (qx - px) * f; py += (qy - py) * f
+                xs += px; ys += py
+                seg = kotlin.math.hypot(qx - px, qy - py); carry = 0.0
+            }
+            carry += seg; px = qx; py = qy
+        }
+        if (xs.size < 4) return emptyList()
+        val heading = DoubleArray(xs.size - 1) { kotlin.math.atan2(ys[it + 1] - ys[it], xs[it + 1] - xs[it]) }
+        val turn = DoubleArray(heading.size - 1) {
+            var d = heading[it + 1] - heading[it]
+            while (d > Math.PI) d -= 2 * Math.PI
+            while (d < -Math.PI) d += 2 * Math.PI
+            d
+        }
+        val found = ArrayList<Loop>()
+        var i = 0
+        while (i < turn.size) {
+            var sum = 0.0
+            var hit = -1
+            for (j in i until turn.size) {
+                // a hairpin's half turn could be read either way; it never counts toward a loop
+                if (kotlin.math.abs(turn[j]) > LOOP_MAX_STEP_TURN) break
+                sum += turn[j]
+                if ((j - i + 1) * LOOP_STEP > LOOP_MAX_LENGTH) break
+                if (kotlin.math.abs(sum) >= LOOP_TURN) { hit = j; break }
+            }
+            if (hit < 0) { i++; continue }
+            val from = i; val to = hit + 2
+            var minX = Double.MAX_VALUE; var maxX = -Double.MAX_VALUE; var minY = Double.MAX_VALUE; var maxY = -Double.MAX_VALUE
+            var cx = 0.0; var cy = 0.0
+            for (k in from..to) { minX = minOf(minX, xs[k]); maxX = maxOf(maxX, xs[k]); minY = minOf(minY, ys[k]); maxY = maxOf(maxY, ys[k]); cx += xs[k]; cy += ys[k] }
+            val size = maxOf(maxX - minX, maxY - minY)
+            if (size > LOOP_MAX_SIZE || size < LOOP_MIN_SIZE) { i++; continue }
+            cx /= (to - from + 1); cy /= (to - from + 1)
+            val near = ('a'..'z').map { c -> c to kotlin.math.hypot(kx(c) / kw - cx, ky(c) / kh - cy) }.sortedBy { it.second }
+            val letters = near.filter { it.second <= near[0].second + LOOP_BETWEEN_KEYS }.take(2).map { it.first }.toSet()
+            if (near[0].second <= LOOP_MAX_OFF_KEY) found += Loop(letters)
+            i = hit + 1
+        }
+        return found
+    }
+
+    /** The letters [word] doubles ("good" {o}, "committee" {m, t, e}). */
+    internal fun doubledLetters(word: String): Set<Char> {
+        val out = HashSet<Char>()
+        var last = ' '
+        for (ch in word) {
+            val c = ch.lowercaseChar()
+            if (c !in 'a'..'z') continue
+            if (c == last) out += c
+            last = c
+        }
+        return out
+    }
+
+    /**
+     * [found] reranked for the [loops] drawn: a word that doubles a letter a loop sat on gains
+     * [LOOP_BONUS] for it, enough to beat context and frequency (a loop is a deliberate sign).
+     */
+    fun withLoops(found: List<Candidate>, loops: List<Loop>): List<Candidate> {
+        if (loops.isEmpty()) return found
+        return found.map { c ->
+            val doubles = doubledLetters(c.word)
+            val matched = loops.count { l -> l.letters.any { it in doubles } }
+            if (matched == 0) c else Candidate(c.word, c.score + LOOP_BONUS * matched, c.other)
+        }.sortedByDescending { it.score }
+    }
+
+    /** Loops, in keys: the step the path is taken in, the turn, the most travel and the patch's size. */
+    private const val LOOP_STEP = 0.12
+    private const val LOOP_TURN = 300.0 * Math.PI / 180.0
+    private const val LOOP_MAX_STEP_TURN = 100.0 * Math.PI / 180.0
+    private const val LOOP_MAX_LENGTH = 5.0
+    private const val LOOP_MAX_SIZE = 1.6
+    private const val LOOP_MIN_SIZE = 0.25
+    /** How far the loop's middle may be from its key, and the second key it may also mean when it sits between two. */
+    private const val LOOP_MAX_OFF_KEY = 0.9
+    private const val LOOP_BETWEEN_KEYS = 0.3
+    const val LOOP_BONUS = 12.0
+
     private const val NEG = -1e30
 
     /** How many of [word]'s letters repeat the letter before ("good" 1, "committee" 3), case and apostrophes aside. */
