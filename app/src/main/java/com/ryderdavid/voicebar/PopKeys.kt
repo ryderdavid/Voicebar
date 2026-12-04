@@ -1974,6 +1974,32 @@ class PopKeys(private val host: Host) {
         try { drawKeyFace(canvas, al * travelFace, k, inkNow, colors.hint) } finally { canvas.restoreToCount(saved) }
     }
 
+    /** Where the ‽'s dot starts, above the baseline (negative), at [label]'s size: its lowest-starting outline. Null if the font has no outlines to read. */
+    private var dotTopAt: Pair<Float, Float?>? = null
+    private fun interrobangDotTop(): Float? {
+        val size = label.textSize
+        dotTopAt?.takeIf { it.first == size }?.let { return it.second }
+        val top = runCatching {
+            val glyph = Path().also { label.getTextPath("‽", 0, 1, 0f, 0f, it) }
+            val measure = android.graphics.PathMeasure(glyph, false)
+            val bounds = RectF()
+            var lowest: Float? = null
+            var outlines = 0
+            do {
+                if (measure.length <= 0f) continue
+                val piece = Path()
+                measure.getSegment(0f, measure.length, piece, true)
+                piece.computeBounds(bounds, true)
+                outlines++
+                if (lowest == null || bounds.top > lowest) lowest = bounds.top
+            } while (measure.nextContour())
+            // one outline only: no separate dot to pick out
+            lowest?.takeIf { outlines > 1 && it < 0f }?.let { it - host.dp(0.5f) }
+        }.getOrNull()
+        dotTopAt = size to top
+        return top
+    }
+
     private fun drawKeyFace(canvas: Canvas, al: Float, k: Key, fgNow: Int, hint: Int) {
         val r = k.rect
         val c = alpha(fgNow, al)
@@ -1986,11 +2012,25 @@ class PopKeys(private val host: Host) {
                 label.getTextBounds("'", 0, 1, bounds)
                 canvas.drawText("'", r.centerX(), r.centerY() - bounds.exactCenterY(), label)
             } else {
-                // the period on the letters says what repeat taps go round (. ! ?): an interrobang
-                val s = if (k.label == "." && page == Page.LETTERS) "‽" else if (upper) k.label.uppercase() else k.label
+                // the period on the letters says what repeat taps go round (. ! ?): an interrobang, faded
+                // behind its own dot, which is the period and stays at full strength
+                val interrobang = k.label == "." && page == Page.LETTERS
+                val s = if (interrobang) "‽" else if (upper) k.label.uppercase() else k.label
                 label.textSize = host.dp(if (s.length > 1) 15f else 22f)
-                label.color = c
-                canvas.drawText(s, r.centerX(), r.centerY() - (label.ascent() + label.descent()) / 2, label)
+                val baseline = r.centerY() - (label.ascent() + label.descent()) / 2
+                val dotTop = if (interrobang) interrobangDotTop() else null
+                if (dotTop == null) {
+                    label.color = c
+                    canvas.drawText(s, r.centerX(), baseline, label)
+                } else {
+                    label.color = alpha(fgNow, al * INTERROBANG_FADE)
+                    canvas.drawText(s, r.centerX(), baseline, label)
+                    label.color = c
+                    canvas.save()
+                    canvas.clipRect(r.left, baseline + dotTop, r.right, r.bottom)
+                    canvas.drawText(s, r.centerX(), baseline, label)
+                    canvas.restore()
+                }
                 // the comma's and the period's holds, in the hint corner: the emoji panel (a line-art
                 // smiley) and the ellipsis
                 if (k.label == "," && page == Page.LETTERS && host.emoji() != null)
@@ -2428,6 +2468,8 @@ class PopKeys(private val host: Host) {
         val ACCENT_HINTS = mapOf("a" to "á", "e" to "é", "i" to "í", "o" to "ó", "u" to "ú")
         /** The corner hints against the digit's. */
         const val CORNER_HINT_ALPHA = 0.6f
+        /** The period key's ‽ against its dot (the period itself, at full strength). */
+        const val INTERROBANG_FADE = 0.35f
         val ACCENTS = mapOf(
             "a" to "àáâäæãåā", "c" to "çćč", "e" to "èéêëēęė", "i" to "îïíīįì", "n" to "ñń", "o" to "ôöòóœøōõ",
             "s" to "ßśš", "u" to "ûüùúū", "y" to "ÿý", "z" to "žźż", "l" to "ł", "d" to "ð", "g" to "ğ",
