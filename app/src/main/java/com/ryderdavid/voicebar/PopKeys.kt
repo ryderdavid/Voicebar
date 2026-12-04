@@ -2025,6 +2025,15 @@ class PopKeys(private val host: Host) {
                 label.textSize = host.dp(if (s.length > 1) 15f else 22f)
                 label.color = c
                 canvas.drawText(s, r.centerX(), r.centerY() - (label.ascent() + label.descent()) / 2, label)
+                // the comma's and the period's holds, in the hint corner: the emoji panel (a line-art
+                // smiley) and the ellipsis
+                if (k.label == "," && page == Page.LETTERS && host.emoji() != null)
+                    drawSmileyHint(canvas, r.right - host.dp(HINT_IN_DP), r.top + host.dp(HINT_DOWN_DP) - host.dp(3.2f), alpha(hint, al))
+                else if (k.label == "." && ACCENTS["."] == "…") {
+                    label.textSize = host.dp(HINT_TEXT_DP)
+                    label.color = alpha(hint, al)
+                    canvas.drawText("…", r.right - host.dp(HINT_IN_DP) - host.dp(1f), r.top + host.dp(HINT_DOWN_DP), label)
+                }
                 if (k.sub.isNotEmpty() && hintsFit(r, rowLetters(k))) {
                     label.textSize = host.dp(HINT_TEXT_DP)
                     label.color = alpha(hint, al)
@@ -2086,6 +2095,20 @@ class PopKeys(private val host: Host) {
         in "qwertyuiop" -> "qwertyuiop"
         in "asdfghjkl" -> "asdfghjkl"
         else -> "zxcvbnm"
+    }
+
+    /** A smiley in thin lines, a hint's size, centered at ([cx], [cy]): the comma's hold opens the emoji. */
+    private fun drawSmileyHint(canvas: Canvas, cx: Float, cy: Float, color: Int) {
+        val rad = host.dp(3.6f)
+        stroke.color = color
+        stroke.strokeWidth = host.dp(0.9f)
+        canvas.drawCircle(cx, cy, rad, stroke)
+        fill.color = color
+        val eye = host.dp(0.6f)
+        canvas.drawCircle(cx - host.dp(1.25f), cy - host.dp(0.95f), eye, fill)
+        canvas.drawCircle(cx + host.dp(1.25f), cy - host.dp(0.95f), eye, fill)
+        val m = host.dp(1.9f)
+        canvas.drawArc(cx - m, cy - host.dp(1.4f), cx + m, cy + host.dp(2.0f), 25f, 130f, false, stroke)
     }
 
     /**
