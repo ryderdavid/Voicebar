@@ -271,6 +271,19 @@ object SwipeDecoder {
 
     private const val NEG = -1e30
 
+    /** How many of [word]'s letters repeat the letter before ("good" 1, "committee" 3), case and apostrophes aside. */
+    internal fun doubled(word: String): Int {
+        var n = 0
+        var last = ' '
+        for (ch in word) {
+            val c = ch.lowercaseChar()
+            if (c !in 'a'..'z') continue
+            if (c == last) n++
+            last = c
+        }
+        return n
+    }
+
     private fun lse(a: Double, b: Double): Double {
         val hi = max(a, b)
         val lo = if (hi == a) b else a
@@ -312,10 +325,32 @@ object SwipeDecoder {
                 }.take(p.beam).forEach { keep[it.key] = it.value }
             }
         }
-        return beams.mapNotNull { (node, s) ->
+        class Found(val word: String, val shape: Double, val rest: Double, val len: Int, val other: String?)
+        val found = beams.mapNotNull { (node, s) ->
             val w = lex.spelling(node, apostrophe) ?: return@mapNotNull null
             val len = lex.depth(node)
-            Candidate(w, lse(s[0], s[1]) / len.toDouble().pow(p.gamma) + p.lambda * lex.spellingFreq(node, apostrophe) + p.beta * len, lex.otherSpelling(node, apostrophe))
+            Found(w, lse(s[0], s[1]) / len.toDouble().pow(p.gamma), p.lambda * lex.spellingFreq(node, apostrophe), len, lex.otherSpelling(node, apostrophe))
+        }
+        // where the swipe can't tell a doubled letter from a single one (its word with the letter
+        // once, "god" for "good", is found and fits the shape as well), the doubled one gets no
+        // length bonus for the letter never drawn: the context and use decide. Where the shape does
+        // tell them apart ("off", "of"), the bonus stays (voicebar-ehp.9)
+        val singles = HashMap<String, Double>().apply { for (f in found) if (doubled(f.word) == 0) merge(single(f.word), f.shape, ::maxOf) }
+        return found.map { f ->
+            val extra = doubled(f.word)
+            val unseen = if (extra > 0 && singles[single(f.word)]?.let { kotlin.math.abs(it - f.shape) <= SAME_SHAPE } == true) extra else 0
+            Candidate(f.word, f.shape + f.rest + p.beta * (f.len - unseen), f.other)
         }.sortedByDescending { it.score }.take(n)
+    }
+
+    /** How close two words' fits to the swipe are for the swipe to be no help between them. */
+    private const val SAME_SHAPE = 1.0
+
+    /** [word] in lowercase letters with each run of one letter drawn once ("good" "god"), as a swipe draws it. */
+    internal fun single(word: String): String = buildString {
+        for (ch in word) {
+            val c = ch.lowercaseChar()
+            if (c in 'a'..'z' && (isEmpty() || last() != c)) append(c)
+        }
     }
 }

@@ -51,10 +51,13 @@ class SwipeDecoderTest {
             val want = f.getJSONArray("expect").let { a -> List(a.length()) { a.getString(it) } }.map { if (it == "it's") "his" else it }
             // the reference ranked against the 60,000-word list: the best word must still be its best;
             // the runners-up depend on the list's size (112,000 now) and how it writes names ("Sion")
-            assertEquals(want.first().lowercase(), got.first().lowercase(), f.getString("word"))
-            if (got.firstOrNull()?.replace("'", "").equals(f.getString("word").replace("'", ""), ignoreCase = true)) right++
+            // (or the word swiped, where the reference missed it: its "soon" for a swiped "son" took the
+            // length bonus for an o no swipe can show; voicebar-ehp.9)
+            val swiped = got.firstOrNull()?.replace("'", "").equals(f.getString("word").replace("'", ""), ignoreCase = true)
+            if (!swiped) assertEquals(want.first().lowercase(), got.first().lowercase(), f.getString("word"))
+            if (swiped) right++
         }
-        assertEquals(29, right, "the right word first")
+        assertEquals(30, right, "the right word first")
     }
 
     /** Steps that clearly spell [letters] (one every 6 steps) and nothing (blank) everywhere else. */

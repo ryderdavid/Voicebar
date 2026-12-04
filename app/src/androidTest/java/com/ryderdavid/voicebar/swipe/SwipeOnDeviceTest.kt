@@ -10,7 +10,8 @@ import org.junit.runner.RunWith
 /**
  * The whole swipe pipeline on real Android: the models out of the APK into ExecuTorch (with the
  * boolean key mask), then Voicebar's decoder, on 31 real swipes from FUTO's swipe.futo.org test
- * split (MIT) laid out on its QWERTY layout. The Mac reference gets 29 of them right.
+ * split (MIT) laid out on its QWERTY layout. The Mac reference gets 29 of them right; this decoder 30
+ * (no length bonus for a doubled letter turns the reference's "soon" back into the "son" swiped).
  */
 @RunWith(AndroidJUnit4::class)
 class SwipeOnDeviceTest {
@@ -40,7 +41,8 @@ class SwipeOnDeviceTest {
             val got = models.decode(pts, keys, lexicon, 3).map { it.word }
             slowest = maxOf(slowest, (System.nanoTime() - t0) / 1_000_000)
             val want = f.getJSONArray("expect").getString(0)
-            if (got.firstOrNull() == want) right++
+            // the reference, or the word swiped where the reference missed it ("son", not its "soon": voicebar-ehp.9)
+            if (got.firstOrNull()?.lowercase().let { it == want.lowercase() || it == f.getString("word").lowercase() }) right++
             android.util.Log.i("SwipeOnDeviceTest", "${f.getString("word")}: $got")
         }
         android.util.Log.i("SwipeOnDeviceTest", "matches the reference on $right of ${fixtures.length()}; slowest ${slowest} ms")
