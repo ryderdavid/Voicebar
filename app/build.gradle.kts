@@ -1,4 +1,5 @@
 import java.util.Properties
+import java.util.zip.ZipFile
 
 plugins {
     id("com.android.application")
@@ -130,6 +131,24 @@ val refreshLexicon = tasks.register<Exec>("refreshLexicon") {
     isIgnoreExitValue = true
 }
 tasks.matching { it.name == "preReleaseBuild" }.configureEach { dependsOn(refreshLexicon) }
+
+// voicebar-bts: a release once shipped without libonnxruntime.so and liblitertlm_jni.so (two Gradle
+// runs sharing one build folder), so Parakeet and Gemma couldn't load. A release APK missing any
+// native library the models need fails the build instead of reaching the phone.
+val releaseApkDir = layout.buildDirectory.dir("outputs/apk/release")
+val checkReleaseNativeLibs = tasks.register("checkReleaseNativeLibs") {
+    val dir = releaseApkDir
+    doLast {
+        val needed = listOf("libonnxruntime.so", "libsherpa-onnx-jni.so", "liblitertlm_jni.so", "libexecutorch.so")
+        val apks = dir.get().asFile.listFiles { f -> f.extension == "apk" }.orEmpty()
+        check(apks.isNotEmpty()) { "no release APK in ${dir.get().asFile}" }
+        for (apk in apks) ZipFile(apk).use { zip ->
+            val missing = needed.filter { zip.getEntry("lib/arm64-v8a/$it") == null }
+            check(missing.isEmpty()) { "${apk.name} is missing ${missing.joinToString()}: rebuild with no other Gradle run in this folder" }
+        }
+    }
+}
+tasks.matching { it.name == "assembleRelease" }.configureEach { finalizedBy(checkReleaseNativeLibs) }
 
 composeCompiler {
     // the mapping task doesn't survive Gradle's configuration cache here, and we don't ship mappings
