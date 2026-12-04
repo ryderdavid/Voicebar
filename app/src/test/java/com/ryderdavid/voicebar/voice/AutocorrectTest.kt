@@ -89,6 +89,24 @@ class AutocorrectTest {
             "k isn't beside n (n sits under j): loon for look is no neighbor slip")
     }
 
+    /** voicebar-ehp.9: "Greek god" typed with a slip; the commoner fix ("for", "good") used to go in whatever the context said. */
+    @Test fun theContextsClearFavoriteBeatsTheCommonerFixOfAMisspelling() {
+        val decoder = TapDecoder(s)
+        for ((typed, commoner) in listOf("fod" to "for", "goid" to "good")) {
+            val existing = TapDecoder.Edit(typed, commoner)
+            val local = decoder.decode(active(typed), existing)
+            assertEquals(commoner, local.automatic?.replacement, "with no context: the commoner fix, as before")
+            fun ctx(god: Float) = local.forModel().associate { it.edit to when (it.replacement) { "god" -> god; typed -> -12f; else -> -9f } }
+            assertEquals("god", decoder.withContext(local, existing, ctx(-2f)).automatic?.replacement, "\"Greek $typed\": the context wants god")
+            assertEquals(commoner, decoder.withContext(local, existing, ctx(-7f)).automatic?.replacement, "a mild preference isn't enough")
+        }
+        // a real word typed isn't changed by this
+        val real = TapDecoder.Edit("god", "good")
+        val typedRight = decoder.decode(active("god"), real)
+        assertTrue(decoder.withContext(typedRight, real, typedRight.forModel().associate { it.edit to if (it.replacement == "good") -1f else -9f })
+            .automatic?.replacement != "food")
+    }
+
     @Test fun twoNeighborDecodingRespondsToIndependentContactEvidenceWithTheSameLanguageScores() {
         val lexicon = WordSuggester(listOf("right", "tight"), freqs = intArrayOf(171, 104))
         val decoder = TapDecoder(lexicon)

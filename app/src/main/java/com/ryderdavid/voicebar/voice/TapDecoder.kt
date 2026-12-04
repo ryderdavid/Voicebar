@@ -143,6 +143,14 @@ internal class TapDecoder(private val dictionary: WordSuggester) {
             (context[c.edit] ?: Float.NEGATIVE_INFINITY) - (literalContext ?: Float.POSITIVE_INFINITY) >= WordSuggester.WORD_LM_MARGIN
         val ambiguous = ranked.any { it.family == Family.TWO_NEIGHBORS ||
             (it.family == Family.JOIN_PLUS_EDIT && it.score >= best.score - RUNNER_MARGIN) }
+        // a word that isn't one is changed anyway: where the context clearly wants another of its
+        // fixes over the commoner one, that one ("Greek fod" and "Greek goid" give "god", not
+        // "for" or "good"), though no tap leaned its way (a missed or extra letter never does)
+        val previous = ranked.firstOrNull { it.edit == existingAutomatic && it.family != Family.LITERAL }
+        val contextOverrules = previous != null && !realWord && best !== previous && best.family != Family.LITERAL &&
+            best.source == literal.source && literalContext != null && runner != null &&
+            (context[best.edit] ?: Float.NEGATIVE_INFINITY) - (context[previous.edit] ?: Float.POSITIVE_INFINITY) >= WordSuggester.WORD_LM_MARGIN &&
+            best.score - literal.score >= ORIGINAL_MARGIN && best.score - runner.score >= RUNNER_MARGIN
         val automatic = when {
             capped -> null
             best.family != Family.LITERAL && best.supported && literalContext != null &&
@@ -151,9 +159,10 @@ internal class TapDecoder(private val dictionary: WordSuggester) {
             best.family == Family.JOIN_PLUS_EDIT && best.supported && literalContext == null && runner != null &&
                 best.score - literal.score >= COMPOUND_MARGIN && best.score - runner.score >= RUNNER_MARGIN -> best
             ambiguous -> null
+            contextOverrules -> best
             // Preserve the existing high-confidence split/join scorer. Its two-known-word and
             // explicit-word guards have already run before this decision reaches the decoder.
-            else -> ranked.firstOrNull { it.edit == existingAutomatic && it.family != Family.LITERAL }
+            else -> previous
         }
         return Decision(ranked, automatic, examined, capped)
     }
