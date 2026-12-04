@@ -102,4 +102,40 @@ class SwipeContextOnDeviceTest {
         android.util.Log.i("SwipeContextOnDeviceTest", log.toString())
         assertEquals(log.toString(), 0, wrong)
     }
+
+    /** [stops] with a loop drawn at stop [at], [r] keys across, from the key's middle round above it. */
+    private fun looped(stops: List<Pair<Float, Float>>, at: Int, r: Float): List<SwipeDecoder.Point> {
+        val pre = path(stops.subList(0, at + 1)); val t = pre.last().t
+        val (cx, cy) = stops[at]
+        val mid = (1..24).map { i -> val a = 2 * Math.PI * i / 24
+            SwipeDecoder.Point(cx + r * 0.1f * Math.sin(a).toFloat(), cy - r / 3f * (1 - Math.cos(a)).toFloat(), t + 8L * i) }
+        val post = path(stops.subList(at, stops.size)).map { SwipeDecoder.Point(it.x, it.y, it.t + mid.last().t + 8) }
+        return pre + mid + post
+    }
+
+    /** voicebar-kbl: a loop over a letter (Swype's sign) doubles it, even where context prefers the single one. */
+    @Test fun aLoopDoublesTheLetterEvenAgainstContext() {
+        val target = InstrumentationRegistry.getInstrumentation().targetContext
+        val models = SwipeModels.load(target)
+        val lexicon = SwipeDecoder.Lexicon.parse(target.assets.open("words_en.txt").bufferedReader().lineSequence())
+        val keys = FloatArray(52).also { k -> for ((c, xy) in qwerty) { k[2 * (c - 'a')] = xy.first; k[2 * (c - 'a') + 1] = xy.second } }
+        val lm = FutoContextLm.load(target)
+        // letters drawn, the one looped, what comes before, the word meant
+        val cases = listOf(
+            listOf("to", "1", "I want ", "too"), listOf("to", "1", "Me ", "too"), listOf("of", "1", "One ", "off"),
+            listOf("of", "1", "Please turn it ", "off"), listOf("god", "1", "Greek ", "good"), listOf("god", "1", "It was a really ", "good"),
+            listOf("lok", "1", "Take a ", "look"), listOf("al", "1", "I ate it ", "all"), listOf("hapy", "2", "I'm so ", "happy"),
+            listOf("se", "1", "Nice to ", "see"),
+        )
+        val log = StringBuilder("\n")
+        var wrong = 0
+        for ((drawn, i, before, meant) in cases) for (r in listOf(0.3f, 0.45f)) {
+            val pts = looped(drawn.map { at(it) }, i.toInt(), r)
+            val got = models.decode(pts, keys, lexicon, 4, { c -> lm.score(before, c) })
+            if (got.first().word != meant) wrong++
+            log.append("${if (got.first().word == meant) "ok " else "NO "} \"$before\" + $drawn, loop r $r -> ${got.joinToString { "${it.word} ${"%.2f".format(it.score)}" }} (meant $meant)\n")
+        }
+        android.util.Log.i("SwipeContextOnDeviceTest", log.toString())
+        assertEquals(log.toString(), 0, wrong)
+    }
 }
