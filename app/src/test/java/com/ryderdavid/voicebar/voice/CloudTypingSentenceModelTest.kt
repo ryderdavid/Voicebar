@@ -92,7 +92,7 @@ class CloudTypingSentenceModelTest {
         assertFalse(body.has("temperature"), "Haiku 5.5 rejects temperature=0 with HTTP 400")
         assertFalse(body.has("top_p")); assertFalse(body.has("top_k"))
         assertEquals("low", body.getJSONObject("output_config").getString("effort"), "the lowest effort")
-        assertEquals("disabled", body.getJSONObject("thinking").getString("type"), "no thinking")
+        assertEquals("adaptive", body.getJSONObject("thinking").getString("type"), "a sentence thinks, at low effort")
         assertTrue(body.getInt("max_tokens") >= 4096)
         assertFalse(body.getJSONObject("output_config").has("format"), "return cleaned text, not edit-list JSON")
         assertEquals(TypingCleanup.SYSTEM, body.getString("system"))

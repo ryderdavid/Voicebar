@@ -41,9 +41,10 @@ class CloudTypingSentenceModel(
             .put("instructions", system).put("input", input)
             .put("reasoning", JSONObject().put("effort", if (phrase) "none" else "medium"))
             .put("max_output_tokens", if (phrase) 96 else 2048).put("store", false)
-        // Claude: Haiku with no thinking at the lowest effort, phrases and sentences alike (never Opus)
+        // Claude: Haiku at the lowest effort (never Opus); sentences think a little, phrases not at all
+        // (a phrase's 96-token reply has no room for thinking)
         else JSONObject().put("model", selected.model).put("max_tokens", if (phrase) 96 else 4096)
-            .put("thinking", JSONObject().put("type", "disabled"))
+            .put("thinking", JSONObject().put("type", if (phrase) "disabled" else "adaptive"))
             .put("output_config", JSONObject().put("effort", effort))
             .put("system", system)
             .put("messages", JSONArray().put(JSONObject().put("role", "user").put("content", input)))
@@ -102,7 +103,7 @@ class CloudTypingSentenceModel(
     companion object {
         /** With only an Anthropic key: Haiku for sentences too, never Opus (it took ~7 s a sentence; voicebar-sfd). */
         const val ANTHROPIC_MODEL = "claude-haiku-5-5"
-        /** The lowest effort, with thinking off (Haiku 5.5 allows that at high or below). */
+        /** The lowest effort; sentences think at it, phrases don't think. */
         const val ANTHROPIC_EFFORT = "low"
         const val OPENAI_MODEL = "gpt-6.1-terra"
 
