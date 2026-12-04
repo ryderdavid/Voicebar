@@ -996,6 +996,27 @@ class SpaceTypingFlowTest {
         assertTrue(edit.text.endsWith(".") && '!' !in edit.text && '?' !in edit.text, "after ⌫ the period is a plain one: ${edit.text}")
     }
 
+    /** The comma tapped again, straight after: ; then : then back to a comma, and it never turns into a period's marks. */
+    @Test fun repeatTapsOnTheCommaCycleItsMark() {
+        type("so"); settle()
+        type(","); settle()
+        assertEquals("so,", edit.text.toString())
+        type(","); settle()
+        assertEquals("so;", edit.text.toString())
+        type(","); settle()
+        assertEquals("so:", edit.text.toString())
+        type(","); settle()
+        assertEquals("so,", edit.text.toString())
+        // the period after a comma is its own mark, and the comma after a period too
+        type("."); settle()
+        assertEquals("so,.", edit.text.toString())
+        type(","); settle()
+        assertEquals("so,.,", edit.text.toString())
+        // a word between: a new comma
+        type(" a,"); settle()
+        assertEquals("so,., a,", edit.text.toString())
+    }
+
     @Test fun runTogetherWordsAreSplitOnSpaceAndBackspacePutsThemBack() {
         type("thetyped ")
         assertEquals("the typed ", edit.text.toString(), "a missed space")
