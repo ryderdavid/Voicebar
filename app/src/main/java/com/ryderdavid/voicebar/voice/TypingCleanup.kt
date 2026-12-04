@@ -62,11 +62,43 @@ object TypingCleanup {
             cursor = end + 7
         }
     }
-    fun parse(before: String, reply: String): Plan? {
+    /**
+     * The cleanup of [before] in [reply], or null when there's none to put in. [context] is the text
+     * sent ahead of it as reference: a reply that hands that back too has it cut off (voicebar-j57:
+     * otherwise it went in twice). A reply that still adds more words than a typo fix could
+     * ([extraWords]) is left out: it's an answer, new content, or context the cut couldn't match.
+     */
+    fun parse(before: String, reply: String, context: String = ""): Plan? {
         if (before.isBlank() || before.length > MAX_INPUT) return null
-        val cleaned = cleaned(reply) ?: return null
+        val cleaned = cleaned(reply)?.let { withoutContext(it, before, context) } ?: return null
         if (cleaned.isBlank() || cleaned.length > before.length * 2 + 60 || cleaned == before) return null
+        if (wordCount(cleaned) > wordCount(before) + extraWords(before)) return null
         return Plan(before, cleaned, changedWords(before, cleaned))
+    }
+
+    private val wordToken = Regex("\\S+")
+    private fun norm(word: String) = word.lowercase().filter { it.isLetterOrDigit() }
+    private fun wordCount(text: String) = wordToken.findAll(text).count()
+    /** Words a cleanup may add: missing little words, split-up joined words. */
+    private fun extraWords(draft: String) = 3 + wordCount(draft) / 4
+
+    /**
+     * [cleaned] without the end of [context] in front of it, when it's too long for a cleanup of
+     * [draft] and cutting those words makes it the right length. Words match regardless of case and
+     * punctuation; it takes at least two, so a draft that merely starts as the context ended keeps them.
+     */
+    internal fun withoutContext(cleaned: String, draft: String, context: String): String {
+        if (context.isBlank()) return cleaned
+        val reply = wordToken.findAll(cleaned).toList()
+        val want = wordCount(draft); val slack = extraWords(draft)
+        if (reply.size <= want + slack) return cleaned
+        val tail = wordToken.findAll(context).map { norm(it.value) }.toList()
+        for (k in minOf(reply.size - 1, tail.size) downTo 2) {
+            if (kotlin.math.abs(reply.size - k - want) > slack) continue
+            if ((0 until k).all { norm(reply[it].value) == tail[tail.size - k + it] })
+                return cleaned.substring(reply[k].range.first)
+        }
+        return cleaned
     }
 
     /** The diff is presentation only: it never approves or vetoes a language correction. */

@@ -1331,7 +1331,7 @@ class VoicebarService : InputMethodService(), Bar.Listener {
             val response = reply?.text
             val phraseResult = if (phrase && response != null) TypingPhrase.parse(target.text, response, preserved) else null
             val cleaned = if (!phrase && response != null) TypingCleanup.cleaned(response) else null
-            val plan = if (phrase) phraseResult?.plan else response?.let { TypingCleanup.parse(target.text, it) }
+            val plan = if (phrase) phraseResult?.plan else response?.let { TypingCleanup.parse(target.text, it, before) }
                 ?.takeIf { edit ->
                     val original = cleanupWord.findAll(edit.before).map { it.value }.groupingBy { it }.eachCount()
                     val revised = cleanupWord.findAll(edit.after).map { it.value }.groupingBy { it }.eachCount()

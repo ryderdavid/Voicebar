@@ -26,6 +26,27 @@ class TypingCleanupTest {
             assertEquals(flash, TypingCleanup.changedWords(old, new).map { new.substring(it) })
         }
     }
+    @Test fun aReplyThatHandsBackTheContextHasItCutNotTypedTwice() {
+        // voicebar-j57: seen in the Claude app, the earlier text went into the field a second time
+        val context = "Looked good! But it didn't start with an acknowledgement of what I was asking for,"
+        val draft = "it just silently went rigth into the working card."
+        val reply = "<text>Looked good! But it didn't start with an acknowledgement of what I was asking for, it just silently went right into the working card.</text>"
+        assertEquals("it just silently went right into the working card.", TypingCleanup.parse(draft, reply, context)?.after)
+        // the context handed back with a change of its own can't be cut cleanly: nothing goes in
+        val edited = "<text>Looked good! But it didn't start with an acknowledgment of what I was asking for, it just silently went right into the working card.</text>"
+        assertNull(TypingCleanup.parse(draft, edited, context))
+        // and without the context to compare, it's far too many words for a typo fix
+        assertNull(TypingCleanup.parse(draft, reply))
+    }
+    @Test fun aDraftThatStartsAsTheContextEndedKeepsItsWords() {
+        assertEquals("That is it, realy done.".replace("realy", "really"),
+            TypingCleanup.parse("That is it, realy done.", "<text>That is it, really done.</text>", "I told him that is it")?.after)
+    }
+    @Test fun aCleanupMayAddLittleWordsAndSplitJoinedOnesButNotNewContent() {
+        assertEquals("this is a test", TypingCleanup.parse("thisisatest", "<text>this is a test</text>")?.after)
+        assertEquals("I'm going to the store now", TypingCleanup.parse("going store now", "<text>I'm going to the store now</text>")?.after)
+        assertNull(TypingCleanup.parse("send it", "<text>Sure, I can send it to you right away today</text>"))
+    }
     @Test fun refusesIncompleteEnvelopeEmptyReplyAndRunawayExpansion() {
         assertNull(TypingCleanup.parse("Some words", "Here is advice instead"))
         assertNull(TypingCleanup.parse("Some words", "<text>Some words"))
