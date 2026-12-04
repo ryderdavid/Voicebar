@@ -34,6 +34,7 @@ object SendCheck {
         .put("system", SYSTEM)
         .put("messages", JSONArray().put(JSONObject().put("role", "user").put("content", user(message))))
         .put("output_config", JSONObject().put("effort", "low"))
+        .let { com.ryderdavid.voicebar.voice.ClaudeCleanupRequest.withoutThinking(it, model) }
         .toString()
 
     fun openAIBody(message: String, model: String): String = JSONObject()

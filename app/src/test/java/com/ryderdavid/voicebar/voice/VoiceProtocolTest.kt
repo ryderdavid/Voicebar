@@ -203,6 +203,18 @@ class VoiceProtocolTest {
         assertEquals("low", json.getJSONObject("output_config").getString("effort"))
     }
 
+    /** voicebar-bts: Haiku's default thinking used up a short cleanup's max_tokens, leaving no reply. */
+    @Test fun haikuCleanupsDontThinkOtherModelsKeepTheirDefault() {
+        val haiku = JSONObject(ClaudeCleanupRequest.body("", ". First, why was ElevenLabs having trouble?", "claude-haiku-5-5"))
+        assertEquals("disabled", haiku.getJSONObject("thinking").getString("type"))
+        val other = JSONObject(ClaudeCleanupRequest.body("", "hello", "claude-sonnet-5-5"))
+        assertTrue(!other.has("thinking"))
+        for (body in listOf(
+            com.ryderdavid.voicebar.DictationFix.claudeBody("text", "fix it", "claude-haiku-5-5"),
+            com.ryderdavid.voicebar.SendCheck.claudeBody("hi", "claude-haiku-5-5"),
+        )) assertEquals("disabled", JSONObject(body).getJSONObject("thinking").getString("type"))
+    }
+
     @Test fun cleanupResponseParsing() {
         assertEquals("So yeah.", ClaudeCleanupRequest.parse("""{"content":[{"type":"text","text":" So yeah. "}]}"""))
         assertEquals("Hi.", ClaudeCleanupRequest.parse("""{"content":[{"type":"text","text":"<transcript>Hi.</transcript>"}]}"""))

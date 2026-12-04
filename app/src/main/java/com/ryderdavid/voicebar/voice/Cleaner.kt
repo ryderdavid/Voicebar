@@ -184,6 +184,15 @@ object ClaudeCleanupRequest {
     }
     const val DEFAULT_MODEL = "claude-haiku-5-5"
 
+    /**
+     * Haiku 5.5 thinks unless told not to, and its thinking counts toward max_tokens: a short
+     * dictation's budget (its length plus 256) could go entirely on thinking, leaving an empty reply
+     * cut short at max_tokens and the cleanup falling back to Gemma (voicebar-bts). These are light
+     * edits, so Haiku answers straight away. Other models are left at their default.
+     */
+    fun withoutThinking(body: JSONObject, model: String): JSONObject =
+        if (model.startsWith("claude-haiku-5")) body.put("thinking", JSONObject().put("type", "disabled")) else body
+
     val SYSTEM = """
         You clean up dictated speech so it can be typed straight into a text field.
         - Fix punctuation, capitalization and obvious mis-hearings.
@@ -299,6 +308,7 @@ object ClaudeCleanupRequest {
         .put("messages", JSONArray().put(JSONObject().put("role", "user").put("content", user(cleaned, raw, screen, around, paused))))
         // the fastest setting: this is a light edit, latency matters more than depth
         .put("output_config", JSONObject().put("effort", "low"))
+        .let { withoutThinking(it, model) }
         .toString()
 
     fun aroundSection(a: Around): String = "<before>\n${a.before}\n</before>\n" +

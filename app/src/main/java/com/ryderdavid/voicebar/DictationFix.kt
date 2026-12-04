@@ -38,6 +38,7 @@ object DictationFix {
         .put("system", system(dictionary))
         .put("messages", JSONArray().put(JSONObject().put("role", "user").put("content", user(text, instructions))))
         .put("output_config", JSONObject().put("effort", "low"))
+        .let { com.ryderdavid.voicebar.voice.ClaudeCleanupRequest.withoutThinking(it, model) }
         .toString()
 
     fun openAIBody(text: String, instructions: String, model: String, dictionary: String = ""): String = JSONObject()

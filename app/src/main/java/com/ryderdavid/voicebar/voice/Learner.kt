@@ -38,6 +38,7 @@ object LearnerRequest {
         .put("messages", JSONArray().put(JSONObject().put("role", "user").put("content",
             "<before>${c.before}</before>\n<heard>${c.heard}</heard>\n<fixed>${c.fixed}</fixed>\n<after>${c.after}</after>")))
         .put("output_config", JSONObject().put("effort", "low"))
+        .let { com.ryderdavid.voicebar.voice.ClaudeCleanupRequest.withoutThinking(it, model) }
         .toString()
 
     fun parse(response: String): Result? {
