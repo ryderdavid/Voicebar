@@ -315,8 +315,11 @@ object SwipeDecoder {
             var sum = 0.0
             var hit = -1
             for (j in i until turn.size) {
-                // a hairpin's half turn could be read either way; it never counts toward a loop
-                if (kotlin.math.abs(turn[j]) > LOOP_MAX_STEP_TURN) break
+                // a loop is a smooth curve: a sharp corner (a key the word turns at) ends the stretch,
+                // so a word whose corners happen to go round one way ("healthy": t, h, y) isn't one
+                var corner = 0.0
+                for (k in maxOf(i, j - LOOP_CORNER_STEPS + 1)..j) corner += turn[k]
+                if (kotlin.math.abs(corner) > LOOP_MAX_CORNER) break
                 sum += turn[j]
                 if ((j - i + 1) * LOOP_STEP > LOOP_MAX_LENGTH) break
                 if (kotlin.math.abs(sum) >= LOOP_TURN) { hit = j; break }
@@ -328,6 +331,12 @@ object SwipeDecoder {
             for (k in from..to) { minX = minOf(minX, xs[k]); maxX = maxOf(maxX, xs[k]); minY = minOf(minY, ys[k]); maxY = maxOf(maxY, ys[k]); cx += xs[k]; cy += ys[k] }
             val size = maxOf(maxX - minX, maxY - minY)
             if (size > LOOP_MAX_SIZE || size < LOOP_MIN_SIZE) { i++; continue }
+            // and it comes back round: the path passes close to where it was a key or more of travel before
+            // (a word whose corners go round one way, "address": d, r, e, s, ends a key from where it started)
+            val end = minOf(xs.size - 1, to + LOOP_CLOSE_STEPS)
+            var closed = false
+            for (a in from..end) for (b in a + LOOP_CLOSE_STEPS..end) if (kotlin.math.hypot(xs[b] - xs[a], ys[b] - ys[a]) <= LOOP_CLOSE) { closed = true; break }
+            if (!closed) { i++; continue }
             cx /= (to - from + 1); cy /= (to - from + 1)
             val near = ('a'..'z').map { c -> c to kotlin.math.hypot(kx(c) / kw - cx, ky(c) / kh - cy) }.sortedBy { it.second }
             val letters = near.filter { it.second <= near[0].second + LOOP_BETWEEN_KEYS }.take(2).map { it.first }.toSet()
@@ -365,13 +374,18 @@ object SwipeDecoder {
 
     /** Loops, in keys: the step the path is taken in, the turn, the most travel and the patch's size. */
     private const val LOOP_STEP = 0.12
-    private const val LOOP_TURN = 300.0 * Math.PI / 180.0
-    private const val LOOP_MAX_STEP_TURN = 100.0 * Math.PI / 180.0
+    private const val LOOP_TURN = 260.0 * Math.PI / 180.0
+    /** The most a loop turns over [LOOP_CORNER_STEPS] steps: a circle a third of a key across stays under it, a word's sharp corner doesn't. */
+    private const val LOOP_CORNER_STEPS = 3
+    private const val LOOP_MAX_CORNER = 115.0 * Math.PI / 180.0
     private const val LOOP_MAX_LENGTH = 5.0
+    /** How near the path must come back to itself, and after how many steps (about a key) of travel. */
+    private const val LOOP_CLOSE = 0.45
+    private const val LOOP_CLOSE_STEPS = 8
     private const val LOOP_MAX_SIZE = 1.6
     private const val LOOP_MIN_SIZE = 0.25
     /** How far the loop's middle may be from its key, and the second key it may also mean when it sits between two. */
-    private const val LOOP_MAX_OFF_KEY = 0.9
+    private const val LOOP_MAX_OFF_KEY = 0.65
     private const val LOOP_BETWEEN_KEYS = 0.3
     const val LOOP_BONUS = 12.0
 
