@@ -2028,7 +2028,8 @@ class PopKeys(private val host: Host) {
                 // the comma's and the period's holds, in the hint corner: the emoji panel (a line-art
                 // smiley) and the ellipsis
                 if (k.label == "," && page == Page.LETTERS && host.emoji() != null)
-                    drawSmileyHint(canvas, r.right - host.dp(HINT_IN_DP), r.top + host.dp(HINT_DOWN_DP) - host.dp(3.2f), alpha(hint, al))
+                    // nudged in from the corner a touch: a circle wider than a hint's glyph crowds the edge
+                    drawSmileyHint(canvas, r.right - host.dp(HINT_IN_DP + 1.8f), r.top + host.dp(HINT_DOWN_DP) - host.dp(2.6f), alpha(hint, al))
                 else if (k.label == "." && ACCENTS["."] == "…") {
                     label.textSize = host.dp(HINT_TEXT_DP)
                     label.color = alpha(hint, al)
