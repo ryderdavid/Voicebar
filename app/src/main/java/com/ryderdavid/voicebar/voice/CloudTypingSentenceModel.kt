@@ -23,6 +23,8 @@ class CloudTypingSentenceModel(
     private val endpoint: ((CleanupModels.Provider) -> String)? = null,
     /** Claude's effort for the check (how long it thinks): chosen by measured speed and catches (openspec space-slips, model-eval.md). */
     private val effort: String = ANTHROPIC_EFFORT,
+    /** Whether Claude thinks before a sentence's answer (phrases never do). */
+    private val think: Boolean = true,
 ) : TypingSentenceModel {
     @Volatile private var retryAt = 0L
     override fun available(context: Context) = Prefs.get(context).getBoolean(Prefs.CLOUD_TYPING, Prefs.DEFAULT_CLOUD_TYPING)
@@ -44,7 +46,7 @@ class CloudTypingSentenceModel(
         // Claude: Haiku at the lowest effort (never Opus); sentences think a little, phrases not at all
         // (a phrase's 96-token reply has no room for thinking)
         else JSONObject().put("model", selected.model).put("max_tokens", if (phrase) 96 else 4096)
-            .put("thinking", JSONObject().put("type", if (phrase) "disabled" else "adaptive"))
+            .put("thinking", JSONObject().put("type", if (phrase || !think) "disabled" else "adaptive"))
             .put("output_config", JSONObject().put("effort", effort))
             .put("system", system)
             .put("messages", JSONArray().put(JSONObject().put("role", "user").put("content", input)))

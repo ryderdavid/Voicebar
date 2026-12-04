@@ -24,6 +24,8 @@ import kotlin.test.Test
  * build/typing-model-eval.tsv. Settings: VOICEBAR_EVAL_SETTINGS ("model:effort,..."); cases:
  * every VOICEBAR_EVAL_EVERY-th row (default 4, about 25).
  *
+ * For Claude, effort "off" turns thinking off at the lowest effort.
+ *
  * Gemini models ("gemini-…:low", effort is the thinking level, "none" turns thinking off,
  * "default" sends none) use VOICEBAR_EVAL_GEMINI_KEY_FILE and the same prompt and parser.
  * Google's "busy" answers (503) are counted, then retried twice so the quality still gets measured.
@@ -66,7 +68,9 @@ class TypingModelEvalTest {
                     text = answer.text; ms = answer.ms
                 } else {
                     // a fresh checker each time: its back-off after a failure runs on Robolectric's paused clock
-                    val checker = CloudTypingSentenceModel(choice = { CleanupModels.Choice(model, CleanupModels.Provider.ANTHROPIC, key!!) }, effort = effort)
+                    // "off": no thinking, at the lowest effort
+                    val checker = CloudTypingSentenceModel(choice = { CleanupModels.Choice(model, CleanupModels.Provider.ANTHROPIC, key!!) },
+                        effort = if (effort == "off") "low" else effort, think = effort != "off")
                     text = checker.check(context, original, emptyList()) { true }.takeIf { it.completed }?.text
                     ms = (System.nanoTime() - started) / 1_000_000
                 }
