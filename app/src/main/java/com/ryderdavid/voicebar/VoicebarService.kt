@@ -635,7 +635,7 @@ class VoicebarService : InputMethodService(), Bar.Listener {
         selEnd = newSelEnd
         // the cursor went somewhere other than the end of the swiped word: ⌫ is one letter again
         if (swipeEnd >= 0 && (newSelStart != swipeEnd || newSelEnd != swipeEnd)) swipeAdded = null
-        // and away from the smart period's mark: ⋮ no longer cycles it
+        // and away from the mark the period or comma put in: a tap on it again is a new one
         if (smartMark?.let { it.end >= 0 && (newSelStart != it.end || newSelEnd != it.end) } == true) smartMark = null
         if (stick.active && stick.onSelection(newSelStart, newSelEnd)) return // the joystick's own marker
         bar?.hasSelection = newSelStart >= 0 && newSelEnd >= 0 && newSelStart != newSelEnd
@@ -1658,12 +1658,11 @@ class VoicebarService : InputMethodService(), Bar.Listener {
     private data class CycleRound(val words: List<String>, val at: Int)
     private var cycleRound: CycleRound? = null
     /**
-     * The mark the period or comma key just put in (voicebar-67q), leaving the cursor at [end]: a
-     * tap's period or comma, or the smart period's . or ? ([swiped]: a swipe ended on the period
-     * key). While the cursor is still right after it, its key tapped again cycles it through [cycle]
-     * (. ! ? or , ; :), and so does ⋮ after a swiped one.
+     * The mark the period or comma key just put in (voicebar-67q), leaving the cursor at [end].
+     * While the cursor is still right after it, its key tapped again cycles it through [cycle]
+     * (. ! ? or , ; :).
      */
-    private data class SmartMark(val mark: Char, val end: Int, val session: Long, val swiped: Boolean, val cycle: String = MARK_CYCLES.getValue('.'))
+    private data class SmartMark(val mark: Char, val end: Int, val session: Long, val cycle: String)
     private var smartMark: SmartMark? = null
 
     /** [smartMark], while the cursor is still right after it (moving the cursor away forgets it: [onUpdateSelection]). */
@@ -1672,18 +1671,6 @@ class VoicebarService : InputMethodService(), Bar.Listener {
         // the mark as it is now (the typing check may have swapped it)
         val now = state.before.lastOrNull()?.takeIf { it in m.cycle } ?: return null
         return m.copy(mark = now)
-    }
-
-    /** A swipe ended on the period key: its sentence ends, with a period or a question mark by [SentenceMark]'s rules. */
-    private fun endSwipedSentence() {
-        val before = currentInputConnection?.getTextBeforeCursor(LM_CONTEXT_CHARS, 0)?.toString() ?: return
-        val mark = com.ryderdavid.voicebar.voice.SentenceMark.choose(com.ryderdavid.voicebar.voice.SentenceMark.sentence(before))
-        keyboardText(mark.toString(), null)
-        val at = snapshot(fresh = true)?.start ?: -1
-        smartMark = SmartMark(mark, at, typingSession, swiped = true)
-        AppLog.log("swipe", "smart period: $mark")
-        lastKeyState = null // the keys were worked out before the mark was known: ⋮ is the cycle key now
-        updateKeys()
     }
 
     /**
@@ -1695,7 +1682,7 @@ class VoicebarService : InputMethodService(), Bar.Listener {
     /** Where the cursor was left after [swipeAdded], when known (-1 otherwise). */
     private var swipeEnd = -1
 
-    override fun onSwipe(points: List<com.ryderdavid.voicebar.swipe.SwipeDecoder.Point>, keys: FloatArray, caps: Int, apostrophe: Boolean, endSentence: Boolean) {
+    override fun onSwipe(points: List<com.ryderdavid.voicebar.swipe.SwipeDecoder.Point>, keys: FloatArray, caps: Int, apostrophe: Boolean) {
         cancelSemanticCheck()
         clearCorrectionPreview()
         tapWindow.clear()
@@ -1754,8 +1741,6 @@ class VoicebarService : InputMethodService(), Bar.Listener {
                 wordFinished(word, left, swipe = scored)
                 updateKeys()
                 scheduleSemanticCheck()
-                // ended on the period key: the sentence ends after it
-                if (endSentence) endSwipedSentence()
             }
         }
     }
@@ -1873,7 +1858,7 @@ class VoicebarService : InputMethodService(), Bar.Listener {
         }
         if (!policy.suggestions) clearOffer()
         // a word entered with others it could be: ⋮ cycles through them
-        b.keyCycle = policy.suggestions && (cycleWords(state, word).size > 1 || smartMarkAt(state)?.swiped == true)
+        b.keyCycle = policy.suggestions && cycleWords(state, word).size > 1
         b.keyOdds = odds
         b.keySpaceOdds = if (policy.suggestions && swiped == null && !state.selected) suggester.endOdds(word) else null
         lastKeyState = KeyState(state, policy, suggester.revision, typingSession, correctionPreview, predicted, lastSwipe)
@@ -1912,7 +1897,7 @@ class VoicebarService : InputMethodService(), Bar.Listener {
         try { typeText(text, contact) } finally {
             typingEdit = false
             // a period or comma from its key: a tap on it again cycles it; anything else moves on
-            smartMark = if (cycle != null) snapshot()?.takeIf { it.before.endsWith(text) }?.let { SmartMark(text[0], it.start, typingSession, swiped = false, cycle) } else null
+            smartMark = if (cycle != null) snapshot()?.takeIf { it.before.endsWith(text) }?.let { SmartMark(text[0], it.start, typingSession, cycle) } else null
             updateKeys(); scheduleSemanticCheck()
         }
     }
@@ -2125,8 +2110,6 @@ class VoicebarService : InputMethodService(), Bar.Listener {
     override fun onKeyCycle() {
         if (!typingPolicy().suggestions) return
         val state = snapshot(fresh = true) ?: return
-        // right after the smart period's mark: the next mark (. ! ?)
-        smartMarkAt(state)?.takeIf { it.swiped }?.let { m -> cycleMark(m); return }
         val word = com.ryderdavid.voicebar.voice.WordSuggester.currentWord(state.before)
         val words = cycleWords(state, word)
         if (words.size < 2) return
@@ -2158,7 +2141,7 @@ class VoicebarService : InputMethodService(), Bar.Listener {
         scheduleSemanticCheck()
     }
 
-    /** The period tapped again (or ⋮ after the smart period): the mark becomes the next of . ! ? (and back round). */
+    /** The period or comma tapped again: the mark becomes the next of . ! ? or , ; : (and back round). */
     private fun cycleMark(m: SmartMark) {
         val cycle = m.cycle
         val next = cycle[(cycle.indexOf(m.mark) + 1) % cycle.length]
@@ -2171,7 +2154,7 @@ class VoicebarService : InputMethodService(), Bar.Listener {
         smartMark = m.copy(mark = next)
         // the mark is the writer's own choice now: the typing check leaves this sentence be
         snapshot()?.let { st -> TypingCleanup.segments(st.before, st.start).lastOrNull { it.complete }?.let { rememberChecked(it.key) } }
-        AppLog.log("swipe", "smart period cycled: $next")
+        AppLog.log("keys", "mark cycled: $next")
         updateKeys()
     }
 
@@ -3783,7 +3766,7 @@ private const val PERSONAL_WORD_FREQ = 160
 /** How much text before the word the word model gets (it reads a few sentences at most). */
 private const val LM_CONTEXT_CHARS = 400
 /** What a repeat tap on the period and the comma goes round (voicebar-67q). */
-private val MARK_CYCLES = mapOf('.' to com.ryderdavid.voicebar.voice.SentenceMark.CYCLE, ',' to ",;:")
+private val MARK_CYCLES = mapOf('.' to ".!?", ',' to ",;:")
 /** A swipe's words kept: the one typed and the others it might have been (the strip shows three). */
 private const val SWIPE_WORDS = 6
 /** Typing paused this long with a whole word at the cursor: the word before is weighed with it. */

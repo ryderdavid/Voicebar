@@ -949,32 +949,6 @@ class SpaceTypingFlowTest {
         assertEquals("zebra. ", edit.text.toString())
     }
 
-    /** voicebar-67q: a swipe ending on the period ends the sentence with . or ?, and ⋮ then cycles the mark (. ! ?). */
-    @Test fun theSmartPeriodEndsTheSentenceAndTheCycleKeyTurnsItsMark() {
-        fun endSentence() { ReflectionHelpers.callInstanceMethod<Unit>(service, "endSwipedSentence"); settle() }
-        type("are you coming"); settle()
-        endSentence()
-        assertEquals("are you coming?", edit.text.toString())
-        update()
-        assertTrue(dock.keyCycle, "⋮ is the cycle key right after the mark")
-        service.onKeyCycle(); settle()
-        assertEquals("are you coming.", edit.text.toString())
-        service.onKeyCycle(); settle()
-        assertEquals("are you coming!", edit.text.toString())
-        // the period tapped goes round the same way
-        type("."); settle()
-        assertEquals("are you coming?", edit.text.toString())
-        // the next word moves on: the mark stays
-        type(" ok"); settle()
-        service.onKeyCycle(); settle()
-        assertTrue(edit.text.toString().startsWith("are you coming? "), "the mark stays once typing moves on: ${edit.text}")
-        // a statement gets a period, after an earlier sentence
-        field(InputType.TYPE_CLASS_TEXT, EditorInfo.IME_ACTION_DONE)
-        type("what is it? i will call you later"); settle()
-        endSentence()
-        assertEquals("what is it? i will call you later.", edit.text.toString().lowercase())
-    }
-
     /** The period tapped again, straight after: ! then ? then back to a period; anything between and it's a new one. */
     @Test fun repeatTapsOnThePeriodCycleItsMark() {
         type("wow"); settle()

@@ -31,7 +31,6 @@ class PopKeysTest {
     private var invalidations = 0
     private val swipes = mutableListOf<Triple<List<com.ryderdavid.voicebar.swipe.SwipeDecoder.Point>, FloatArray, Int>>()
     private val swipeApostrophes = mutableListOf<Boolean>()
-    private val swipeEnds = mutableListOf<Boolean>()
     private lateinit var keys: PopKeys
     private var height = PopKeys.DEFAULT_HEIGHT_DP
     private val resizes = mutableListOf<Pair<Float, Boolean>>()
@@ -63,8 +62,8 @@ class PopKeysTest {
             override fun close() { closed = true }
             override fun menu(anchor: android.graphics.RectF) { out += "menu" }
             override fun gboard() { out += "gboard" }
-            override fun swipe(points: List<com.ryderdavid.voicebar.swipe.SwipeDecoder.Point>, keys: FloatArray, caps: Int, apostrophe: Boolean, endSentence: Boolean) {
-                swipes += Triple(points, keys, caps); swipeApostrophes += apostrophe; swipeEnds += endSentence
+            override fun swipe(points: List<com.ryderdavid.voicebar.swipe.SwipeDecoder.Point>, keys: FloatArray, caps: Int, apostrophe: Boolean) {
+                swipes += Triple(points, keys, caps); swipeApostrophes += apostrophe
             }
             override fun cycle() { out += "cycle" }
             override fun stickStart() { out += "stick:start" }
@@ -586,29 +585,14 @@ class PopKeysTest {
         assertEquals(listOf(","), out)
     }
 
-    @Test fun aSwipeEndingOnThePeriodEndsTheSentenceAndItsTripIsCut() {
-        swipeThrough("hello")
+    /** The period has no swipe target: a swipe ending there is just a swipe, and the period's face is ‽ (taps cycle . ! ?). */
+    @Test fun thePeriodIsOnlyATapKeyShowingAnInterrobang() {
         swipeThrough("today.")
-        assertEquals(listOf(false, true), swipeEnds)
+        assertEquals(1, swipes.size)
         assertEquals(emptyList(), out, "nothing typed key by key: no period of its own")
-        val points = swipes.last().first
-        val centers = swipes.last().second
-        assertTrue(points.all { it.y < 1.05f }, "nothing below the letter rows: ${points.maxOf { it.y }}")
-        assertTrue(kotlin.math.abs(points.last().x - centers[2 * ('y' - 'a')]) < 0.02f && kotlin.math.abs(points.last().y - centers[2 * ('y' - 'a') + 1]) < 0.05f, "ends on y")
-        // only the end counts: through the period and back up to the letters is just a swipe
-        val (tx, ty) = center(keys.testKey("t")!!)
         val per = keys.testKey(".")!!
-        val (lx, ly) = center(keys.testKey("l")!!)
-        keys.down(0, tx, ty)
-        var time = 3000L
-        for (i in 1..10) { time += 16; keys.move(0, tx + (per.centerX() - tx) * i / 10, ty + (per.centerY() - ty) * i / 10, time) }
-        for (i in 1..10) { time += 16; keys.move(0, per.centerX() + (lx - per.centerX()) * i / 10, per.centerY() + (ly - per.centerY()) * i / 10, time) }
-        keys.up(0, lx, ly, time + 16)
-        assertEquals(listOf(false, true, false), swipeEnds)
-        // and a tap on the period is still a period
-        out.clear()
         keys.down(0, per.centerX(), per.centerY()); keys.up(0, per.centerX(), per.centerY())
-        assertEquals(listOf("."), out)
+        assertEquals(listOf("."), out, "a tap on it types a period (the service cycles repeat taps)")
     }
 
     @Test fun aSwipeOvershootingXIntoTheCommasTopEdgeIsNoApostrophe() {
