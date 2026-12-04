@@ -578,7 +578,6 @@
     <string name="local_cleanup_off_summary">Keep Gemma downloaded but don\'t use it</string>
     <string name="model_haiku">Claude Haiku 5.5</string>
     <string name="model_sonnet">Claude Sonnet 5.5</string>
-    <string name="model_opus">Claude Opus 5.5</string>
     <string name="model_haiku_detail">Anthropic</string>
     <string name="model_luna">GPT-6 Luna</string>
     <string name="send_finder_group">Sending</string>
@@ -603,7 +602,6 @@
     <string name="model_needs_openai">Add an OpenAI key to use this</string>
     <string name="model_needs_claude">Add a Claude key to use this</string>
     <string name="model_sonnet_detail">Smarter, a little slower</string>
-    <string name="model_opus_detail">Most capable, slowest</string>
     <string name="model_custom_detail">Set earlier by hand</string>
     <string name="model_price">$%1$.2f input / $%2$.2f output per million tokens</string>
     <string name="page_logs">Logs</string>
