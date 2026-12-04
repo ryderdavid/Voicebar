@@ -59,8 +59,9 @@ object Bar {
          * A swipe across the keyboard's letters, to type as a word: its points and the a-to-z key
          * centers in the [0, 1] frame of the letter rows; [caps] 0 none, 1 a capital, 2 all capitals;
          * [apostrophe]: it dipped to the apostrophe (the comma while swiping), so the word has one.
+         * [endSentence]: it ended on the period key, so the sentence ends after the word (a period or a question mark).
          */
-        fun onSwipe(points: List<com.ryderdavid.voicebar.swipe.SwipeDecoder.Point>, keys: FloatArray, caps: Int, apostrophe: Boolean = false) {}
+        fun onSwipe(points: List<com.ryderdavid.voicebar.swipe.SwipeDecoder.Point>, keys: FloatArray, caps: Int, apostrophe: Boolean = false, endSentence: Boolean = false) {}
         /** The keyboard's cycle key (⋮ with a word entered): the word becomes its next suggestion. */
         fun onKeyCycle() {}
         /** A letter's about to be typed by a tap on Voicebar's keyboard: where, among which keys (for autocorrect). */

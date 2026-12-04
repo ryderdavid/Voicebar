@@ -68,6 +68,9 @@ class PopKeys(private val host: Host) {
          * already cut out of [points]).
          */
         fun swipe(points: List<com.ryderdavid.voicebar.swipe.SwipeDecoder.Point>, keys: FloatArray, caps: Int, apostrophe: Boolean) {}
+        /** The same, and [endSentence]: it ended on the period key (the trip there cut out), so its sentence ends after it. */
+        fun swipe(points: List<com.ryderdavid.voicebar.swipe.SwipeDecoder.Point>, keys: FloatArray, caps: Int, apostrophe: Boolean, endSentence: Boolean) =
+            swipe(points, keys, caps, apostrophe)
         /** ⋮ tapped while it's the cycle key ([cycleReady]): the word just entered becomes its next suggestion. */
         fun cycle() {}
         /**
@@ -462,6 +465,8 @@ class PopKeys(private val host: Host) {
         var swiping = false
         /** The swipe dipped down to the comma, the apostrophe while swiping. */
         var apostrophe = false
+        /** The swiping finger is on the period key now: let go there, and the sentence ends. */
+        var period = false
         /** Came down on ⋮ while it was the cycle key: a tap cycles, a hold opens the menu. */
         var cycle = false
         /** On the cursor pad (or space held into it), and on which of its chips. */
@@ -795,6 +800,10 @@ class PopKeys(private val host: Host) {
         if (t.swiping) {
             // down to the comma: the apostrophe, lit (and a tick) the first time the finger gets there
             if (!t.apostrophe && inApostrophe(x, y)) { t.apostrophe = true; host.haptic(HapticFeedbackConstants.CLOCK_TICK) }
+            // onto the period: lit (and a tick) while the finger's there; only letting go there counts
+            val onPeriod = inPeriod(x, y)
+            if (onPeriod && !t.period) host.haptic(HapticFeedbackConstants.CLOCK_TICK)
+            t.period = onPeriod
             host.invalidate()
             return
         }
@@ -989,14 +998,21 @@ class PopKeys(private val host: Host) {
         for (k in letters) { val i = k.label[0] - 'a'; keys[2 * i] = (k.rect.centerX() - l) / w; keys[2 * i + 1] = (k.rect.centerY() - top) / h }
         // a dip to the comma: an apostrophe, and the trip down there and back isn't part of the word's shape
         val raw = t.path.map { (x, y, ms) -> com.ryderdavid.voicebar.swipe.SwipeDecoder.Point(x, y, ms) }
-        val inKey = raw.map { inApostrophe(it.x, it.y) }
-        val apostrophe = t.apostrophe || inKey.any { it }
+        val inApos = raw.map { inApostrophe(it.x, it.y) }
+        val apostrophe = t.apostrophe || inApos.any { it }
+        // ending on the period: the sentence ends after the word, and the trip down there is cut too
+        // (only the end counts: a pass over the period on the way somewhere else is part of the word)
+        val inPer = BooleanArray(raw.size)
+        var e = raw.size - 1
+        while (e >= 0 && inPeriod(raw[e].x, raw[e].y)) { inPer[e] = true; e-- }
+        val endSentence = inPer.lastOrNull() == true && e >= 0
+        val inKey = raw.indices.map { inApos[it] || inPer[it] }
         val path = if (!inKey.any { it }) raw
             else com.ryderdavid.voicebar.swipe.SwipeDecoder.cutDetours(raw, inKey, letters[0].rect.width() * DETOUR_TOLERANCE_KEYS)
         val pts = path.map { com.ryderdavid.voicebar.swipe.SwipeDecoder.Point((it.x - l) / w, (it.y - top) / h, it.t) }
         val caps = when { shift == Shift.LOCK -> 2; upper -> 1; else -> 0 }
         if (shift == Shift.ONCE) shift = Shift.OFF
-        host.swipe(pts, keys, caps, apostrophe)
+        host.swipe(pts, keys, caps, apostrophe, endSentence)
     }
 
     /** The comma on the letters: the apostrophe while swiping. */
@@ -1010,6 +1026,17 @@ class PopKeys(private val host: Host) {
      */
     private fun inApostrophe(x: Float, y: Float): Boolean {
         val r = apostropheKey()?.rect ?: return false
+        val half = host.dp(KEY_GAP_DP) / 2
+        return x >= r.left - half && x < r.right + half && y >= r.top + r.height() * APOSTROPHE_TOP_EDGE
+    }
+
+    /** The period on the letters: while swiping, ending a swipe there ends the sentence (a period or a question mark). */
+    private fun periodKey(): Key? = if (page != Page.LETTERS) null
+        else rows.lastOrNull()?.firstOrNull { it.kind == Kind.CHAR && it.label == "." }
+
+    /** Whether a swiping finger at ([x], [y]) is on the period: the same bounds as the apostrophe's. */
+    private fun inPeriod(x: Float, y: Float): Boolean {
+        val r = periodKey()?.rect ?: return false
         val half = host.dp(KEY_GAP_DP) / 2
         return x >= r.left - half && x < r.right + half && y >= r.top + r.height() * APOSTROPHE_TOP_EDGE
     }
@@ -1655,7 +1682,8 @@ class PopKeys(private val host: Host) {
             else -> drawStrip(canvas, pal, al)
         }
         val pressedKeys = touches.values.filter { !it.done && it.choices == null && !it.swiping }.mapNotNull { it.key }.toSet() +
-            touches.values.filter { it.swiping && it.apostrophe }.mapNotNull { apostropheKey() }
+            touches.values.filter { it.swiping && it.apostrophe }.mapNotNull { apostropheKey() } +
+            touches.values.filter { it.swiping && it.period }.mapNotNull { periodKey() }
         val m = morph
         if (m != null) {
             // the keys that travel from a bar button: the first of each kind
@@ -1947,12 +1975,13 @@ class PopKeys(private val host: Host) {
             else -> keyRadius
         }
         // while swiping, the comma is the apostrophe: a magenta key, in the function keys' tone
-        val apostrophe = k === apostropheKey() && touches.values.any { it.swiping }
+        // and the period is the smart period: the same magenta
+        val swipeKey = (k === apostropheKey() || k === periodKey()) && touches.values.any { it.swiping }
         val colors = when {
-            !down && apostrophe -> keyColors(pal, magenta(pal.diagonal), magenta(pal.onDiagonal))
+            !down && swipeKey -> keyColors(pal, magenta(pal.diagonal), magenta(pal.onDiagonal))
             !down -> keyColors(pal, bg, fg)
-            // the apostrophe a swipe dipped into: the press's tone, in magenta; a letter, the press's own color
-            k === apostropheKey() -> keyColors(pal, magenta(pal.pressed), magenta(pal.onPressed))
+            // the apostrophe a swipe dipped into (or the period it's on): the press's tone, in magenta; a letter, the press's own color
+            k === apostropheKey() || k === periodKey() -> keyColors(pal, magenta(pal.pressed), magenta(pal.onPressed))
             k.kind == Kind.CHAR -> keyColors(pal, pal.pressed, pal.onPressed)
             else -> keyColors(pal, ColorUtils.blendARGB(bg, fg, 0.16f), fg)
         }
@@ -1985,6 +2014,12 @@ class PopKeys(private val host: Host) {
                 label.color = c
                 label.getTextBounds("'", 0, 1, bounds)
                 canvas.drawText("'", r.centerX(), r.centerY() - bounds.exactCenterY(), label)
+            } else if (k === periodKey() && touches.values.any { it.swiping }) {
+                // while swiping, the period ends the sentence with either mark, and says so
+                label.textSize = host.dp(18f)
+                label.color = c
+                label.getTextBounds(".?", 0, 2, bounds)
+                canvas.drawText(".?", r.centerX(), r.centerY() - bounds.exactCenterY(), label)
             } else {
                 val s = if (upper) k.label.uppercase() else k.label
                 label.textSize = host.dp(if (s.length > 1) 15f else 22f)
@@ -2406,7 +2441,8 @@ class PopKeys(private val host: Host) {
         val ACCENTS = mapOf(
             "a" to "àáâäæãåā", "c" to "çćč", "e" to "èéêëēęė", "i" to "îïíīįì", "n" to "ñń", "o" to "ôöòóœøōõ",
             "s" to "ßśš", "u" to "ûüùúū", "y" to "ÿý", "z" to "žźż", "l" to "ł", "d" to "ð", "g" to "ğ",
-            "." to "?!,'\"-:;", "," to ";:'\"", "-" to "–—_", "?" to "¿", "!" to "¡", "$" to "€£¥¢", "'" to "‘’", "\"" to "“”«»",
+            // the period's other marks are on letters' holds, and repeat taps cycle . ! ?: its hold is the ellipsis
+            "." to "…", "," to ";:'\"", "-" to "–—_", "?" to "¿", "!" to "¡", "$" to "€£¥¢", "'" to "‘’", "\"" to "“”«»",
         )
     }
 }
