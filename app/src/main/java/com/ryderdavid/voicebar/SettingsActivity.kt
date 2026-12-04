@@ -169,7 +169,7 @@ class SettingsActivity : ComponentActivity() {
     }
 }
 
-enum class Page { HOME, LOOK, VOICE, APPS, CLEANUP, LANGUAGE, DICTIONARY, HELP, TRY, VOICEPRINT, LOGS, NOTICES, COST_TRACKING }
+enum class Page { HOME, LOOK, VOICE, APPS, CLEANUP, KEYS, LANGUAGE, DICTIONARY, HELP, TRY, VOICEPRINT, LOGS, NOTICES, COST_TRACKING }
 
 @Composable
 fun SettingsApp(setup: SettingsActivity.Setup, refresh: () -> Unit, start: Page = Page.HOME, wizardFirst: Boolean = false) {
@@ -193,10 +193,11 @@ fun SettingsApp(setup: SettingsActivity.Setup, refresh: () -> Unit, start: Page 
         when (p) {
             Page.HOME -> HomePage(setup) { page = it }
             Page.LOOK -> LookPage(setup, back)
-            Page.VOICE -> VoicePage(setup, refresh, back, openApps = { page = Page.APPS }) { page = Page.VOICEPRINT }
+            Page.VOICE -> VoicePage(setup, refresh, back, openApps = { page = Page.APPS }, openKeys = { page = Page.KEYS }) { page = Page.VOICEPRINT }
             Page.APPS -> AppsPage(back)
             Page.VOICEPRINT -> VoiceprintPage { page = Page.VOICE }
-            Page.CLEANUP -> CleanupPage(back) { page = Page.LOGS }
+            Page.CLEANUP -> CleanupPage(back, openKeys = { page = Page.KEYS }) { page = Page.LOGS }
+            Page.KEYS -> KeysPage(back)
             Page.COST_TRACKING -> CostTrackingPage(back)
             Page.LOGS -> LogsPage(back)
             Page.NOTICES -> NoticesPage(back)
@@ -268,6 +269,7 @@ private fun HomePage(setup: SettingsActivity.Setup, open: (Page) -> Unit) {
             { NavRow(stringResource(R.string.page_voice), voiceSummary, Icons.Rounded.Mic, cs.tertiaryContainer, cs.onTertiaryContainer) { open(Page.VOICE) } },
             { NavRow(stringResource(R.string.page_apps), stringResource(R.string.page_apps_summary), Icons.Rounded.Apps, cs.tertiaryContainer, cs.onTertiaryContainer) { open(Page.APPS) } },
             { NavRow(stringResource(R.string.page_cleanup), cleanupSummary(context), Icons.Rounded.AutoAwesome, cs.primaryContainer, cs.onPrimaryContainer) { open(Page.CLEANUP) } },
+            { NavRow(stringResource(R.string.page_keys), keysSummary(context), Icons.Rounded.Key, cs.secondaryContainer, cs.onSecondaryContainer) { open(Page.KEYS) } },
             { NavRow(stringResource(R.string.page_language), stringResource(R.string.page_language_summary), Icons.Rounded.TextFields, cs.primaryContainer, cs.onPrimaryContainer) { open(Page.LANGUAGE) } },
             { NavRow(stringResource(R.string.page_dictionary), stringResource(R.string.page_dictionary_summary, com.ryderdavid.voicebar.voice.Dictionary.of(LocalContext.current).all().size), Icons.Rounded.Spellcheck, cs.secondaryContainer, cs.onSecondaryContainer) { open(Page.DICTIONARY) } },
         ))
@@ -648,7 +650,7 @@ private fun InstantListenRow(current: Prefs.InstantListen, onPick: (Prefs.Instan
 /* ---------------------------------------------------------------- voice */
 
 @Composable
-private fun VoicePage(setup: SettingsActivity.Setup, refresh: () -> Unit, onBack: () -> Unit, openApps: () -> Unit = {}, openVoiceprint: () -> Unit = {}) {
+private fun VoicePage(setup: SettingsActivity.Setup, refresh: () -> Unit, onBack: () -> Unit, openApps: () -> Unit = {}, openKeys: () -> Unit = {}, openVoiceprint: () -> Unit = {}) {
     val context = LocalContext.current
     val activity = context as? ComponentActivity
     val cs = MaterialTheme.colorScheme
@@ -689,15 +691,7 @@ private fun VoicePage(setup: SettingsActivity.Setup, refresh: () -> Unit, onBack
         }))
         group(R.string.group_engine, engineRows)
         group(R.string.group_speech, listOf<@Composable () -> Unit>(
-            {
-                SettingRow(
-                    stringResource(R.string.voice_elevenlabs_key),
-                    stringResource(if (hasEleven) R.string.voice_key_saved_summary else R.string.voice_elevenlabs_summary),
-                    leading = { RowIcon(Icons.Rounded.Key, cs.surfaceContainerHighest, cs.onSurfaceVariant) },
-                    trailing = { KeyBadge(hasEleven) },
-                    onClick = { editing = Secrets.ELEVENLABS },
-                )
-            },
+            { KeysLinkRow(stringResource(if (hasEleven) R.string.keys_link_eleven_saved else R.string.keys_link_eleven_missing), openKeys) },
             { InstantListenRow(instantListen) { mode -> Prefs.setInstantListen(prefs, mode); instantListen = mode } },
             { SwitchRow(stringResource(R.string.chat_care), stringResource(R.string.chat_care_summary), chatCare, enabled = instantListen != Prefs.InstantListen.OFF, onChange = setChatCare) },
             { NavRow(stringResource(R.string.page_apps), stringResource(R.string.voice_apps_summary), Icons.Rounded.Apps, cs.surfaceContainerHighest, cs.onSurfaceVariant, openApps) },
@@ -755,7 +749,7 @@ private fun cleanupSummary(context: android.content.Context): String {
  * gone wrong lately.
  */
 @Composable
-private fun CleanupPage(onBack: () -> Unit, openLogs: () -> Unit = {}) {
+private fun CleanupPage(onBack: () -> Unit, openKeys: () -> Unit = {}, openLogs: () -> Unit = {}) {
     val context = LocalContext.current
     val prefs = rememberPrefs()
     val cs = MaterialTheme.colorScheme
@@ -777,26 +771,7 @@ private fun CleanupPage(onBack: () -> Unit, openLogs: () -> Unit = {}) {
     SettingsPage(stringResource(R.string.page_cleanup), onBack) {
         group(null, listOf<@Composable () -> Unit>(
             { SwitchRow(stringResource(R.string.voice_cleanup), stringResource(R.string.voice_cleanup_summary), cleanup, onChange = setCleanup) },
-            {
-                SettingRow(
-                    stringResource(R.string.voice_anthropic_key),
-                    stringResource(if (hasClaude) R.string.voice_key_saved_summary else R.string.voice_anthropic_summary),
-                    enabled = cleanup,
-                    leading = { RowIcon(Icons.Rounded.Key, cs.surfaceContainerHighest, cs.onSurfaceVariant) },
-                    trailing = { KeyBadge(hasClaude) },
-                    onClick = { editing = Secrets.ANTHROPIC },
-                )
-            },
-            {
-                SettingRow(
-                    stringResource(R.string.voice_openai_key),
-                    stringResource(if (hasOpenAI) R.string.voice_key_saved_summary else R.string.voice_openai_summary),
-                    enabled = cleanup,
-                    leading = { RowIcon(Icons.Rounded.Key, cs.surfaceContainerHighest, cs.onSurfaceVariant) },
-                    trailing = { if (hasOpenAI) KeyBadge(true) },
-                    onClick = { editing = Secrets.OPENAI },
-                )
-            },
+            { KeysLinkRow(stringResource(if (hasClaude || hasOpenAI) R.string.keys_link_cleanup_saved else R.string.keys_link_cleanup_missing), openKeys) },
             {
                 ModelDropdownRow(model, enabled = cleanup, keysVersion = keysVersion) { id ->
                     model = id
@@ -806,16 +781,6 @@ private fun CleanupPage(onBack: () -> Unit, openLogs: () -> Unit = {}) {
         ))
         group(R.string.local_cleanup_group, localRows)
         group(R.string.assemblyai_group, listOf<@Composable () -> Unit>(
-            {
-                SettingRow(
-                    stringResource(R.string.voice_assemblyai_key),
-                    stringResource(if (hasAssembly) R.string.voice_key_saved_summary else R.string.voice_assemblyai_summary),
-                    enabled = cleanup,
-                    leading = { RowIcon(Icons.Rounded.Key, cs.surfaceContainerHighest, cs.onSurfaceVariant) },
-                    trailing = { if (hasAssembly) KeyBadge(true) },
-                    onClick = { editing = Secrets.ASSEMBLYAI },
-                )
-            },
             {
                 // opt-in only: the summary says plainly that the audio leaves the phone
                 SwitchRow(
@@ -909,6 +874,88 @@ private fun ModelDropdownRow(current: String, enabled: Boolean, keysVersion: Int
                 )
             }
         }
+    }
+}
+
+/** The API keys the app uses, in one place (voicebar-aat). */
+private val KEYS = listOf(Secrets.ANTHROPIC, Secrets.OPENAI, Secrets.ELEVENLABS, Secrets.ASSEMBLYAI)
+
+/** A saved key as the keys page shows it: hidden but for its last six characters, to tell keys apart. */
+internal fun maskedKey(key: String): String {
+    val k = key.trim()
+    // a real key is far longer; a short one never shows more than a third of itself
+    val shown = k.takeLast(minOf(6, k.length / 3))
+    return "••••••$shown"
+}
+
+/** One line for the home page: how many of the keys are saved. */
+@Composable
+private fun keysSummary(context: android.content.Context): String =
+    stringResource(R.string.page_keys_summary, KEYS.count { Secrets.has(context, it) }, KEYS.size)
+
+/** On another page: where its key went. */
+@Composable
+private fun KeysLinkRow(summary: String, open: () -> Unit) {
+    val cs = MaterialTheme.colorScheme
+    NavRow(stringResource(R.string.page_keys), summary, Icons.Rounded.Key, cs.surfaceContainerHighest, cs.onSurfaceVariant, open)
+}
+
+/**
+ * Every API key on one page: each with what uses it and, once saved, its last six characters, so
+ * you can tell which key is in use. Tap one to replace or remove it.
+ */
+@Composable
+private fun KeysPage(onBack: () -> Unit) {
+    val context = LocalContext.current
+    val cs = MaterialTheme.colorScheme
+    var keysVersion by remember { mutableIntStateOf(0) }
+    var editing by remember { mutableStateOf<String?>(null) }
+    @Suppress("UNUSED_EXPRESSION") keysVersion
+    fun title(name: String) = when (name) {
+        Secrets.ANTHROPIC -> R.string.keys_anthropic
+        Secrets.OPENAI -> R.string.keys_openai
+        Secrets.ELEVENLABS -> R.string.keys_elevenlabs
+        else -> R.string.keys_assemblyai
+    }
+    fun uses(name: String) = when (name) {
+        Secrets.ANTHROPIC -> R.string.keys_anthropic_uses
+        Secrets.OPENAI -> R.string.keys_openai_uses
+        Secrets.ELEVENLABS -> R.string.keys_elevenlabs_uses
+        else -> R.string.keys_assemblyai_uses
+    }
+    SettingsPage(stringResource(R.string.page_keys), onBack) {
+        group(null, KEYS.map { name ->
+            @Composable {
+                val saved = Secrets.get(context, name)?.takeIf { it.isNotBlank() }
+                SettingRow(
+                    stringResource(title(name)),
+                    // the badge says whether it's set; a saved key also shows its last six characters
+                    (saved?.let { maskedKey(it) + "\n" } ?: "") + stringResource(uses(name)),
+                    leading = { RowIcon(Icons.Rounded.Key, cs.surfaceContainerHighest, cs.onSurfaceVariant) },
+                    trailing = { KeyBadge(saved != null) },
+                    onClick = { editing = name },
+                )
+            }
+        })
+        item { Footnote(stringResource(R.string.keys_footnote)) }
+    }
+    editing?.let { name ->
+        KeyDialog(
+            title = stringResource(title(name)),
+            help = stringResource(when (name) {
+                Secrets.ELEVENLABS -> R.string.voice_elevenlabs_help
+                Secrets.OPENAI -> R.string.voice_openai_help
+                Secrets.ASSEMBLYAI -> R.string.voice_assemblyai_help
+                else -> R.string.voice_anthropic_help
+            }),
+            has = Secrets.has(context, name),
+            onSave = { v ->
+                if (!Secrets.put(context, name, v)) Toast.makeText(context, R.string.voice_key_failed, Toast.LENGTH_LONG).show()
+                editing = null; keysVersion++
+            },
+            onRemove = { Secrets.put(context, name, null); editing = null; keysVersion++ },
+            onDismiss = { editing = null },
+        )
     }
 }
 
