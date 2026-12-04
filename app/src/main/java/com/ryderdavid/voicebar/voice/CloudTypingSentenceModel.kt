@@ -100,11 +100,13 @@ class CloudTypingSentenceModel(
     }
 
     companion object {
-        const val ANTHROPIC_MODEL = "claude-opus-5-5"
-        const val ANTHROPIC_EFFORT = "high"
+        /** With only an Anthropic key: Haiku for sentences too (Opus took ~7 s a sentence; voicebar-sfd). */
+        const val ANTHROPIC_MODEL = "claude-haiku-5-5"
+        /** Medium, like Terra's reasoning: enough to read the sentence's meaning, still quick. */
+        const val ANTHROPIC_EFFORT = "medium"
         const val OPENAI_MODEL = "gpt-6.1-terra"
 
-        /** Typing uses Terra independently of the user's dictation cleanup model. */
+        /** Typing uses Terra with an OpenAI key, else Haiku, independently of the dictation cleanup model. */
         internal fun configuredModel(context: Context, phrase: Boolean = false): CleanupModels.Choice? =
             Secrets.get(context, Secrets.OPENAI)?.takeIf { it.isNotBlank() }
                 ?.let { CleanupModels.Choice(OPENAI_MODEL, Provider.OPENAI, it) }

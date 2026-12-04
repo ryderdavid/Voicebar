@@ -91,7 +91,7 @@ class CloudTypingSentenceModelTest {
         val body = JSONObject(request.body.readUtf8())
         assertFalse(body.has("temperature"), "Haiku 5.5 rejects temperature=0 with HTTP 400")
         assertFalse(body.has("top_p")); assertFalse(body.has("top_k"))
-        assertEquals("high", body.getJSONObject("output_config").getString("effort"))
+        assertEquals("medium", body.getJSONObject("output_config").getString("effort"), "Haiku at medium, like Terra")
         assertEquals("adaptive", body.getJSONObject("thinking").getString("type"))
         assertTrue(body.getInt("max_tokens") >= 4096)
         assertFalse(body.getJSONObject("output_config").has("format"), "return cleaned text, not edit-list JSON")
@@ -129,12 +129,12 @@ class CloudTypingSentenceModelTest {
             Secrets.allowPlaintextForTests = false
         }
     }
-    @Test fun productionKeepsOpusAvailableWithOnlyAnAnthropicKey() {
+    @Test fun onlyAnAnthropicKeyChecksTypingWithHaiku() {
         Secrets.allowPlaintextForTests = true
         try {
             assertTrue(Secrets.put(context, Secrets.ANTHROPIC, "test-anthropic"))
             val choice = assertNotNull(CloudTypingSentenceModel.configuredModel(context))
-            assertEquals("claude-opus-5-5", choice.model)
+            assertEquals("claude-haiku-5-5", choice.model, "sentences: Haiku, not Opus")
             assertEquals("claude-haiku-5-5", CloudTypingSentenceModel.configuredModel(context, phrase = true)?.model)
             assertEquals(CleanupModels.Provider.ANTHROPIC, choice.provider)
         } finally {
