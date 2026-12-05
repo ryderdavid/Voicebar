@@ -1708,16 +1708,13 @@ class DockView(context: Context, attrs: AttributeSet?) : View(context, attrs), K
         if (quickH <= 0f) return emptyList()
         val top = barTop - quickH
         val bottom = barTop
-        val w = dp(QUICK_W_DP)
         val side = dp(8f)
-        val out = ArrayList<Pair<QuickKey?, RectF>>()
-        // the edit keys from the left; the voice filter and ⋯ at the right end
-        var x = side
-        for (k in quickKeys.filter { it != QuickKey.FILTER }) { out += k to RectF(x, top, x + w, bottom); x += w }
-        val more = RectF(width - side - w, top, width - side, bottom)
-        if (QuickKey.FILTER in quickKeys) out += QuickKey.FILTER to RectF(more.left - w, top, more.left, bottom)
-        out += null to more
-        return out
+        // the edit keys, then the voice filter, then ⋯: spread evenly across the bar, each the
+        // middle of an equal share of its width (the whole share is its target)
+        val order: List<QuickKey?> = quickKeys.filter { it != QuickKey.FILTER } +
+            (if (QuickKey.FILTER in quickKeys) listOf(QuickKey.FILTER) else emptyList()) + listOf(null)
+        val cell = (width - 2 * side) / order.size
+        return order.mapIndexed { i, k -> k to RectF(side + i * cell, top, side + (i + 1) * cell, bottom) }
     }
 
     /** Whether a shortcut can act now: Cut and Copy need a selection, Paste something to paste. */
@@ -4778,9 +4775,8 @@ class DockView(context: Context, attrs: AttributeSet?) : View(context, attrs), K
         const val SPAN_DP = 440f
         const val PULSE_MS = 1400L
         const val DRAWER_DP = 220f
-        /** voicebar-55y: the voice bar's shortcut row height and each key's width. */
+        /** voicebar-55y: the voice bar's shortcut row height. */
         const val QUICK_DP = 32f
-        const val QUICK_W_DP = 44f
         /** The open keyboard keeps the back gesture off at least this far in from each side edge. */
         const val EDGE_EXCLUDE_DP = 48f
         /** Material 3 shape scale: panels are extra large (28), what sits inside them large (16): 28 less their 12 inset. */

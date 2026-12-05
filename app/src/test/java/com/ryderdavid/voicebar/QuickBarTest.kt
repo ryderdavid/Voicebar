@@ -83,6 +83,19 @@ class QuickBarTest {
         assertEquals(rect(null).left, rect(QuickKey.FILTER).right, 0.5f)
     }
 
+    @Test fun theKeysAreSpreadEvenlyHoweverManyThereAre() {
+        for (keys in listOf(QuickKey.DEFAULT, listOf(QuickKey.PASTE, QuickKey.UNDO), listOf(QuickKey.FILTER))) {
+            Prefs.get(activity).edit { putString(Prefs.QUICK_KEYS, QuickKey.save(keys)) }
+            dock.reloadSettings(); relayout()
+            val centers = dock.testQuickRects.map { it.second.centerX() }.sorted()
+            assertEquals(keys.size + 1, centers.size, "the keys and ⋯")
+            val gaps = centers.zipWithNext { a, b -> b - a }
+            assertTrue(gaps.all { kotlin.math.abs(it - gaps.first()) < 1f }, "equal spacing: $gaps")
+            val first = dock.testQuickRects.minOf { it.second.left }; val last = dock.testQuickRects.maxOf { it.second.right }
+            assertEquals(dock.width - last, first, 1f, "the same margin at both ends")
+        }
+    }
+
     @Test fun tapsDoWhatTheySay() {
         dock.hasSelection = false
         dock.canPaste = true
