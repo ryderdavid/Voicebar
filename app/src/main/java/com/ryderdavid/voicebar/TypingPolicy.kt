@@ -8,8 +8,10 @@ object TypingPolicy {
     const val MAX_QUERY_CHARS = 256
     enum class Automatic { NONE, FULL, SEMANTIC_SEARCH }
     data class Decision(val suggestions: Boolean, val automatic: Automatic, val learn: Boolean,
-                        val swipeRecheck: Boolean, val swipeContext: Boolean) {
-        fun rechecks(bySwipe: Boolean) = if (bySwipe) swipeRecheck else automatic != Automatic.NONE
+                        val swipeRecheck: Boolean, val swipeContext: Boolean,
+                        /** Words may still change after you've moved past them (off: "Correct only as you type"). */
+                        val trailing: Boolean = true) {
+        fun rechecks(bySwipe: Boolean) = trailing && if (bySwipe) swipeRecheck else automatic != Automatic.NONE
     }
 
     private fun sensitive(type: Int): Boolean = type and InputType.TYPE_MASK_CLASS != InputType.TYPE_CLASS_TEXT ||
@@ -31,7 +33,7 @@ object TypingPolicy {
         options and EditorInfo.IME_FLAG_NO_PERSONALIZED_LEARNING == 0
 
     fun decide(type: Int, options: Int, text: String, autocorrect: Boolean,
-               allowPartialLast: Boolean = false, known: (String) -> Boolean): Decision {
+               allowPartialLast: Boolean = false, trailing: Boolean = true, known: (String) -> Boolean): Decision {
         val hard = sensitive(type)
         val uri = type and InputType.TYPE_MASK_VARIATION == InputType.TYPE_TEXT_VARIATION_URI
         val noSuggestions = type and InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS != 0
@@ -51,6 +53,7 @@ object TypingPolicy {
             learn = mayLearn(type, options),
             swipeRecheck = normal || (proseSearch && autocorrect),
             swipeContext = normal || proseSearch,
+            trailing = trailing,
         )
     }
 

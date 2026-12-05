@@ -65,4 +65,15 @@ class TypingPolicyTest {
         assertEquals(TypingPolicy.Automatic.FULL, private.automatic)
         assertFalse(private.learn)
     }
+
+    /** voicebar-hbj: "Correct only as you type" — nothing is weighed again once you've moved past it. */
+    @Test fun instantOnlyStopsEveryRecheckButKeepsSpaceCorrection() {
+        val normal = TypingPolicy.decide(text, 0, "", true, trailing = false) { true }
+        assertEquals(TypingPolicy.Automatic.FULL, normal.automatic)
+        assertFalse(normal.rechecks(bySwipe = true))
+        assertFalse(normal.rechecks(bySwipe = false))
+        val searching = TypingPolicy.decide(flagged, search, "were going to the store", true, trailing = false) { it.lowercase() in vocabulary }
+        assertFalse(searching.rechecks(bySwipe = true))
+        assertTrue(TypingPolicy.decide(text, 0, "", true) { true }.rechecks(bySwipe = true))
+    }
 }

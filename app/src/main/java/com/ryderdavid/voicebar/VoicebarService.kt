@@ -800,7 +800,8 @@ class VoicebarService : InputMethodService(), Bar.Listener {
         val contents = if (!TypingPolicy.needsQuery(info?.inputType ?: 0, info?.imeOptions ?: 0)) "" else
             snapshot()?.let { it.before + it.after } ?: "\u0000"
         return TypingPolicy.decide(info?.inputType ?: 0, info?.imeOptions ?: 0, contents,
-            Prefs.get(this).getBoolean(Prefs.AUTOCORRECT, Prefs.DEFAULT_AUTOCORRECT), allowPartialLast) { suggester.known(it) }
+            Prefs.get(this).getBoolean(Prefs.AUTOCORRECT, Prefs.DEFAULT_AUTOCORRECT), allowPartialLast,
+            trailing = !Prefs.get(this).getBoolean(Prefs.INSTANT_ONLY, Prefs.DEFAULT_INSTANT_ONLY)) { suggester.known(it) }
     }
 
     private fun mayLearnTyping(): Boolean = currentInputEditorInfo?.let { TypingPolicy.mayLearn(it.inputType, it.imeOptions) } == true
@@ -1066,7 +1067,7 @@ class VoicebarService : InputMethodService(), Bar.Listener {
     @Volatile private var cachedModelWanted = Prefs.WORD_MODEL_OFF
     private fun wordModelWanted(): String = cachedModelWanted
     private val typingPrefsListener = android.content.SharedPreferences.OnSharedPreferenceChangeListener { _, key ->
-        if (key in setOf(Prefs.WORD_MODEL, Prefs.SMOL_BROKEN, Prefs.AUTOCORRECT, Prefs.CLOUD_TYPING, Prefs.CLEANUP_MODEL)) pauseHandler.post {
+        if (key in setOf(Prefs.WORD_MODEL, Prefs.SMOL_BROKEN, Prefs.AUTOCORRECT, Prefs.CLOUD_TYPING, Prefs.INSTANT_ONLY, Prefs.CLEANUP_MODEL)) pauseHandler.post {
             cancelSemanticCheck()
             cleanedSegments.clear()
             if (key == Prefs.AUTOCORRECT) tapWindow.clear()
@@ -1262,7 +1263,7 @@ class VoicebarService : InputMethodService(), Bar.Listener {
     }
 
     private fun scheduleSemanticCheck(continuation: Boolean = false) {
-        if (!keysOpen || destroyed) return
+        if (!keysOpen || destroyed || Prefs.get(this).getBoolean(Prefs.INSTANT_ONLY, Prefs.DEFAULT_INSTANT_ONLY)) return
         val state = snapshot() ?: return
         val flight = cleanupFlight
         if (flight != null && (state.start < flight.target.end || state.after != flight.after))
@@ -1289,7 +1290,8 @@ class VoicebarService : InputMethodService(), Bar.Listener {
     }
 
     private fun checkTypingContext() {
-        if (destroyed || !keysOpen || typingPolicy().automatic != TypingPolicy.Automatic.FULL) return
+        val policy = typingPolicy()
+        if (destroyed || !keysOpen || policy.automatic != TypingPolicy.Automatic.FULL || !policy.trailing) return
         if (bar?.typingTouchActive == true || spaceDecision != null) {
             pauseHandler.postDelayed(semanticCheck, 100); return
         }

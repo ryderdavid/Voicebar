@@ -46,7 +46,7 @@ class ContextTypingFlowTest {
         service = Robolectric.buildService(VoicebarService::class.java).create().get()
         R.getField<ExecutorService>(service, "lexicalWork").submit {}.get(10, TimeUnit.SECONDS)
         shadowOf(Looper.getMainLooper()).idle()
-        Prefs.get(service).edit().putBoolean(Prefs.AUTOCORRECT, true).putBoolean(Prefs.CLOUD_TYPING, true)
+        Prefs.get(service).edit().putBoolean(Prefs.AUTOCORRECT, true).putBoolean(Prefs.INSTANT_ONLY, false).putBoolean(Prefs.CLOUD_TYPING, true)
             .putString(Prefs.WORD_MODEL, Prefs.WORD_MODEL_FUTO).commit()
         shadowOf(Looper.getMainLooper()).idle()
         R.getField<ExecutorService>(service, "swipeWork").submit {}.get(10, TimeUnit.SECONDS)
@@ -102,6 +102,17 @@ class ContextTypingFlowTest {
     }
     private fun advance(ms: Long) { shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMillis(ms)); settle() }
     @After fun finish() { release?.countDown(); phraseRelease?.countDown(); service.onDestroy() }
+
+    /** voicebar-hbj: with "Correct only as you type", no phrase or sentence check runs, even after the pause. */
+    @Test fun instantOnlyNeverAsksThePhraseOrSentenceCheck() {
+        Prefs.get(service).edit().putBoolean(Prefs.INSTANT_ONLY, true).commit(); settle()
+        phraseReply = """{"from":"your","to":"you"}"""
+        field("I think maybe later today your should try now")
+        service.onText(" ")
+        advance(2500); check(); settle()
+        assertTrue(phrases.isEmpty()); assertTrue(requests.isEmpty())
+        assertEquals("I think maybe later today your should try now ", edit.text.toString())
+    }
 
     @Test fun quickPhraseRunsBeforeTheSentenceAndSendsOnlyTheSuffix() {
         phraseReply = """{"from":"your","to":"you"}"""

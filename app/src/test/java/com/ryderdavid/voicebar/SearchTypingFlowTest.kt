@@ -45,7 +45,7 @@ class SearchTypingFlowTest {
         dock = DockView(activity, null)
         val root = android.widget.LinearLayout(activity).apply { addView(edit); addView(dock) }
         activity.setContentView(root)
-        Prefs.get(service).edit().putBoolean(Prefs.AUTOCORRECT, true).putBoolean(Prefs.SWIPE_TYPING, false)
+        Prefs.get(service).edit().putBoolean(Prefs.AUTOCORRECT, true).putBoolean(Prefs.INSTANT_ONLY, false).putBoolean(Prefs.SWIPE_TYPING, false)
             .putString(Prefs.WORD_MODEL, Prefs.WORD_MODEL_FUTO).apply()
         ReflectionHelpers.setField(service, "bar", dock)
         ReflectionHelpers.setField(service, "keysOpen", true)

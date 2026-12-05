@@ -404,6 +404,7 @@ private fun LookPage(setup: SettingsActivity.Setup, onBack: () -> Unit) {
     var swipe by remember { mutableStateOf(prefs.getBoolean(Prefs.SWIPE_TYPING, Prefs.DEFAULT_SWIPE_TYPING)) }
     var autocorrect by remember { mutableStateOf(prefs.getBoolean(Prefs.AUTOCORRECT, Prefs.DEFAULT_AUTOCORRECT)) }
     var cloudTyping by remember { mutableStateOf(prefs.getBoolean(Prefs.CLOUD_TYPING, Prefs.DEFAULT_CLOUD_TYPING)) }
+    var instantOnly by remember { mutableStateOf(prefs.getBoolean(Prefs.INSTANT_ONLY, Prefs.DEFAULT_INSTANT_ONLY)) }
     val defaultKeysHeight = PopKeys.DEFAULT_HEIGHT_DP.toInt()
     var keysUpright by remember { mutableIntStateOf(prefs.getInt(Prefs.KEYS_HEIGHT_PORTRAIT, defaultKeysHeight)) }
     var keysSideways by remember { mutableIntStateOf(prefs.getInt(Prefs.KEYS_HEIGHT_LANDSCAPE, defaultKeysHeight)) }
@@ -465,7 +466,8 @@ private fun LookPage(setup: SettingsActivity.Setup, onBack: () -> Unit) {
             // FUTO's model license asks for "Powered by FUTO Swipe" where people can see it: here, and in the notices
             { SwitchRow(stringResource(R.string.swipe_typing), stringResource(R.string.swipe_typing_summary), swipe) { swipe = it; prefs.edit { putBoolean(Prefs.SWIPE_TYPING, it) } } },
             { SwitchRow(stringResource(R.string.autocorrect), stringResource(R.string.autocorrect_summary), autocorrect) { autocorrect = it; prefs.edit { putBoolean(Prefs.AUTOCORRECT, it) } } },
-            { SwitchRow(stringResource(R.string.cloud_typing), stringResource(R.string.cloud_typing_summary), cloudTyping) { cloudTyping = it; prefs.edit { putBoolean(Prefs.CLOUD_TYPING, it) } } },
+            { SwitchRow(stringResource(R.string.instant_only), stringResource(R.string.instant_only_summary), instantOnly) { instantOnly = it; prefs.edit { putBoolean(Prefs.INSTANT_ONLY, it) } } },
+            { SwitchRow(stringResource(R.string.cloud_typing), stringResource(if (instantOnly) R.string.cloud_typing_summary_off else R.string.cloud_typing_summary), cloudTyping && !instantOnly) { cloudTyping = it; prefs.edit { putBoolean(Prefs.CLOUD_TYPING, it) }; if (it) { instantOnly = false; prefs.edit { putBoolean(Prefs.INSTANT_ONLY, false) } } } },
             // the same heights the handle's grip sets, one for each way the phone is held
             { SliderRow(stringResource(R.string.keys_height_portrait), stringResource(R.string.keys_height_summary), keysUpright, keysHeights, { PopKeys.gripLabel(it.toFloat()) }) { keysUpright = it; prefs.edit { putInt(Prefs.KEYS_HEIGHT_PORTRAIT, it) } } },
             { SliderRow(stringResource(R.string.keys_height_landscape), null, keysSideways, keysHeights, { PopKeys.gripLabel(it.toFloat()) }) { keysSideways = it; prefs.edit { putInt(Prefs.KEYS_HEIGHT_LANDSCAPE, it) } } },

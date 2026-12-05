@@ -138,6 +138,12 @@ object Prefs {
     const val CLOUD_TYPING = "cloud_typing_semantics"
     const val DEFAULT_CLOUD_TYPING = true
     /**
+     * voicebar-hbj: a typed or swiped word is settled when you move past it. No sentence or phrase
+     * check (cloud), no word changed for the one after it; only the correction space makes.
+     */
+    const val INSTANT_ONLY = "typing_instant_only"
+    const val DEFAULT_INSTANT_ONLY = true
+    /**
      * The language model autocorrect (and swipe typing) weighs the words before with: FUTO's small
      * built-in one, SmolLM2 (downloaded when chosen), or none (taps and how common a word is only).
      */
