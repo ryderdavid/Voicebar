@@ -365,6 +365,8 @@ class DockView(context: Context, attrs: AttributeSet?) : View(context, attrs), K
         upright = prefs.getBoolean(Prefs.BAR_UPRIGHT, false)
         keysHeightPortrait = prefs.getInt(Prefs.KEYS_HEIGHT_PORTRAIT, PopKeys.DEFAULT_HEIGHT_DP.toInt()).toFloat()
         keysHeightLandscape = prefs.getInt(Prefs.KEYS_HEIGHT_LANDSCAPE, PopKeys.DEFAULT_HEIGHT_DP.toInt()).toFloat()
+        quickKeys = if (preview) emptyList() else QuickKey.of(prefs)
+        showSuggestions = prefs.getBoolean(Prefs.SHOW_SUGGESTIONS, Prefs.DEFAULT_SHOW_SUGGESTIONS)
         loadHand()
         own.clear()
         for ((act, slot) in ownSlots()) {
@@ -465,7 +467,13 @@ class DockView(context: Context, attrs: AttributeSet?) : View(context, attrs), K
     private var bottomInset = 0
     private var insetOverride = -1
     private val barH get() = dp(BAR_DP)
-    private val drawerPx get() = dp(if (roomFor == Drawer.KEYS) keysDp() else DRAWER_DP)
+    private val drawerPx get() = dp(if (roomFor == Drawer.KEYS) keysDp() + quickDp() else DRAWER_DP)
+
+    /** voicebar-55y: the shortcut row's keys (none: no row) and whether the strip shows suggestions. */
+    private var quickKeys: List<QuickKey> = emptyList()
+    private var showSuggestions = true
+    /** The keyboard grows by the shortcut row, so the keys keep the height the grip set. */
+    private fun quickDp() = if (quickKeys.isEmpty()) 0f else PopKeys.QUICK_DP
     /** The keyboard's height above the bar, in dp: set with its handle's grip, one for each orientation. */
     private var keysHeightPortrait = PopKeys.DEFAULT_HEIGHT_DP
     private var keysHeightLandscape = PopKeys.DEFAULT_HEIGHT_DP
@@ -1462,6 +1470,10 @@ class DockView(context: Context, attrs: AttributeSet?) : View(context, attrs), K
         override fun swipe(points: List<com.ryderdavid.voicebar.swipe.SwipeDecoder.Point>, keys: FloatArray, caps: Int, apostrophe: Boolean) { listener?.onSwipe(points, keys, caps, apostrophe) }
         override fun cycle() { listener?.onKeyCycle() }
         override fun cleanup() { listener?.onCleanupKey() }
+        override fun quickKeys() = this@DockView.quickKeys
+        override fun filterOn() = Prefs.get(context).getBoolean(Prefs.VOXLOCK, false)
+        override fun showSuggestions() = this@DockView.showSuggestions
+        override fun quick(key: QuickKey?, anchor: RectF) = pressQuick(key)
         override fun keysHeight() = keysDp()
         override fun heightRange() = keysRange()
         override fun resizeTo(dp: Float, done: Boolean) {
@@ -1692,6 +1704,49 @@ class DockView(context: Context, attrs: AttributeSet?) : View(context, attrs), K
             requestLayout() // the menu opens out of whichever key now opens it
         }
         // just set: switching keys never commits to the action; a press uses it
+    }
+
+    /** A shortcut row key (voicebar-55y); null is its ⋯. */
+    private fun pressQuick(key: QuickKey?) {
+        val l = listener
+        when (key) {
+            null -> openQuickMenu()
+            // nothing selected: select everything and copy it, in one tap
+            QuickKey.SELECT_ALL -> if (hasSelection) l?.onEdit(Bar.EditAction.SELECT_ALL)
+                else { l?.onEdit(Bar.EditAction.SELECT_ALL); l?.onEdit(Bar.EditAction.COPY) }
+            QuickKey.CUT -> l?.onEdit(Bar.EditAction.CUT)
+            QuickKey.COPY -> l?.onEdit(Bar.EditAction.COPY)
+            QuickKey.PASTE -> l?.onEdit(Bar.EditAction.PASTE)
+            QuickKey.UNDO -> l?.onKey(Bar.Key.UNDO, false)
+            QuickKey.FILTER -> l?.onToggleFilter()
+            QuickKey.LAST_DICTATION -> l?.onRepeatDictation()
+            QuickKey.FIX_LAST -> startFix()
+            QuickKey.CLEAN -> l?.onCleanupKey()
+        }
+        invalidate()
+    }
+
+    /** The shortcut row's ⋯: the switches flipped now and then, as a small menu over the keyboard. */
+    private fun openQuickMenu() {
+        val themed = android.view.ContextThemeWrapper(context,
+            if (android.os.Build.VERSION.SDK_INT >= 29) android.R.style.Theme_DeviceDefault_DayNight else android.R.style.Theme_DeviceDefault)
+        val menu = android.widget.PopupMenu(themed, this, android.view.Gravity.END)
+        val prefs = Prefs.get(context)
+        menu.menu.add(0, 1, 0, R.string.quick_menu_suggestions).setCheckable(true).isChecked = showSuggestions
+        menu.menu.add(0, 2, 1, R.string.quick_menu_filter).setCheckable(true).isChecked = prefs.getBoolean(Prefs.VOXLOCK, false)
+        menu.menu.add(0, 3, 2, R.string.quick_menu_edit)
+        menu.menu.add(0, 4, 3, R.string.quick_menu_hide)
+        menu.setOnMenuItemClickListener { item ->
+            when (item.itemId) {
+                1 -> { showSuggestions = !showSuggestions; prefs.edit().putBoolean(Prefs.SHOW_SUGGESTIONS, showSuggestions).apply() }
+                2 -> listener?.onToggleFilter()
+                3 -> listener?.onOpenSettingsPage("LOOK")
+                4 -> { prefs.edit().putBoolean(Prefs.QUICK_ROW, false).apply(); quickKeys = emptyList(); requestLayout() }
+            }
+            invalidate()
+            true
+        }
+        runCatching { menu.show() }.onFailure { AppLog.log("keys", "shortcut menu didn't open: ${it.javaClass.simpleName}") }
     }
 
     /** What the own key does when tapped (or picked). Mid-dictation it acts at the cursor like any key. */

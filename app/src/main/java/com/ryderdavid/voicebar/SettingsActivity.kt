@@ -405,6 +405,7 @@ private fun LookPage(setup: SettingsActivity.Setup, onBack: () -> Unit) {
     var autocorrect by remember { mutableStateOf(prefs.getBoolean(Prefs.AUTOCORRECT, Prefs.DEFAULT_AUTOCORRECT)) }
     var cloudTyping by remember { mutableStateOf(prefs.getBoolean(Prefs.CLOUD_TYPING, Prefs.DEFAULT_CLOUD_TYPING)) }
     var instantOnly by remember { mutableStateOf(prefs.getBoolean(Prefs.INSTANT_ONLY, Prefs.DEFAULT_INSTANT_ONLY)) }
+    val quickRows = QuickKeyRows()
     val defaultKeysHeight = PopKeys.DEFAULT_HEIGHT_DP.toInt()
     var keysUpright by remember { mutableIntStateOf(prefs.getInt(Prefs.KEYS_HEIGHT_PORTRAIT, defaultKeysHeight)) }
     var keysSideways by remember { mutableIntStateOf(prefs.getInt(Prefs.KEYS_HEIGHT_LANDSCAPE, defaultKeysHeight)) }
@@ -459,6 +460,7 @@ private fun LookPage(setup: SettingsActivity.Setup, onBack: () -> Unit) {
             ))
             item { Footnote(stringResource(R.string.bar_key_right_footnote)) }
         }
+        group(R.string.quick_group, quickRows)
         // ABC: Voicebar's own pop-up keyboard, or Gboard; a hold gives the other
         group(R.string.abc_group, listOf(
             { StyleRow(stringResource(R.string.abc_tap_keys), stringResource(R.string.abc_tap_keys_summary), abcTap != Prefs.ABC_TAP_GBOARD) { setAbcTap(Prefs.ABC_TAP_KEYS) } },

@@ -65,6 +65,10 @@ object Bar {
         fun onKeyCycle() {}
         /** The keyboard's cleanup key was tapped: clean up what's been typed (voicebar-bw3). */
         fun onCleanupKey() {}
+        /** The shortcut row's voice filter key: VoxLock on or off (voicebar-55y). */
+        fun onToggleFilter() {}
+        /** Open settings at [page] (a SettingsActivity.Page name). */
+        fun onOpenSettingsPage(page: String) {}
         /** A letter's about to be typed by a tap on Voicebar's keyboard: where, among which keys (for autocorrect). */
         fun onSpacePressed() {}
         fun onSpaceReleased() {}

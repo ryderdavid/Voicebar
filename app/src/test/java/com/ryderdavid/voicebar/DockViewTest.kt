@@ -1664,7 +1664,7 @@ class DockViewTest {
         relayout()
         assertEquals(DockView.Drawer.KEYS, dock.drawer)
         assertEquals(0, toGboard)
-        assertEquals(((52 + PopKeys.DEFAULT_HEIGHT_DP) * d).toInt(), dock.height)
+        assertEquals(((52 + PopKeys.DEFAULT_HEIGHT_DP + PopKeys.QUICK_DP) * d).toInt(), dock.height, "the keys plus the shortcut row")
         pullKeysDown(); relayout()
         assertEquals((70 * d).toInt(), dock.height)
         dragVoiceHandle(0f, 32f)

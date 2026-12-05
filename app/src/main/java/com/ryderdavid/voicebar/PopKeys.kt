@@ -98,6 +98,14 @@ class PopKeys(private val host: Host) {
         fun edit(action: Bar.EditAction) {}
         fun hasSelection(): Boolean = false
         fun canPaste(): Boolean = true
+        /** voicebar-55y: the shortcut row's keys, left to right (empty: no row). */
+        fun quickKeys(): List<QuickKey> = emptyList()
+        /** A shortcut row key was tapped ([key] null: its ⋯), [anchor] its place. */
+        fun quick(key: QuickKey?, anchor: RectF) {}
+        /** The voice filter (VoxLock) is on: its shortcut shows lit. */
+        fun filterOn(): Boolean = false
+        /** Suggestions and smart actions show in the strip (the shortcut row's ⋯ turns them off). */
+        fun showSuggestions(): Boolean = true
         /** An app string (the pad's labels). */
         fun string(res: Int): String = ""
         /** The emoji panel's emoji (null: no panel), and what it remembers (recents, tones). */
@@ -371,13 +379,14 @@ class PopKeys(private val host: Host) {
         keyRadius = host.dp(keyRadiusDp(kw / host.dp(1f)))
         // the handle takes touches all the way across; the suggestions stay over the keys
         handle.set(card.left, card.top, card.right, card.top + host.dp(HANDLE_DP))
-        voiceButton.set(keysRight - host.dp(48f), handle.bottom, keysRight, handle.bottom + host.dp(STRIP_DP))
+        layoutQuickRow()
+        voiceButton.set(keysRight - host.dp(48f), quickRow.bottom, keysRight, quickRow.bottom + host.dp(STRIP_DP))
         if (cleanShown) {
             val right = voiceButton.left - host.dp(CLEAN_GAP_DP)
             cleanButton.set(right - host.dp(CLEAN_DP), voiceButton.top, right, voiceButton.bottom)
             cleanDead.set(cleanButton.left - host.dp(CLEAN_STRIP_GAP_DP), voiceButton.top, voiceButton.left, voiceButton.bottom)
         } else { cleanButton.setEmpty(); cleanDead.setEmpty() }
-        strip.set(keysLeft, handle.bottom, if (cleanShown) cleanDead.left else voiceButton.left, voiceButton.bottom)
+        strip.set(keysLeft, quickRow.bottom, if (cleanShown) cleanDead.left else voiceButton.left, voiceButton.bottom)
         val sw = strip.width() / 3
         for (i in 0..2) slots[i].set(strip.left + i * sw, strip.top, strip.left + (i + 1) * sw, strip.bottom)
         val top = strip.bottom + host.dp(4f)
@@ -463,6 +472,8 @@ class PopKeys(private val host: Host) {
         var onHandle = false
         /** On the cleanup key. */
         var onClean = false
+        /** On a shortcut row key (its index in [quickRects]), or -1. */
+        var quick = -1
         /** The handle held still: it's the resize grip, and the height it started from and where. */
         var resizing = false
         var h0 = 0f
@@ -703,6 +714,12 @@ class PopKeys(private val host: Host) {
                 // held still, it turns into the grip
                 host.post(t.hold, HANDLE_HOLD_MS)
             }
+            !quickRow.isEmpty && quickRow.contains(x, y) -> {
+                t.quick = quickRects.indexOfFirst { it.second.contains(x, y) }
+                if (t.quick < 0) t.done = true
+                else if (quickEnabled(quickRects[t.quick].first)) host.haptic(HapticFeedbackConstants.KEYBOARD_TAP)
+                host.invalidate()
+            }
             page == Page.CURSOR && padChips.any { it.contains(x, y) } -> {
                 t.chip = padChips.indexOfFirst { it.contains(x, y) }
                 if (chipEnabled(t.chip)) host.haptic(HapticFeedbackConstants.KEYBOARD_TAP)
@@ -737,6 +754,8 @@ class PopKeys(private val host: Host) {
                 t.onVoice = true
                 host.haptic(HapticFeedbackConstants.KEYBOARD_TAP)
             }
+            // suggestions turned off: the strip holds nothing to tap
+            !searching && !host.showSuggestions() && strip.contains(stripX(x), y) -> t.done = true
             strip.contains(stripX(x), y) -> {
                 val stripX = stripX(x)
                 t.slot = if (offer != null) {
@@ -881,6 +900,11 @@ class PopKeys(private val host: Host) {
             t.onEmoji -> emojiUp(t, x, y)
             t.chip >= 0 -> if (padChips[t.chip].contains(x, y)) chipTap(t.chip)
             t.onClean -> if (clean == Clean.READY && cleanButton.contains(x, y)) host.cleanup()
+            t.quick >= 0 -> {
+                val (k, r) = quickRects.getOrNull(t.quick) ?: return
+                if (r.contains(x, y) && quickEnabled(k)) host.quick(k, RectF(r))
+                host.invalidate()
+            }
             t.onVoice -> if (!inRoom(x) && voiceButton.contains(x.coerceIn(keysLeft, keysRight - 0.5f), y)) host.voice()
             t.swiping -> { t.path += Triple(x, y, time); sendSwipe(t) }
             t.resizing -> resizeTo(t, screenY, done = true)
@@ -1705,6 +1729,7 @@ class PopKeys(private val host: Host) {
             Page.EMOJI -> drawEmojiPanel(canvas, pal, al)
             else -> drawStrip(canvas, pal, al)
         }
+        drawQuickRow(canvas, pal, al * morphFade())
         val pressedKeys = touches.values.filter { !it.done && it.choices == null && !it.swiping }.mapNotNull { it.key }.toSet() +
             touches.values.filter { it.swiping && it.apostrophe }.mapNotNull { apostropheKey() }
         val m = morph
@@ -1789,6 +1814,76 @@ class PopKeys(private val host: Host) {
         label.typeface = Typeface.DEFAULT
     }
 
+    // ---------------------------------------------------------------- the shortcut row (voicebar-55y)
+
+    /** The shortcut row, between the handle and the strip (empty when there's no row). */
+    private val quickRow = RectF()
+    /** Its keys and where they are; a null key is ⋯. */
+    private val quickRects = ArrayList<Pair<QuickKey?, RectF>>()
+
+    /** Lays out the row under the handle; with no keys it takes no room (a rectangle of no height). */
+    private fun layoutQuickRow() {
+        quickRects.clear()
+        val keys = host.quickKeys()
+        if (keys.isEmpty()) { quickRow.set(keysLeft, handle.bottom, keysRight, handle.bottom); return }
+        val top = handle.bottom
+        val bottom = top + host.dp(QUICK_DP)
+        quickRow.set(keysLeft, top, keysRight, bottom)
+        val w = host.dp(QUICK_W_DP)
+        // the edit keys from the left; the voice filter and ⋯ at the right end
+        var x = keysLeft
+        for (k in keys.filter { it != QuickKey.FILTER }) { quickRects += k to RectF(x, top, x + w, bottom); x += w }
+        val more = RectF(keysRight - w, top, keysRight, bottom)
+        if (QuickKey.FILTER in keys) quickRects += QuickKey.FILTER to RectF(more.left - w, top, more.left, bottom)
+        quickRects += null to more
+    }
+
+    /** Whether a shortcut can act now: Cut and Copy need a selection, Paste something to paste. */
+    private fun quickEnabled(k: QuickKey?): Boolean = when (k) {
+        QuickKey.CUT, QuickKey.COPY -> host.hasSelection()
+        QuickKey.PASTE -> host.canPaste()
+        else -> true
+    }
+
+    private fun drawQuickRow(canvas: Canvas, pal: Palette, al: Float) {
+        if (quickRects.isEmpty()) return
+        val size = host.dp(20f)
+        val d = host.dp(1f)
+        for ((i, pair) in quickRects.withIndex()) {
+            val (k, r) = pair
+            val enabled = quickEnabled(k)
+            val held = touches.values.any { it.quick == i } && enabled
+            if (held) {
+                fill.color = alpha(pal.onCardinal, al * STRIP_PRESS_ALPHA)
+                val rad = host.dp(STRIP_PRESS_RADIUS_DP)
+                canvas.drawRoundRect(r.left + 2 * d, r.top + 2 * d, r.right - 2 * d, r.bottom - 2 * d, rad, rad, fill)
+            }
+            val lit = k == QuickKey.FILTER && host.filterOn()
+            // a key that can't act dims where it is, so nothing moves under the thumb
+            val ink = if (lit) KeyContrast.inkFor(pal.cardinal, pal.disc) else pal.onCardinal
+            fill.color = alpha(ink, al * (if (enabled) QUICK_INK_ALPHA else QUICK_DIM_ALPHA))
+            val cx = r.centerX(); val cy = r.centerY()
+            when (k) {
+                null -> for (dx in listOf(-6f, 0f, 6f)) canvas.drawCircle(cx + dx * d, cy, 1.7f * d, fill)
+                QuickKey.FILTER -> {
+                    Icons.draw(canvas, Icons.Glyph.GRAPHIC_EQ, cx, cy, size, fill)
+                    if (lit) canvas.drawCircle(cx, r.bottom - 3 * d, 2f * d, fill)
+                    else {
+                        // off: struck through
+                        stroke.color = fill.color; stroke.strokeWidth = 1.8f * d
+                        canvas.drawLine(cx - 8 * d, cy + 8 * d, cx + 8 * d, cy - 8 * d, stroke)
+                    }
+                }
+                QuickKey.SELECT_ALL -> {
+                    Icons.draw(canvas, Icons.Glyph.SELECT_ALL, cx, cy, size, fill)
+                    // nothing selected: a tap also copies, shown by a small copy sign
+                    if (!host.hasSelection()) Icons.draw(canvas, Icons.Glyph.COPY, cx + 8 * d, cy + 7 * d, host.dp(11f), fill)
+                }
+                else -> Icons.draw(canvas, k.glyph, cx, cy, size, fill)
+            }
+        }
+    }
+
     private fun drawStrip(canvas: Canvas, pal: Palette, alIn: Float) {
         var cx = voiceButton.centerX()
         var cy = voiceButton.centerY()
@@ -1823,6 +1918,7 @@ class PopKeys(private val host: Host) {
         }
         val al = alIn * morphFade()
         if (searching) { drawEmojiSearchStrip(canvas, pal, al); return }
+        if (!host.showSuggestions()) return
         offer?.let { drawOffer(canvas, pal, al, it); return }
         if (suggestions.isEmpty()) return
         // Gboard's strip: three equal cells, each wholly the word's target, parted by thin rules
@@ -2320,6 +2416,8 @@ class PopKeys(private val host: Host) {
         rows.flatten().firstOrNull { it.label == label && it.kind != Kind.SPACER }?.rect
     @androidx.annotation.VisibleForTesting internal fun testKind(kind: Kind): RectF? = rows.flatten().firstOrNull { it.kind == kind }?.rect
     @androidx.annotation.VisibleForTesting internal val testVoiceButton get() = RectF(voiceButton)
+    internal val testQuickRects: List<Pair<QuickKey?, RectF>> get() = quickRects.map { it.first to RectF(it.second) }
+    internal val testStrip: RectF get() = RectF(strip)
     @androidx.annotation.VisibleForTesting internal val testCleanButton get() = RectF(cleanButton)
     @androidx.annotation.VisibleForTesting internal fun testSlot(i: Int): RectF = slots[i]
     @androidx.annotation.VisibleForTesting internal fun testEmojiSearch(): RectF = RectF(emojiSearch)
@@ -2409,6 +2507,11 @@ class PopKeys(private val host: Host) {
         const val PULL_FLICK_MIN_DP = 16f
         const val PULL_FLICK_DP_PER_MS = 0.5f
         const val STRIP_DP = 40f
+        /** voicebar-55y: the shortcut row's height and each key's width. */
+        const val QUICK_DP = 32f
+        const val QUICK_W_DP = 44f
+        const val QUICK_INK_ALPHA = 0.82f
+        const val QUICK_DIM_ALPHA = 0.3f
         const val KEY_GAP_DP = 5f
         const val ROW_GAP_DP = 8f
         /** The letters page's extra room under its last letter row (z–m), over Space. */
