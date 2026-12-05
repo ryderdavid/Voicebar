@@ -1,9 +1,11 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="instant_only">Correct only as you type</string>
-    <string name="instant_only_summary">A word is settled once you move past it: space fixes a slip, and nothing changes behind you afterwards. No sentence checks and no word changed for the one after it. Dictation cleanup isn\'t affected.</string>
+    <string name="instant_only_summary">A word is settled once you move past it: space fixes a slip, and nothing changes behind you afterwards. When you pause, the wand at the right end of the space bar cleans up what you typed, and words not in the dictionary get a red underline. Dictation cleanup isn\'t affected.</string>
     <string name="cloud_typing_summary_off">Off while “Correct only as you type” is on. Turning this on turns that off.</string>
     <string name="cloud_typing">Clean up typing</string>
+    <string name="clean_key_failed">Cleanup didn\'t answer. Tap the wand to try again.</string>
+    <string name="clean_key_nothing">Nothing to clean up</string>
     <string name="cloud_typing_summary">Check likely phrase slips after a brief pause and sentences at punctuation or after two seconds. Uses Terra with an OpenAI key, or Claude Haiku with only an Anthropic key. Backspace undoes. Private and sensitive fields stay local.</string>
     <string name="app_name">Voicebar</string>
     <string name="ime_name">Voicebar</string>

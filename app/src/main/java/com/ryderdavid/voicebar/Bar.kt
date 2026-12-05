@@ -63,6 +63,8 @@ object Bar {
         fun onSwipe(points: List<com.ryderdavid.voicebar.swipe.SwipeDecoder.Point>, keys: FloatArray, caps: Int, apostrophe: Boolean = false) {}
         /** The keyboard's cycle key (⋮ with a word entered): the word becomes its next suggestion. */
         fun onKeyCycle() {}
+        /** The keyboard's cleanup key was tapped: clean up what's been typed (voicebar-bw3). */
+        fun onCleanupKey() {}
         /** A letter's about to be typed by a tap on Voicebar's keyboard: where, among which keys (for autocorrect). */
         fun onSpacePressed() {}
         fun onSpaceReleased() {}

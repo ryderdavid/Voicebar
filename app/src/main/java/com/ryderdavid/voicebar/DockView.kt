@@ -1461,6 +1461,7 @@ class DockView(context: Context, attrs: AttributeSet?) : View(context, attrs), K
         override fun gboard() { resumeAfterDrawer = false; setDrawer(Drawer.NONE); onUsed?.invoke("abc"); listener?.onSwitchToGboard() }
         override fun swipe(points: List<com.ryderdavid.voicebar.swipe.SwipeDecoder.Point>, keys: FloatArray, caps: Int, apostrophe: Boolean) { listener?.onSwipe(points, keys, caps, apostrophe) }
         override fun cycle() { listener?.onKeyCycle() }
+        override fun cleanup() { listener?.onCleanupKey() }
         override fun keysHeight() = keysDp()
         override fun heightRange() = keysRange()
         override fun resizeTo(dp: Float, done: Boolean) {
@@ -1505,6 +1506,9 @@ class DockView(context: Context, attrs: AttributeSet?) : View(context, attrs), K
     override var keyCycle: Boolean
         get() = keys.cycleReady
         set(v) { keys.cycleReady = v }
+    override var keyClean: PopKeys.Clean
+        get() = keys.clean
+        set(v) { keys.clean = v }
     override var keyCorrectionPending: Boolean
         get() = keys.correctionPending
         set(v) { keys.correctionPending = v }

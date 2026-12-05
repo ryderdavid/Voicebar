@@ -14,8 +14,9 @@ data class StripChoice(
     /**
      * [CLIP], [DICTATION] and [EMOJI]: an empty field's shortcuts, what was just copied and the last
      * dictation ([text] the whole of it), and the emoji panel (opened by the keyboard itself).
+     * [SPELLING]: a fix for the underlined word the cursor is in ([start] to [end], voicebar-bw3).
      */
-    enum class Role { AUTOMATIC, MANUAL, LITERAL, COMPLETION, PREDICTION, CLIP, DICTATION, EMOJI }
+    enum class Role { AUTOMATIC, MANUAL, LITERAL, COMPLETION, PREDICTION, CLIP, DICTATION, EMOJI, SPELLING }
 
     val shortcut get() = role == Role.CLIP || role == Role.DICTATION || role == Role.EMOJI
 }
@@ -40,6 +41,10 @@ interface KeyboardSurface {
     /** A word is entered with other suggestions for it: the keyboard's ⋮ is the cycle key. */
     var keyCycle: Boolean
         get() = false
+        set(@Suppress("UNUSED_PARAMETER") v) {}
+    /** voicebar-bw3: the cleanup key at the space bar's right end (after a pause), and its state. */
+    var keyClean: PopKeys.Clean
+        get() = PopKeys.Clean.OFF
         set(@Suppress("UNUSED_PARAMETER") v) {}
     /** The center suggestion will replace the highlighted typo on Space. */
     var keyCorrectionPending: Boolean

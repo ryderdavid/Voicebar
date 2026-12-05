@@ -25,9 +25,15 @@ class CloudTypingSentenceModel(
     private val effort: String = ANTHROPIC_EFFORT,
     /** Whether Claude thinks before a sentence's answer (phrases never do). */
     private val think: Boolean = true,
+    /**
+     * voicebar-bw3: for the cleanup key, asked for by a tap rather than the "Clean up typing" switch,
+     * so only a key is needed; a failure doesn't hold off the next tap.
+     */
+    private val manual: Boolean = false,
 ) : TypingSentenceModel {
     @Volatile private var retryAt = 0L
-    override fun available(context: Context) = Prefs.get(context).getBoolean(Prefs.CLOUD_TYPING, Prefs.DEFAULT_CLOUD_TYPING)
+    override fun available(context: Context) =
+        if (manual) choice(context) != null else Prefs.get(context).getBoolean(Prefs.CLOUD_TYPING, Prefs.DEFAULT_CLOUD_TYPING)
     override fun remote(context: Context) = true
 
     override fun check(context: Context, text: String, preserved: Collection<String>, before: String, active: () -> Boolean): TypingSentenceModel.Reply {
@@ -83,7 +89,7 @@ class CloudTypingSentenceModel(
             if (status !in 200..299 || raw == null) {
                 android.util.Log.i("VoicebarSemantic", "kind=${if (phrase) "phrase" else "sentence"} model=${selected.model} ms=$elapsed http=$status completed=false")
                 AppLog.log("keys", "typing ${if (phrase) "phrase" else "sentence"} (${selected.model}) failed after $elapsed ms (HTTP $status)")
-                retryAt = android.os.SystemClock.uptimeMillis() + if (status == 429) 30_000L else 5000L
+                if (!manual) retryAt = android.os.SystemClock.uptimeMillis() + if (status == 429) 30_000L else 5000L
                 return TypingSentenceModel.Reply(null, false)
             }
             val parsed = runCatching {

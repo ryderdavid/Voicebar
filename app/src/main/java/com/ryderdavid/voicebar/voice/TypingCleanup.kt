@@ -46,6 +46,26 @@ object TypingCleanup {
         return result
     }
 
+    /**
+     * voicebar-bw3: what the cleanup key sends, everything typed before the cursor ([before] read up to
+     * [MAX_INPUT]). When that read was cut short it starts at the first sentence or clause boundary,
+     * never inside one. Null with fewer than two words to clean.
+     */
+    fun whole(before: String, cursor: Int): Segment? {
+        var from = 0
+        if (before.length >= MAX_INPUT) {
+            // (a read cut short drops the piece before its first boundary)
+            val first = segments(before, cursor).firstOrNull() ?: return null
+            from = first.start - (cursor - before.length)
+        }
+        var a = from; var b = before.length
+        while (a < b && before[a].isWhitespace()) a++
+        while (b > a && before[b - 1].isWhitespace()) b--
+        val text = before.substring(a, b)
+        if (Regex("\\p{L}+").findAll(text).count() < 2) return null
+        return Segment(cursor - before.length + a, text, complete = true)
+    }
+
     data class Plan(val before: String, val after: String, val ranges: List<IntRange>)
     fun cleaned(reply: String): String? {
         // A model can revise its draft. Use its last complete envelope, never the explanation
