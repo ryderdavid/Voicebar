@@ -366,7 +366,6 @@ class DockView(context: Context, attrs: AttributeSet?) : View(context, attrs), K
         keysHeightPortrait = prefs.getInt(Prefs.KEYS_HEIGHT_PORTRAIT, PopKeys.DEFAULT_HEIGHT_DP.toInt()).toFloat()
         keysHeightLandscape = prefs.getInt(Prefs.KEYS_HEIGHT_LANDSCAPE, PopKeys.DEFAULT_HEIGHT_DP.toInt()).toFloat()
         quickKeys = if (preview) emptyList() else QuickKey.of(prefs)
-        showSuggestions = prefs.getBoolean(Prefs.SHOW_SUGGESTIONS, Prefs.DEFAULT_SHOW_SUGGESTIONS)
         loadHand()
         own.clear()
         for ((act, slot) in ownSlots()) {
@@ -467,13 +466,10 @@ class DockView(context: Context, attrs: AttributeSet?) : View(context, attrs), K
     private var bottomInset = 0
     private var insetOverride = -1
     private val barH get() = dp(BAR_DP)
-    private val drawerPx get() = dp(if (roomFor == Drawer.KEYS) keysDp() + quickDp() else DRAWER_DP)
+    private val drawerPx get() = dp(if (roomFor == Drawer.KEYS) keysDp() else DRAWER_DP)
 
-    /** voicebar-55y: the shortcut row's keys (none: no row) and whether the strip shows suggestions. */
+    /** voicebar-55y: the voice bar's shortcut row keys (none: no row). */
     private var quickKeys: List<QuickKey> = emptyList()
-    private var showSuggestions = true
-    /** The keyboard grows by the shortcut row, so the keys keep the height the grip set. */
-    private fun quickDp() = if (quickKeys.isEmpty()) 0f else PopKeys.QUICK_DP
     /** The keyboard's height above the bar, in dp: set with its handle's grip, one for each orientation. */
     private var keysHeightPortrait = PopKeys.DEFAULT_HEIGHT_DP
     private var keysHeightLandscape = PopKeys.DEFAULT_HEIGHT_DP
@@ -502,6 +498,11 @@ class DockView(context: Context, attrs: AttributeSet?) : View(context, attrs), K
     /** A field is opening the keyboard by itself (the mode it was left in): no morph for that. */
     private var instant = false
     private val handleHeight get() = if (!floating && drawer == Drawer.NONE && !drawerRoom) dp(PopKeys.HANDLE_DP) else 0f
+    /**
+     * voicebar-55y: the shortcut row, on the docked voice bar only (not the keyboard, not the floating
+     * pill): between the handle and the bar's buttons, as the keyboard's suggestions sit under its handle.
+     */
+    private val quickH get() = if (handleHeight > 0f && !preview && !collapsed && quickKeys.isNotEmpty()) dp(QUICK_DP) else 0f
     private val barTop get() = when {
         freeFloat -> floatTop()
         // a settings preview of the floating pill: in the middle of its room
@@ -698,13 +699,13 @@ class DockView(context: Context, attrs: AttributeSet?) : View(context, attrs), K
         val room = drawer != Drawer.NONE || drawerRoom
         // a settings preview of the floating pill gets room above and below, for its edge and shadow
         val previewRoom = if (preview && inPill) 2 * dp(PREVIEW_ROOM_DP) else 0f
-        setMeasuredDimension(w, ((if (room) drawerPx else 0f) + floatRoom() + handleHeight + barH + bottomInset + previewRoom).toInt())
+        setMeasuredDimension(w, ((if (room) drawerPx else 0f) + floatRoom() + handleHeight + quickH + barH + bottomInset + previewRoom).toInt())
     }
 
     /** Transparent space above the dock surface, used for drawing and hit testing. */
     fun floatRoom(): Int = when {
         collapsed -> max(0, height - bottomInset - barH.toInt())
-        catchesEveryTouch() -> max(0, height - bottomInset - barH.toInt() - handleHeight.toInt() - if (drawer != Drawer.NONE || drawerRoom) drawerPx.toInt() else 0)
+        catchesEveryTouch() -> max(0, height - bottomInset - barH.toInt() - handleHeight.toInt() - quickH.toInt() - if (drawer != Drawer.NONE || drawerRoom) drawerPx.toInt() else 0)
         drawer != Drawer.NONE || drawerRoom -> 0
         tip != null -> tipRoom
         floatHint -> dp(FLOAT_DP).toInt()
@@ -754,7 +755,7 @@ class DockView(context: Context, attrs: AttributeSet?) : View(context, attrs), K
         val w = tipWidth()
         val h = tipHeight(t)
         val left = (a.centerX() - w / 2).coerceIn(dp(8f), width - w - dp(8f))
-        val bottom = barTop - handleHeight - dp(14f)
+        val bottom = barTop - quickH - handleHeight - dp(14f)
         return RectF(left, bottom - h, left + w, bottom)
     }
 
@@ -783,7 +784,7 @@ class DockView(context: Context, attrs: AttributeSet?) : View(context, attrs), K
         val h = tipHeight(t)
         val ax = a.centerX()
         val left = (ax - w / 2).coerceIn(dp(8f), width - w - dp(8f))
-        val bottom = barTop - handleHeight - dp(14f) + dp(10f) * (1f - e)
+        val bottom = barTop - quickH - handleHeight - dp(14f) + dp(10f) * (1f - e)
         val box = RectF(left, bottom - h, left + w, bottom)
         val r = dp(22f)
         // the control it's about: a soft ring that breathes
@@ -1470,10 +1471,6 @@ class DockView(context: Context, attrs: AttributeSet?) : View(context, attrs), K
         override fun swipe(points: List<com.ryderdavid.voicebar.swipe.SwipeDecoder.Point>, keys: FloatArray, caps: Int, apostrophe: Boolean) { listener?.onSwipe(points, keys, caps, apostrophe) }
         override fun cycle() { listener?.onKeyCycle() }
         override fun cleanup() { listener?.onCleanupKey() }
-        override fun quickKeys() = this@DockView.quickKeys
-        override fun filterOn() = Prefs.get(context).getBoolean(Prefs.VOXLOCK, false)
-        override fun showSuggestions() = this@DockView.showSuggestions
-        override fun quick(key: QuickKey?, anchor: RectF) = pressQuick(key)
         override fun keysHeight() = keysDp()
         override fun heightRange() = keysRange()
         override fun resizeTo(dp: Float, done: Boolean) {
@@ -1706,6 +1703,100 @@ class DockView(context: Context, attrs: AttributeSet?) : View(context, attrs), K
         // just set: switching keys never commits to the action; a press uses it
     }
 
+    /** The shortcut row's keys and where they are, in view coordinates; a null key is ⋯. */
+    private fun quickRects(): List<Pair<QuickKey?, RectF>> {
+        if (quickH <= 0f) return emptyList()
+        val top = barTop - quickH
+        val bottom = barTop
+        val w = dp(QUICK_W_DP)
+        val side = dp(8f)
+        val out = ArrayList<Pair<QuickKey?, RectF>>()
+        // the edit keys from the left; the voice filter and ⋯ at the right end
+        var x = side
+        for (k in quickKeys.filter { it != QuickKey.FILTER }) { out += k to RectF(x, top, x + w, bottom); x += w }
+        val more = RectF(width - side - w, top, width - side, bottom)
+        if (QuickKey.FILTER in quickKeys) out += QuickKey.FILTER to RectF(more.left - w, top, more.left, bottom)
+        out += null to more
+        return out
+    }
+
+    /** Whether a shortcut can act now: Cut and Copy need a selection, Paste something to paste. */
+    private fun quickEnabled(k: QuickKey?) = when (k) {
+        QuickKey.CUT, QuickKey.COPY -> hasSelection
+        QuickKey.PASTE -> canPaste
+        else -> true
+    }
+
+    /** The key a finger is on in the shortcut row, by index, or -1. */
+    private var quickDown = -1
+
+    private fun quickTouch(e: MotionEvent): Boolean {
+        val rects = quickRects()
+        when (e.actionMasked) {
+            MotionEvent.ACTION_DOWN -> {
+                if (rects.isEmpty() || e.y < barTop - quickH || e.y >= barTop) { quickDown = -1; return false }
+                quickDown = rects.indexOfFirst { it.second.contains(e.x, e.y) }
+                if (quickDown >= 0 && quickEnabled(rects[quickDown].first)) performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP)
+                invalidate()
+                return true
+            }
+            MotionEvent.ACTION_MOVE -> return quickDown >= 0
+            MotionEvent.ACTION_UP -> {
+                val i = quickDown
+                quickDown = -1
+                if (i < 0) return false
+                val (k, r) = rects.getOrNull(i) ?: return true
+                if (r.contains(e.x, e.y) && quickEnabled(k)) pressQuick(k)
+                invalidate()
+                return true
+            }
+            MotionEvent.ACTION_CANCEL -> { val was = quickDown >= 0; quickDown = -1; invalidate(); return was }
+        }
+        return quickDown >= 0
+    }
+
+    private fun drawQuickRow(canvas: Canvas, pal: Palette) {
+        val rects = quickRects()
+        if (rects.isEmpty()) return
+        val kp = keys.keyboardPalette(pal)
+        val size = dp(20f)
+        val d = dp(1f)
+        val filterOn = Prefs.get(context).getBoolean(Prefs.VOXLOCK, false)
+        for ((i, pair) in rects.withIndex()) {
+            val (k, r) = pair
+            val enabled = quickEnabled(k)
+            if (i == quickDown && enabled) {
+                fill.color = alpha(kp.onCardinal, 0.12f)
+                canvas.drawRoundRect(r.left + 2 * d, r.top + 2 * d, r.right - 2 * d, r.bottom - 2 * d, dp(10f), dp(10f), fill)
+            }
+            val lit = k == QuickKey.FILTER && filterOn
+            // a key that can't act dims where it is, so nothing moves under the thumb
+            val ink = if (lit) KeyContrast.inkFor(kp.pressed, kp.disc) else kp.onCardinal
+            fill.color = alpha(ink, if (enabled) 0.82f else 0.3f)
+            val cx = r.centerX(); val cy = r.centerY()
+            when (k) {
+                null -> for (dx in listOf(-6f, 0f, 6f)) canvas.drawCircle(cx + dx * d, cy, 1.7f * d, fill)
+                QuickKey.FILTER -> {
+                    Icons.draw(canvas, Icons.Glyph.GRAPHIC_EQ, cx, cy, size, fill)
+                    if (lit) canvas.drawCircle(cx, r.bottom - 3 * d, 2f * d, fill)
+                    else {
+                        // off: struck through
+                        stroke.color = fill.color; stroke.strokeWidth = 1.8f * d
+                        canvas.drawLine(cx - 8 * d, cy + 8 * d, cx + 8 * d, cy - 8 * d, stroke)
+                    }
+                }
+                QuickKey.SELECT_ALL -> {
+                    Icons.draw(canvas, Icons.Glyph.SELECT_ALL, cx, cy, size, fill)
+                    // nothing selected: a tap also copies, shown by a small copy sign
+                    if (!hasSelection) Icons.draw(canvas, Icons.Glyph.COPY, cx + 8 * d, cy + 7 * d, dp(11f), fill)
+                }
+                else -> Icons.draw(canvas, k.glyph, cx, cy, size, fill)
+            }
+        }
+    }
+
+    @androidx.annotation.VisibleForTesting internal val testQuickRects get() = quickRects()
+
     /** A shortcut row key (voicebar-55y); null is its ⋯. */
     private fun pressQuick(key: QuickKey?) {
         val l = listener
@@ -1732,13 +1823,11 @@ class DockView(context: Context, attrs: AttributeSet?) : View(context, attrs), K
             if (android.os.Build.VERSION.SDK_INT >= 29) android.R.style.Theme_DeviceDefault_DayNight else android.R.style.Theme_DeviceDefault)
         val menu = android.widget.PopupMenu(themed, this, android.view.Gravity.END)
         val prefs = Prefs.get(context)
-        menu.menu.add(0, 1, 0, R.string.quick_menu_suggestions).setCheckable(true).isChecked = showSuggestions
         menu.menu.add(0, 2, 1, R.string.quick_menu_filter).setCheckable(true).isChecked = prefs.getBoolean(Prefs.VOXLOCK, false)
         menu.menu.add(0, 3, 2, R.string.quick_menu_edit)
         menu.menu.add(0, 4, 3, R.string.quick_menu_hide)
         menu.setOnMenuItemClickListener { item ->
             when (item.itemId) {
-                1 -> { showSuggestions = !showSuggestions; prefs.edit().putBoolean(Prefs.SHOW_SUGGESTIONS, showSuggestions).apply() }
                 2 -> listener?.onToggleFilter()
                 3 -> listener?.onOpenSettingsPage("LOOK")
                 4 -> { prefs.edit().putBoolean(Prefs.QUICK_ROW, false).apply(); quickKeys = emptyList(); requestLayout() }
@@ -2961,7 +3050,7 @@ class DockView(context: Context, attrs: AttributeSet?) : View(context, attrs), K
     /** Claim only gestures that start on the strip. Screen coordinates stay stable if the IME relayouts. */
     private fun voiceHandleTouch(e: MotionEvent): Boolean {
         if (e.actionMasked == MotionEvent.ACTION_DOWN) {
-            handleGesture = e.y >= barTop - handleHeight && e.y < barTop
+            handleGesture = e.y >= barTop - quickH - handleHeight && e.y < barTop - quickH
             if (handleGesture) {
                 downX = e.rawX
                 downY = e.rawY
@@ -2989,7 +3078,7 @@ class DockView(context: Context, attrs: AttributeSet?) : View(context, attrs), K
         if (menuList && menuTouch(e)) return true
         if (marks && marksTouch(e)) return true
         if (picker && pickerTouch(e)) return true
-        if (voiceHandleTouch(e) || keysTouch(e)) return true
+        if (quickTouch(e) || voiceHandleTouch(e) || keysTouch(e)) return true
         if (e.actionMasked == MotionEvent.ACTION_DOWN && tip != null && e.y < barTop) return true
         if (e.actionMasked == MotionEvent.ACTION_UP && tip != null && e.y < barTop && pressed == null) return tipTap(e.x, e.y)
         val oy = barTop
@@ -3491,14 +3580,15 @@ class DockView(context: Context, attrs: AttributeSet?) : View(context, attrs), K
                 // the bar's surface keeps to the bar (and its handle), not the empty room above
                 val surfTop = when {
                     morphing -> barTop
-                    drawer == Drawer.NONE && !drawerRoom -> max(floatRoom().toFloat(), barTop - handleHeight)
+                    drawer == Drawer.NONE && !drawerRoom -> max(floatRoom().toFloat(), barTop - quickH - handleHeight)
                     else -> floatRoom().toFloat()
                 }
                 fill.color = pal.disc
                 canvas.drawRect(0f, surfTop, width.toFloat(), height.toFloat(), fill)
                 // mid-morph the soft edge rides the sheet, drawn with it
                 if (!morphing) edgeFadeTop()?.let { drawEdgeFade(canvas, max(it, surfTop)) }
-                if (handleHeight > 0f) keys.drawHandle(canvas, width / 2f, barTop - handleHeight / 2f, pal, 1f)
+                if (handleHeight > 0f) keys.drawHandle(canvas, width / 2f, barTop - quickH - handleHeight / 2f, pal, 1f)
+                if (quickH > 0f) drawQuickRow(canvas, pal)
             }
         }
         if (talking && commandSaid != null && !collapsed && !vert) drawWaveOffHint(canvas, now)
@@ -4362,7 +4452,7 @@ class DockView(context: Context, attrs: AttributeSet?) : View(context, attrs), K
         val cw = dp(14f) + iw + dp(6f) + text.measureText(label) + dp(16f)
         val ch = dp(30f)
         val cx = (v.centerX()).coerceIn(cw / 2 + dp(8f), width - cw / 2 - dp(8f))
-        val bottom = barTop - handleHeight - dp(8f) + dp(10f) * (1f - e)
+        val bottom = barTop - quickH - handleHeight - dp(8f) + dp(10f) * (1f - e)
         tmp.set(cx - cw / 2, bottom - ch, cx + cw / 2, bottom)
         // a soft shadow, then the chip
         for (i in 1..4) {
@@ -4688,6 +4778,9 @@ class DockView(context: Context, attrs: AttributeSet?) : View(context, attrs), K
         const val SPAN_DP = 440f
         const val PULSE_MS = 1400L
         const val DRAWER_DP = 220f
+        /** voicebar-55y: the voice bar's shortcut row height and each key's width. */
+        const val QUICK_DP = 32f
+        const val QUICK_W_DP = 44f
         /** The open keyboard keeps the back gesture off at least this far in from each side edge. */
         const val EDGE_EXCLUDE_DP = 48f
         /** Material 3 shape scale: panels are extra large (28), what sits inside them large (16): 28 less their 12 inset. */

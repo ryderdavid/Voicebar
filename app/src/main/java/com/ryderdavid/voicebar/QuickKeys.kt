@@ -3,7 +3,7 @@ package com.ryderdavid.voicebar
 import android.content.SharedPreferences
 
 /**
- * voicebar-55y: a key of the shortcut row, the thin row of glyphs above the suggestions. [pref] is
+ * voicebar-55y: a key of the shortcut row, the thin row of glyphs on the docked voice bar. [pref] is
  * how it's saved; [label] names it in settings.
  */
 enum class QuickKey(val pref: String, val glyph: Icons.Glyph, val label: Int) {

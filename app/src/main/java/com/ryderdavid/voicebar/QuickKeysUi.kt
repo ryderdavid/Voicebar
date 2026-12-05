@@ -14,13 +14,12 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.core.content.edit
 
-/** voicebar-55y: the shortcut row's settings: on or off, suggestions, and which keys in which order. */
+/** voicebar-55y: the voice bar's shortcut row settings: on or off, and which keys in which order. */
 @Composable
 fun QuickKeyRows(): List<@Composable () -> Unit> {
     val context = LocalContext.current
     val prefs = remember { Prefs.get(context) }
     var on by remember { mutableStateOf(prefs.getBoolean(Prefs.QUICK_ROW, Prefs.DEFAULT_QUICK_ROW)) }
-    var suggestions by remember { mutableStateOf(prefs.getBoolean(Prefs.SHOW_SUGGESTIONS, Prefs.DEFAULT_SHOW_SUGGESTIONS)) }
     var chosen by remember { mutableStateOf(QuickKey.parse(prefs.getString(Prefs.QUICK_KEYS, null))) }
     fun save(keys: List<QuickKey>) { chosen = keys; prefs.edit { putString(Prefs.QUICK_KEYS, QuickKey.save(keys)) } }
     val rest = QuickKey.entries.filter { it !in chosen }
@@ -28,11 +27,6 @@ fun QuickKeyRows(): List<@Composable () -> Unit> {
         {
             SwitchRow(stringResource(R.string.quick_row), stringResource(R.string.quick_row_summary), on) { v ->
                 on = v; prefs.edit { putBoolean(Prefs.QUICK_ROW, v) }
-            }
-        },
-        {
-            SwitchRow(stringResource(R.string.quick_suggestions), stringResource(R.string.quick_suggestions_summary), suggestions) { v ->
-                suggestions = v; prefs.edit { putBoolean(Prefs.SHOW_SUGGESTIONS, v) }
             }
         },
         { SettingRow(stringResource(R.string.quick_keys_title), stringResource(R.string.quick_keys_summary, chosen.size, QuickKey.MAX), enabled = on) },

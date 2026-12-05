@@ -705,7 +705,6 @@
     <string name="quick_last">Last dictation again</string>
     <string name="quick_fix_last">Fix last dictation</string>
     <string name="quick_clean">Clean up what I typed</string>
-    <string name="quick_menu_suggestions">Suggestions and smart actions</string>
     <string name="quick_menu_filter">Voice filter</string>
     <string name="quick_menu_edit">Edit shortcuts</string>
     <string name="quick_menu_hide">Hide the shortcut row</string>
@@ -714,9 +713,7 @@
     <string name="quick_filter_downloading">Voice filter on: downloading VoxLock (79 MB) first</string>
     <string name="quick_group">Shortcut row</string>
     <string name="quick_row">Show the shortcut row</string>
-    <string name="quick_row_summary">A thin row of glyphs above the suggestions, always there while you type. Its ⋯ turns suggestions off, the voice filter on or off, or hides the row</string>
-    <string name="quick_suggestions">Suggestions and smart actions</string>
-    <string name="quick_suggestions_summary">Words, fixes and offers in the row under the shortcuts</string>
+    <string name="quick_row_summary">A thin row of glyphs on the voice bar, above its buttons, so the edits you always want are one tap away. Its ⋯ turns the voice filter on or off, or hides the row. Not on the keyboard, which has its own suggestions</string>
     <string name="quick_move_left">Move %1$s left</string>
     <string name="quick_keys_title">Shortcuts, left to right</string>
     <string name="quick_keys_summary">%1$d of %2$d. Tap one to add or remove it; the arrow moves it left. The voice filter always sits at the right end, next to ⋯</string>
