@@ -18,8 +18,8 @@ android {
         minSdk = 26
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
         targetSdk = 37
-        versionCode = 227
-        versionName = "1.10.77"
+        versionCode = 228
+        versionName = "1.10.78"
         // sherpa-onnx native code: 64-bit ARM phones only (the Fold and every recent phone)
         ndk { abiFilters += "arm64-v8a" }
     }
@@ -99,9 +99,9 @@ dependencies {
     implementation("androidx.core:core-ktx:1.17.0")
     // WebSocket streaming to the speech service and HTTPS to the cleanup model
     implementation("com.squareup.okhttp3:okhttp:4.12.0")
-    // on-device speech (Parakeet, VAD, voiceprint): sherpa-onnx 1.13.8 (Apache 2.0), the official release AAR
-    // trimmed to arm64-v8a (sha256 of the original: 633c2432…bd96)
-    implementation(files("libs/sherpa-onnx-1.13.8-arm64.aar"))
+    // on-device speech (Parakeet, VAD, voiceprint, VoxLock): sherpa-onnx 2.0.1 (Apache 2.0), the official release AAR
+    // trimmed to arm64-v8a (sha256 of the original: a8d09d1d…0ee7)
+    implementation(files("libs/sherpa-onnx-2.0.1-arm64.aar"))
     // swipe typing: runs FUTO Swipe's models (assets/swipe/); BSD license, with fbjni and SoLoader (Apache 2.0)
     implementation("org.pytorch:executorch-android:1.5.1")
     // offline cleanup: Gemma 4 E2B (downloaded on request) through Google's LiteRT-LM, on the GPU (Apache 2.0)

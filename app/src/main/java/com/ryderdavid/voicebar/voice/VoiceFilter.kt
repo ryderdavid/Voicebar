@@ -159,6 +159,7 @@ class VoiceFilterTranscriber(private val context: Context, private val inner: Tr
     private var gate: VoiceGate? = null
     private var vad: SileroSpeechTest? = null
     private var child: ChildFilterPcm? = null
+    private var vox: VoxLockPcm? = null
     /** For the log: stretches the voiceprint judged, and how many it silenced. */
     private var judged = 0
     private var silenced = 0
@@ -166,6 +167,12 @@ class VoiceFilterTranscriber(private val context: Context, private val inner: Tr
     override fun start(listener: Transcriber.Listener) {
         inner.start(listener)
         exec {
+            if (VoxLock.active(context)) runCatching {
+                val t0 = android.os.SystemClock.uptimeMillis()
+                vox = VoxLockPcm(context)
+                com.ryderdavid.voicebar.AppLog.log("filter", "VoxLock ready in ${android.os.SystemClock.uptimeMillis() - t0} ms, " +
+                    if (VoiceReference.has(context)) "keeping the voice in your voice sample" else "no voice sample: keeping the first voice it hears")
+            }.onFailure { logW("voxlock", it) }
             if (ChildVoices.enabled(context)) child = ChildFilterPcm(ChildFilter.childMin(ChildVoices.strength(context)))
             if (!Voiceprint.active(context)) return@exec
             val print = Voiceprint.load(context)
@@ -206,14 +213,28 @@ class VoiceFilterTranscriber(private val context: Context, private val inner: Tr
         }
     }
 
-    /** Children's voices out first (instant), then anyone who isn't the user (the voiceprint), then the recognizer. */
+    /**
+     * VoxLock first (it needs everything the microphone heard to pull the user's voice out), then
+     * children's voices out (instant), then anyone who isn't the user (the voiceprint), then the recognizer.
+     */
     override fun send(pcm: ByteArray) = exec {
+        val mine = vox?.let { v -> runCatching { v.process(pcm) }.getOrElse { logW("voxlock", it); vox = null; pcm } } ?: pcm
+        afterVox(mine)
+    }
+
+    private fun afterVox(pcm: ByteArray) {
+        if (pcm.isEmpty()) return
         val clean = child?.process(pcm) ?: pcm
-        if (clean.isEmpty()) return@exec
+        if (clean.isEmpty()) return
         gate?.accept(clean) ?: inner.send(clean)
     }
 
-    override fun commit() = exec { drainChild(); gate?.flush(); inner.commit() }
+    override fun commit() = exec { drainVox(); drainChild(); gate?.flush(); inner.commit() }
+
+    private fun drainVox() {
+        val v = vox ?: return
+        runCatching { v.flush() }.getOrNull()?.let { afterVox(it) }
+    }
 
     private fun drainChild() {
         val tail = child?.flush() ?: return
@@ -221,7 +242,7 @@ class VoiceFilterTranscriber(private val context: Context, private val inner: Tr
     }
 
     override fun finish(onDone: () -> Unit) {
-        exec { drainChild(); gate?.flush(); close(); inner.finish(onDone) }
+        exec { drainVox(); drainChild(); gate?.flush(); close(); inner.finish(onDone) }
         work.shutdown()
     }
 
@@ -233,11 +254,13 @@ class VoiceFilterTranscriber(private val context: Context, private val inner: Tr
 
     private fun close() {
         val parts = listOfNotNull(
+            vox?.let { "VoxLock ${"%.1f".format(it.seconds)} s at ${"%.2f".format(it.realTimeFactor)} s of work per second" },
             child?.let { "children's voices silenced ${"%.1f".format(it.filter.silencedFrames * ChildFilter.HOP / 16000f)} s" },
             gate?.let { "only my voice silenced $silenced of $judged stretches" },
         )
         if (parts.isNotEmpty()) com.ryderdavid.voicebar.AppLog.log("filter", parts.joinToString("; "))
         vad?.close(); vad = null; gate = null; child = null
+        vox?.close(); vox = null
         Voiceprint.Engine.done()
     }
 
@@ -251,10 +274,12 @@ class VoiceFilterTranscriber(private val context: Context, private val inner: Tr
         fun wrap(context: Context, t: Transcriber, firstVoice: Boolean = false): Transcriber {
             val children = ChildVoices.enabled(context)
             val mine = Voiceprint.active(context) && (firstVoice || Voiceprint.has(context))
+            val voxlock = VoxLock.active(context)
             com.ryderdavid.voicebar.AppLog.log("filter", "recognizer ${if (t is ParakeetTranscriber) "Parakeet" else "ElevenLabs"}; " +
                 "children's voices ${if (children) "on (strength ${ChildVoices.strength(context)})" else "off"}; " +
-                "only my voice ${if (mine) "on (strength ${Voiceprint.strength(context)})" else "off"}")
-            return if (children || mine) VoiceFilterTranscriber(context.applicationContext, t, firstVoice) else t
+                "only my voice ${if (mine) "on (strength ${Voiceprint.strength(context)})" else "off"}; " +
+                "VoxLock ${if (voxlock) "on" else "off"}")
+            return if (children || mine || voxlock) VoiceFilterTranscriber(context.applicationContext, t, firstVoice) else t
         }
     }
 }

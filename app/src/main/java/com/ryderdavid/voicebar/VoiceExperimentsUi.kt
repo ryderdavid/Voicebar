@@ -31,6 +31,8 @@ fun VoiceExperimentRows(): List<@Composable () -> Unit> {
     var confirm by remember { mutableStateOf(false) }
     var check by remember { mutableStateOf(prefs.getBoolean(Prefs.SPEAKER_CHECK, false)) }
     val sample = remember { com.ryderdavid.voicebar.voice.VoiceReference.has(context) }
+    var vox by remember { mutableStateOf(com.ryderdavid.voicebar.voice.VoxLock.enabled(context)) }
+    val voxPack = rememberPack(com.ryderdavid.voicebar.voice.VoxLock.pack)
     if (confirm) AlertDialog(
         onDismissRequest = { confirm = false },
         title = { Text(stringResource(R.string.corpus_delete_title)) },
@@ -40,7 +42,20 @@ fun VoiceExperimentRows(): List<@Composable () -> Unit> {
         },
         dismissButton = { TextButton(onClick = { confirm = false }) { Text(stringResource(android.R.string.cancel)) } },
     )
+    val voxState = when (val st = voxPack) {
+        is com.ryderdavid.voicebar.voice.ModelPack.State.Downloading -> stringResource(R.string.voxlock_downloading, (st.done * 100 / st.total.coerceAtLeast(1)).toInt())
+        is com.ryderdavid.voicebar.voice.ModelPack.State.Failed -> stringResource(R.string.voxlock_failed, st.why)
+        com.ryderdavid.voicebar.voice.ModelPack.State.Checking -> stringResource(R.string.voxlock_checking)
+        else -> null
+    }
     return listOf(
+        {
+            SwitchRow(stringResource(R.string.voxlock),
+                (voxState?.let { "$it. " } ?: "") + stringResource(if (sample) R.string.voxlock_summary else R.string.voxlock_summary_no_sample), vox) { v ->
+                vox = v; prefs.edit { putBoolean(Prefs.VOXLOCK, v) }
+                if (v) com.ryderdavid.voicebar.voice.VoxLock.pack.download(context)
+            }
+        },
         {
             SwitchRow(stringResource(R.string.corpus_switch),
                 stringResource(R.string.corpus_switch_summary, hoursMinutes(saved), (VoiceCorpus.CAP_SECONDS / 3600).toInt()), save) { v ->

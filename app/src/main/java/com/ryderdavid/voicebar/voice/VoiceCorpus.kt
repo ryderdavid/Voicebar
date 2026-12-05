@@ -57,6 +57,7 @@ object VoiceCorpus {
             .put("mic", MicRecorder.sourceName(context))
             .put("childFilter", ChildVoices.enabled(context))
             .put("onlyMyVoice", Voiceprint.active(context))
+            .put("voxlock", VoxLock.active(context))
             .put("engine", Prefs.get(context).getString(Prefs.SPEECH_ENGINE, Prefs.ENGINE_ELEVENLABS))
         return runCatching { Writer(File(d, "$name.wav"), File(d, "$name.json"), meta) }.getOrNull().also { current = it }
     }
@@ -140,7 +141,7 @@ class CorpusAudioSource(private val context: Context, private val inner: AudioSo
  */
 object VoiceReference {
     const val MAX_SECONDS = 30
-    private fun file(context: Context) = File(context.getExternalFilesDir(null) ?: context.filesDir, "voice-reference.wav")
+    fun file(context: Context) = File(context.getExternalFilesDir(null) ?: context.filesDir, "voice-reference.wav")
 
     fun has(context: Context) = file(context).exists()
 

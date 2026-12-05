@@ -18,8 +18,10 @@ object Notices {
     )
 
     val all = listOf(
-        Notice("sherpa-onnx 1.13.8", "Speech recognition on the phone (Parakeet) and the voiceprint",
+        Notice("sherpa-onnx 2.0.1", "Speech recognition on the phone (Parakeet), the voiceprint and VoxLock",
             "Apache License 2.0", "k2-fsa", "https://github.com/k2-fsa/sherpa-onnx", licenseAsset = "apache-2.0.txt"),
+        Notice("VoxLock", "Keeps your voice and removes other voices (Voice experiments)",
+            "Apache License 2.0", "Arbaz Siddiqui", "https://github.com/arbazsiddiqui/voxlock", licenseAsset = "apache-2.0.txt"),
         Notice("ONNX Runtime", "Runs the speech models (inside sherpa-onnx)",
             "MIT License", "Copyright (c) Microsoft Corporation", "https://github.com/microsoft/onnxruntime", licenseAsset = "mit-onnxruntime.txt"),
         Notice("Silero VAD", "Tells speech from silence (the voiceprint and \"Only my voice\")",

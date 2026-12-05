@@ -704,6 +704,12 @@
     <string name="corpus_delete_title">Delete the saved audio?</string>
     <string name="corpus_delete_text">%1$s in %2$d recordings is deleted for good.</string>
     <string name="corpus_delete_yes">Delete</string>
+    <string name="voxlock">Isolate my voice (VoxLock)</string>
+    <string name="voxlock_summary">Takes other voices out of the audio itself, even while they talk over you, before speech recognition hears it. Keeps the voice in your voice sample. Runs on the phone; downloads 79 MB when turned on</string>
+    <string name="voxlock_summary_no_sample">Takes other voices out of the audio itself, even while they talk over you. With no voice sample yet, it keeps the first voice it hears; record your voiceprint again to save one. Runs on the phone; downloads 79 MB when turned on</string>
+    <string name="voxlock_downloading">Downloading, %1$d%%</string>
+    <string name="voxlock_checking">Checking the download</string>
+    <string name="voxlock_failed">Download failed: %1$s</string>
     <string name="speaker_check">Speaker check at the end</string>
     <string name="speaker_check_summary">When you stop, the recording goes to ElevenLabs with ten seconds of your voice sample in front, and only the words in your voice go to cleanup. Needs your ElevenLabs key; costs about one more transcription per dictation; finishing takes a few seconds longer, and nothing is cleaned at pauses</string>
     <string name="speaker_check_no_sample">Needs a voice sample: record your voiceprint again (Other voices › Voiceprint) and the sample is saved with it. Then, when you stop, only the words in your voice go to cleanup</string>
