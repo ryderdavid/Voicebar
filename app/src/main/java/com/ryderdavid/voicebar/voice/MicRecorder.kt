@@ -15,8 +15,12 @@ interface AudioSource {
     fun stop()
 }
 
-/** The phone's microphone via AudioRecord, read on its own thread. */
-class MicRecorder : AudioSource {
+/**
+ * The phone's microphone via AudioRecord, read on its own thread. [source] is Android's speech
+ * recognition input (the default, unprocessed) or, with "Phone call processing" on, the voice call
+ * input, where the phone's own noise suppression and microphone focusing apply (voicebar-332).
+ */
+class MicRecorder(private val source: Int = MediaRecorder.AudioSource.VOICE_RECOGNITION) : AudioSource {
     @Volatile private var running = false
     private var thread: Thread? = null
 
@@ -26,7 +30,7 @@ class MicRecorder : AudioSource {
         if (minBuffer <= 0) return false
         val record = runCatching {
             AudioRecord(
-                MediaRecorder.AudioSource.VOICE_RECOGNITION, SAMPLE_RATE,
+                source, SAMPLE_RATE,
                 AudioFormat.CHANNEL_IN_MONO, AudioFormat.ENCODING_PCM_16BIT, max(minBuffer, CHUNK_BYTES * 4)
             )
         }.getOrNull() ?: return false
@@ -74,6 +78,15 @@ class MicRecorder : AudioSource {
 
     companion object {
         const val SAMPLE_RATE = 16000
+
+        fun callProcessing(context: android.content.Context) =
+            com.ryderdavid.voicebar.Prefs.get(context).getBoolean(com.ryderdavid.voicebar.Prefs.MIC_CALL_PROCESSING, false)
+
+        /** The microphone as the settings choose it. */
+        fun forSettings(context: android.content.Context) = MicRecorder(
+            if (callProcessing(context)) MediaRecorder.AudioSource.VOICE_COMMUNICATION else MediaRecorder.AudioSource.VOICE_RECOGNITION)
+
+        fun sourceName(context: android.content.Context) = if (callProcessing(context)) "voice_communication" else "voice_recognition"
         const val CHUNK_BYTES = SAMPLE_RATE * 2 / 10 // 100 ms
 
         /** Loudness of samples in -1..1, on the same 0..1 scale as [level]. */
@@ -101,4 +114,14 @@ class MicRecorder : AudioSource {
             return ((db + 50) / 40).toFloat().coerceIn(0f, 1f)
         }
     }
+}
+
+/** The microphone as the settings choose it, chosen again at every start (the setting can change in between). */
+class LazyMic(private val context: android.content.Context) : AudioSource {
+    private var mic: MicRecorder? = null
+    override fun start(onChunk: (ByteArray) -> Unit, onLevel: (Float) -> Unit): Boolean {
+        mic?.stop()
+        return MicRecorder.forSettings(context).also { mic = it }.start(onChunk, onLevel)
+    }
+    override fun stop() { mic?.stop(); mic = null }
 }

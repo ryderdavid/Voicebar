@@ -678,6 +678,7 @@ private fun VoicePage(setup: SettingsActivity.Setup, refresh: () -> Unit, onBack
     val hasEleven = Secrets.has(context, Secrets.ELEVENLABS)
     val engineRows = EngineRows()
     val voiceprintRows = VoiceprintRows(openVoiceprint)
+    val experimentRows = VoiceExperimentRows()
 
     SettingsPage(stringResource(R.string.page_voice), onBack) {
         group(rows = listOf({
@@ -702,6 +703,7 @@ private fun VoicePage(setup: SettingsActivity.Setup, refresh: () -> Unit, onBack
             { SliderRow(stringResource(R.string.silence_timeout), stringResource(R.string.silence_timeout_summary), silence, Prefs.SILENCE_TIMEOUT_RANGE, { "$it s" }, onCommit = setSilence) },
         ))
         group(R.string.group_voiceprint, voiceprintRows)
+        group(R.string.group_experiments, experimentRows)
         group(R.string.group_commands, listOf(
             { SwitchRow(stringResource(R.string.voice_commands), stringResource(R.string.voice_commands_summary), commands, onChange = setCommands) },
             {

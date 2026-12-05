@@ -695,4 +695,18 @@
     <string name="apps_reset">Back to the suggestions</string>
     <string name="apps_reset_summary">Forget every choice you\'ve made here</string>
     <string name="apps_footnote">Home screens (launchers) count as search. Listening never starts by itself in a password box, and a switch back from Gboard\'s Voicebar button always listens. A box for numbers (a phone number, a code, a date) opens the number pad in every app, and never listens by itself. With a physical keyboard connected, the keyboard doesn\'t open.</string>
+    <!-- voicebar-332: voice isolation experiments -->
+    <string name="group_experiments">Voice experiments</string>
+    <string name="corpus_switch">Save my dictation audio</string>
+    <string name="corpus_switch_summary">Each dictation\'s audio, as the microphone heard it, is kept on the phone with what was heard and typed, to test voice isolation against. Only in Voicebar\'s own folder; nothing is sent anywhere. %1$s saved; stops at %2$d hours</string>
+    <string name="corpus_delete">Delete saved audio</string>
+    <string name="corpus_delete_summary">%1$d recordings</string>
+    <string name="corpus_delete_title">Delete the saved audio?</string>
+    <string name="corpus_delete_text">%1$s in %2$d recordings is deleted for good.</string>
+    <string name="corpus_delete_yes">Delete</string>
+    <string name="speaker_check">Speaker check at the end</string>
+    <string name="speaker_check_summary">When you stop, the recording goes to ElevenLabs with ten seconds of your voice sample in front, and only the words in your voice go to cleanup. Needs your ElevenLabs key; costs about one more transcription per dictation; finishing takes a few seconds longer, and nothing is cleaned at pauses</string>
+    <string name="speaker_check_no_sample">Needs a voice sample: record your voiceprint again (Other voices › Voiceprint) and the sample is saved with it. Then, when you stop, only the words in your voice go to cleanup</string>
+    <string name="mic_call">Phone call processing</string>
+    <string name="mic_call_summary">Record the way a phone call does, with the phone\'s own noise suppression, which favors the voice closest to the microphones. Off: the raw microphone, as speech recognition usually gets it</string>
 </resources>

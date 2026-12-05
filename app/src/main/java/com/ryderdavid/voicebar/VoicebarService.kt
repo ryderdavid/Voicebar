@@ -29,6 +29,7 @@ import com.ryderdavid.voicebar.voice.Transcriber
 import com.ryderdavid.voicebar.voice.LiveField
 import com.ryderdavid.voicebar.voice.LiveTyper
 import com.ryderdavid.voicebar.voice.MicRecorder
+import com.ryderdavid.voicebar.voice.LazyMic
 import com.ryderdavid.voicebar.voice.Infill
 import com.ryderdavid.voicebar.voice.CloudTypingSentenceModel
 import com.ryderdavid.voicebar.voice.ContextTypingCheck
@@ -118,7 +119,7 @@ class VoicebarService : InputMethodService(), Bar.Listener {
 
     private val dictation: DictationController by lazy {
         DictationController(
-            audio = MicRecorder(),
+            audio = com.ryderdavid.voicebar.voice.CorpusAudioSource(this, LazyMic(this)),
             // started by hand, whoever's talking at the phone first is taken as the user (Only my voice without a voiceprint)
             transcriberFactory = { pickTranscriber()?.let { com.ryderdavid.voicebar.voice.VoiceFilterTranscriber.wrap(this, it, firstVoice = !autoStartPending) } },
             cleanerFactory = {
@@ -127,6 +128,7 @@ class VoicebarService : InputMethodService(), Bar.Listener {
                 newCleaner(polish, forField = true)
             },
             finalizerFactory = { newFinalizer() },
+            speakerCheckFactory = { newSpeakerCheck() },
             ui = object : DictationController.Ui {
                 override fun onListening() {
                     // Gemma takes a few seconds to load: start now, so it's ready when the talking stops
@@ -187,6 +189,7 @@ class VoicebarService : InputMethodService(), Bar.Listener {
                     }.orEmpty()
                     val heard = heardAll ?: text
                     heardAll = null
+                    com.ryderdavid.voicebar.voice.VoiceCorpus.note(heard, text)
                     DictationHistory.of(this@VoicebarService).add(heard, Dictionary.of(this@VoicebarService).applySure(text).trim(), app)
                     bar?.dictations = DictationHistory.of(this@VoicebarService).all()
                     // what was heard, logged before it's cleared (it used to log the result twice)
@@ -3638,7 +3641,7 @@ class VoicebarService : InputMethodService(), Bar.Listener {
     /** Listens for what to fix: shown in the pill, never typed, never cleaned. */
     private val fixer: DictationController by lazy {
         DictationController(
-            audio = MicRecorder(),
+            audio = LazyMic(this),
             transcriberFactory = { pickTranscriber()?.let { com.ryderdavid.voicebar.voice.VoiceFilterTranscriber.wrap(this, it, firstVoice = true) } },
             cleanerFactory = { null },
             ui = object : DictationController.Ui {
@@ -3829,6 +3832,17 @@ class VoicebarService : InputMethodService(), Bar.Listener {
      * cursor), password fields and the voice filters (the recording would carry the voices they
      * keep out) stay on the usual path. Its text is checked against what was heard live.
      */
+    /** voicebar-332: the speaker check, when it's on and has what it needs. */
+    private fun newSpeakerCheck(): com.ryderdavid.voicebar.voice.SpeakerCheck? {
+        if (!Prefs.get(this).getBoolean(Prefs.SPEAKER_CHECK, false)) return null
+        val key = Secrets.get(this, Secrets.ELEVENLABS)?.takeIf { it.isNotBlank() }
+            ?: return null.also { AppLog.log("speaker", "not used: no ElevenLabs key") }
+        val sample = com.ryderdavid.voicebar.voice.VoiceReference.pcm(this)
+            ?: return null.also { AppLog.log("speaker", "not used: no voice sample (record the voiceprint again)") }
+        if (!com.ryderdavid.voicebar.voice.OfflineCleanup.online(this)) return null.also { AppLog.log("speaker", "not used: no connection") }
+        return com.ryderdavid.voicebar.voice.SpeakerCheck(key, sample, http.newBuilder().callTimeout(20, TimeUnit.SECONDS).build())
+    }
+
     private fun newFinalizer(): com.ryderdavid.voicebar.voice.AudioFinalizer? {
         val prefs = Prefs.get(this)
         if (!prefs.getBoolean(Prefs.ASSEMBLYAI_DICTATION, Prefs.DEFAULT_ASSEMBLYAI_DICTATION)) return null

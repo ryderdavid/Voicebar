@@ -77,6 +77,14 @@ object Prefs {
     const val CHILD_FILTER_STRENGTH = "child_filter_strength"
     const val VOICEPRINT = "voiceprint_on"
     const val VOICEPRINT_STRENGTH = "voiceprint_strength"
+    /** voicebar-332 experiments: save each dictation's audio on the phone (VoiceCorpus). */
+    const val SAVE_AUDIO = "save_dictation_audio"
+    /** voicebar-332: record from the voice call input (the phone's noise suppression) instead of the raw one. */
+    const val MIC_CALL_PROCESSING = "mic_call_processing"
+    /** voicebar-332: VoxLock pulls the user's voice out of the audio before recognition. */
+    const val VOXLOCK = "voxlock_on"
+    /** voicebar-332: at the end, the recording goes to ElevenLabs with the voice sample, and only the user's words are kept. */
+    const val SPEAKER_CHECK = "speaker_check_on"
 
     const val TIPS = "tips_on"
     const val DEFAULT_TIPS = true

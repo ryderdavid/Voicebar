@@ -175,7 +175,7 @@ fun VoiceprintPage(onBack: () -> Unit) {
                 host.check(th) { s, me -> check = Check(s, if (s == null) null else me, th) }
             }
             override fun stopCheck() { host.stopCheck(); check = null }
-            override fun forget() { host.stopCheck(); check = null; Voiceprint.forget(context); has = false; rec = Rec.Idle }
+            override fun forget() { host.stopCheck(); check = null; Voiceprint.forget(context); com.ryderdavid.voicebar.voice.VoiceReference.forget(context); has = false; rec = Rec.Idle }
         }
     }
     VoiceprintScreen(VoiceprintState(model, has, rec, check), actions, onBack)
@@ -200,6 +200,8 @@ private class Host(private val context: android.content.Context) {
             en = Enrollment(speech!!, embed = { Voiceprint.Engine.embed(context, it) })
         }
         var done = false
+        // the raw audio too, kept as the voice sample (voicebar-332)
+        val raw = java.io.ByteArrayOutputStream()
         val finish = {
             w.execute {
                 if (done) return@execute
@@ -212,6 +214,7 @@ private class Host(private val context: android.content.Context) {
                 Voiceprint.Engine.done()
                 val out = if (result == null) Rec.Short else {
                     Voiceprint.save(context, result.first)
+                    com.ryderdavid.voicebar.voice.VoiceReference.save(context, raw.toByteArray())
                     Rec.Done(noisy = result.second < 0.6f)
                 }
                 main.post { onDone(out) }
@@ -223,6 +226,7 @@ private class Host(private val context: android.content.Context) {
                 w.execute {
                     val e = en ?: return@execute
                     if (done) return@execute
+                    if (raw.size() < com.ryderdavid.voicebar.voice.VoiceReference.MAX_SECONDS * MicRecorder.SAMPLE_RATE * 2) raw.write(pcm)
                     e.accept(com.ryderdavid.voicebar.voice.pcmToFloats(pcm))
                     val s = e.seconds
                     main.post { if (!done) onProgress(s) }
