@@ -84,10 +84,11 @@ class OpenAICleaner(
     /** One request: the cleaned text, or null with [problem] set and whether asking again may help. */
     private fun once(cleaned: String, raw: String, paused: Boolean): Pair<String?, Boolean> {
         val aroundNow = around()
+        val screenNow = screen()
         val request = Request.Builder()
             .url("$baseUrl/v1/responses")
             .header("Authorization", "Bearer $apiKey")
-            .post(OpenAICleanupRequest.body(cleaned, raw, model, dictionary(), screen(), children(), aroundNow, paused = paused, sending = !paused && sending())
+            .post(OpenAICleanupRequest.body(cleaned, raw, model, dictionary(), screenNow, children(), aroundNow, paused = paused, sending = !paused && sending())
                 .toRequestBody("application/json".toMediaType()))
             .build()
         return client.newCall(request).execute().use { response ->
@@ -105,6 +106,7 @@ class OpenAICleaner(
             }
             val reply = body?.let(OpenAICleanupRequest::text)
             val parsed = reply?.let { ClaudeCleanupRequest.cleanedReply(it, cleaned, raw, aroundNow) }
+                ?.let { ClaudeCleanupRequest.keepSpoken(it, cleaned, raw, screenNow, aroundNow, service) }
             val rejected = parsed?.let { ClaudeCleanupRequest.rejection(it, cleaned, raw, service) }
             when {
                 parsed == null -> { problem = "ChatGPT's reply wasn't the cleaned text"; notUsed(body); null to true }

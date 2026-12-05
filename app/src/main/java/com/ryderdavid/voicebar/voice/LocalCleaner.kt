@@ -43,6 +43,7 @@ class LocalCleaner(
         val reply = r.text
         if (reply == null) { problem = r.problem; return null }
         val parsed = ClaudeCleanupRequest.cleanedReply(reply, cleaned, raw)
+            ?.let { ClaudeCleanupRequest.keepSpoken(it, cleaned, raw, screenNow, null, SERVICE) }
         // no finish reason from the phone's model: a reply cut at maxOutput is caught by what it left out
         val rejected = parsed?.let { ClaudeCleanupRequest.rejection(it, cleaned, raw, SERVICE) }
         return when {

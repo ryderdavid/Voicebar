@@ -131,7 +131,7 @@ object ScreenContext {
     private val COMMON_CAPS = setOf("ok", "am", "pm", "us", "it", "a", "i", "id", "tv", "lol", "omg", "btw", "fyi", "asap", "eta", "faq", "new", "gif", "url", "pdf", "edt", "pdt", "mst", "est", "pst", "utc")
 
     /** Everyday words and app chrome that are often capitalized but aren't names. */
-    private val COMMON = """
+    internal val COMMON = """
         the a an i i'm i've i'll i'd im ive ill id me my mine we our us you your yours he him his she her hers they them their it its
         this that these those there here what when where why who whom whose which how yes no not ok okay sure yeah yep nope hey hi hello
         thanks thank please sorry good great nice cool awesome love lol haha and or but so if then because also just only really very
