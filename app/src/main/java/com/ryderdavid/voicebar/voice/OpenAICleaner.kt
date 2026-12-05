@@ -107,6 +107,7 @@ class OpenAICleaner(
             val reply = body?.let(OpenAICleanupRequest::text)
             val parsed = reply?.let { ClaudeCleanupRequest.cleanedReply(it, cleaned, raw, aroundNow) }
                 ?.let { ClaudeCleanupRequest.keepSpoken(it, cleaned, raw, screenNow, aroundNow, service) }
+                ?.let { ClaudeCleanupRequest.restoreCleaned(it, cleaned, raw, service) }
             val rejected = parsed?.let { ClaudeCleanupRequest.rejection(it, cleaned, raw, service) }
             when {
                 parsed == null -> { problem = "ChatGPT's reply wasn't the cleaned text"; notUsed(body); null to true }

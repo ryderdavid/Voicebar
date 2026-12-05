@@ -1199,12 +1199,14 @@ private fun LogsPage(onBack: () -> Unit) {
     var version by remember { mutableIntStateOf(0) }
     // Android's log: warnings and errors unless asked for everything (the rest is window chatter)
     var everything by rememberSaveable { mutableStateOf(false) }
+    // the last five minutes, or every Voicebar event saved on the phone (voicebar-m2q)
+    var all by rememberSaveable { mutableStateOf(false) }
     val header = "Voicebar ${BuildConfigCompat.versionName(context)} · Android ${android.os.Build.VERSION.RELEASE} · ${android.os.Build.MODEL}"
-    androidx.compose.runtime.LaunchedEffect(version, everything) {
+    androidx.compose.runtime.LaunchedEffect(version, everything, all) {
         report = null
         report = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
             // the last crash too: the events and Android's log only cover the process running now
-            AppLog.report(header, everything) + (CrashLog.last(context)?.let { "\n\n== Last crash ==\n$it" } ?: "")
+            AppLog.report(header, everything, all) + (CrashLog.last(context)?.let { "\n\n== Last crash ==\n$it" } ?: "")
         }
     }
     SettingsPage(stringResource(R.string.page_logs), onBack) {
@@ -1224,6 +1226,12 @@ private fun LogsPage(onBack: () -> Unit) {
                     label = { Text(stringResource(R.string.log_level_warnings)) })
                 androidx.compose.material3.FilterChip(selected = everything, onClick = { everything = true },
                     label = { Text(stringResource(R.string.log_level_everything)) })
+            }
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth().padding(bottom = 12.dp)) {
+                androidx.compose.material3.FilterChip(selected = !all, onClick = { all = false },
+                    label = { Text(stringResource(R.string.log_span_recent)) })
+                androidx.compose.material3.FilterChip(selected = all, onClick = { all = true },
+                    label = { Text(stringResource(R.string.log_span_saved)) })
             }
         }
         item {

@@ -18,3 +18,20 @@ class AppLogTest {
         assertTrue(AppLog.excerpt("hello there", 5).startsWith("\"hello…\""))
     }
 }
+
+/** voicebar-m2q: lines are saved too, so they outlast the five minutes. */
+class AppLogSavedTest {
+    @Test fun linesAreSavedAndReadBackOldestFirst() {
+        val dir = kotlin.io.path.createTempDirectory("applog").toFile()
+        AppLog.attach(dir)
+        AppLog.clear()
+        AppLog.log("cleanup", "first")
+        AppLog.log("cleanup", "second")
+        val saved = AppLog.saved()
+        assertTrue(saved.indexOf("cleanup: first") in 0 until saved.indexOf("cleanup: second"), saved)
+        assertTrue(AppLog.report("h", all = true).contains("== Voicebar events (saved) =="))
+        AppLog.clear()
+        assertFalse(AppLog.saved().contains("first"))
+        dir.deleteRecursively()
+    }
+}
