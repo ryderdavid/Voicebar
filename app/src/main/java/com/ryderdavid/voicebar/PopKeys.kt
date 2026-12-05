@@ -857,7 +857,7 @@ class PopKeys(private val host: Host) {
                 else if (t.useCapturedChoice) t.stripChoice?.let { host.haptic(HapticFeedbackConstants.KEYBOARD_TAP); host.suggest(it) }
                 else suggestions.getOrNull(slotWord(t.slot))?.let { host.haptic(HapticFeedbackConstants.KEYBOARD_TAP); host.suggest(it) }
             }
-            t.choices != null -> t.choices?.getOrNull(t.hot)?.let { typeChar(it) }
+            t.choices != null -> t.choices?.getOrNull(t.hot)?.let { typeChar(it); backToLetters(it) }
             t.pageFrom != null -> pageSlid(t, x, y)
             t.done || t.sliding -> Unit
             t.key?.kind == Kind.SPACE && isFlick(t, x, y, time) -> flickWord(t)?.let {
@@ -1544,7 +1544,7 @@ class PopKeys(private val host: Host) {
         if (searching && k.kind == Kind.SPACE) { typeChar(" "); return }
         if (searching && k.kind == Kind.ENTER) { endEmojiSearch(); return }
         when (k.kind) {
-            Kind.CHAR -> typeChar(if (upper) k.label.uppercase() else k.label, t?.takeIf { k.isLetter() }?.let { evidence(it, k) })
+            Kind.CHAR -> { typeChar(if (upper) k.label.uppercase() else k.label, t?.takeIf { k.isLetter() }?.let { evidence(it, k) }); backToLetters(k.label) }
             Kind.SPACE -> {
                 val tap = t?.let { evidence(it, k) }
                 if (tap == null) host.type(" ") else host.typeTap(" ", tap)
@@ -1558,6 +1558,16 @@ class PopKeys(private val host: Host) {
             Kind.EMOJI_TAB -> emojiJump(k.label)
             Kind.BACK, Kind.SPACER -> Unit
         }
+    }
+
+    /**
+     * A symbol typed on ?123 or =\< goes straight back to the letters, as one symbol is all most
+     * messages want there. Digits stay, so a number types in one go.
+     */
+    private fun backToLetters(typed: String) {
+        if ((page != Page.NUMBERS && page != Page.SYMBOLS) || typed.all { it.isDigit() }) return
+        page = Page.LETTERS
+        build()
     }
 
     private fun evidence(t: Touch, k: Key): TapEvidence? {
@@ -2429,8 +2439,8 @@ class PopKeys(private val host: Host) {
         const val FLING_EASE = 0.95f
         const val FLING_STOP_DP_PER_MS = 0.02f
         /** ⇧'s and ⌫'s edges that belong to the letters: the top share of their height, the inner share of their width. */
-        const val FN_EDGE_TOP = 0.3f
-        const val FN_EDGE_SIDE = 0.25f
+        const val FN_EDGE_TOP = 0.12f
+        const val FN_EDGE_SIDE = 0.1f
         /** Space held this long without moving opens the cursor pad. */
         const val SPACE_HOLD_MS = 450L
         /** The cursor pad, as the voice bar's: held still this long it selects; a column and a line per this far. */
@@ -2449,7 +2459,7 @@ class PopKeys(private val host: Host) {
         /** A tap within this much of a letter's width (and height) from its middle is always that letter. */
         const val TAP_CORE = 0.35f
         /** Space keeps this much either side of the middle of its height; only its upper edge is weighed against the letters. */
-        const val SPACE_CORE = 0.25f
+        const val SPACE_CORE = 0.35f
         /** Letters whose edge is within this many key widths of a tap are weighed for it. */
         const val TAP_REACH_KEYS = 0.5f
         /** The spread of taps aimed at a key, as a fraction of its width (and height). */

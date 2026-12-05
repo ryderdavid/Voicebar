@@ -292,27 +292,29 @@ class PopKeysTest {
         assertEquals(listOf("9"), out)
     }
 
-    @Test fun heldSymbolKeepsTheNumbersPageAfterSelectingItsAlternate() {
+    @Test fun aHeldSymbolsAlternateAlsoGoesBackToTheLetters() {
         tap("?123")
         val (x, y) = center(keys.testKey("!")!!)
         keys.down(0, x, y); elapse(); keys.up(0, x, y)
         assertEquals(listOf("¡"), out)
-        assertEquals(PopKeys.Page.NUMBERS, keys.page)
+        assertEquals(PopKeys.Page.LETTERS, keys.page)
     }
 
-    @Test fun tappedSymbolsKeepTheirPageUntilAbc() {
+    /** A symbol tapped on either symbol page goes straight back to the letters; ABC still does too. */
+    @Test fun aTappedSymbolGoesStraightBackToTheLetters() {
         tap("?123")
-        tap("$"); tap("?")
-        assertEquals(PopKeys.Page.NUMBERS, keys.page)
-        tap("=\\<")
-        tap("€"); tap(">")
-        assertEquals(PopKeys.Page.SYMBOLS, keys.page)
-        tap("ABC")
+        tap("$")
         assertEquals(PopKeys.Page.LETTERS, keys.page)
-        tap("a")
-        assertEquals(listOf("$", "?", "€", ">", "a"), out)
+        tap("?123"); tap("=\\<")
+        tap("€")
+        assertEquals(PopKeys.Page.LETTERS, keys.page)
+        tap("?123"); tap(",")
+        assertEquals(PopKeys.Page.LETTERS, keys.page)
+        assertEquals(listOf("$", "€", ","), out)
         tap("?123"); tap("ABC")
         assertEquals(PopKeys.Page.LETTERS, keys.page)
+        tap("a")
+        assertEquals(listOf("$", "€", ",", "a"), out)
     }
 
     @Test fun backspaceDeletesOnTheWayDownAndRepeatsWhileHeld() {
@@ -793,13 +795,19 @@ class PopKeysTest {
         val back = keys.testKind(PopKeys.Kind.BACK)!!
         val a = keys.testKey("a")!!; val l = keys.testKey("l")!!
         fun tapAt(x: Float, y: Float) { keys.down(0, x, y); keys.up(0, x, y) }
-        // low on a (into ⇧'s top), low on l (into ⌫'s top)
-        tapAt(a.centerX(), shift.top + shift.height() * 0.15f)
-        tapAt(l.centerX(), back.top + back.height() * 0.15f)
-        // wide of z (into ⇧'s inner side), wide of m (into ⌫'s inner side)
-        tapAt(shift.right - shift.width() * 0.1f, shift.centerY())
-        tapAt(back.left + back.width() * 0.1f, back.centerY())
+        // low on a (into ⇧'s top), low on l (into ⌫'s top): only the thin top band
+        tapAt(a.centerX(), shift.top + shift.height() * 0.06f)
+        tapAt(l.centerX(), back.top + back.height() * 0.06f)
+        // wide of z (into ⇧'s inner side), wide of m (into ⌫'s inner side): only the thin inner band
+        tapAt(shift.right - shift.width() * 0.05f, shift.centerY())
+        tapAt(back.left + back.width() * 0.05f, back.centerY())
         assertEquals(listOf("a", "l", "z", "m"), out)
+        // voicebar-ado: past those thin bands, ⇧ and ⌫ are themselves (they used to give up 30% and 25%)
+        tapAt(back.left + back.width() * 0.2f, back.centerY())
+        assertEquals("DELETE", out.last())
+        tapAt(l.centerX(), back.top + back.height() * 0.2f)
+        assertEquals("DELETE", out.last())
+        out.clear()
         // their middles are still ⇧ and ⌫
         tapAt(shift.centerX() - shift.width() * 0.1f, shift.bottom - shift.height() * 0.3f)
         assertEquals(PopKeys.Shift.ONCE, keys.shift)
@@ -1041,14 +1049,13 @@ class PopKeysTest {
         keys.up(0, x1, y1)
     }
 
-    @Test fun slidingFromPageKeysToSymbolsKeepsEachDestinationPage() {
+    @Test fun slidingFromAPageKeyToASymbolTypesItAndGoesBackToTheLetters() {
         slideFromPageKey("?123", PopKeys.Page.NUMBERS, "!")
-        assertEquals(PopKeys.Page.NUMBERS, keys.page)
+        assertEquals(PopKeys.Page.LETTERS, keys.page)
+        tap("?123")
         slideFromPageKey("=\\<", PopKeys.Page.SYMBOLS, "€")
-        assertEquals(PopKeys.Page.SYMBOLS, keys.page)
-        slideFromPageKey("?123", PopKeys.Page.NUMBERS, "$")
-        assertEquals(PopKeys.Page.NUMBERS, keys.page)
-        assertEquals(listOf("!", "€", "$"), out)
+        assertEquals(PopKeys.Page.LETTERS, keys.page)
+        assertEquals(listOf("!", "€"), out)
     }
 
     @Test fun slidingToADigitStillTypesItAndReturnsToTheSourcePage() {
