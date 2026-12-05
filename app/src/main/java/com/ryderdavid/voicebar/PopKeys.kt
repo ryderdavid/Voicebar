@@ -110,7 +110,7 @@ class PopKeys(private val host: Host) {
     /** A field for numbers, by what it takes: its number pad's extra keys differ. */
     enum class Pad { NUMBER, PHONE, DATETIME }
     enum class Shift { OFF, ONCE, LOCK }
-    enum class Kind { CHAR, SHIFT, BACK, ENTER, PAGE, SPACE, SPACER, MENU, HAND_FULL, HAND_MOVE, EMOJI_TAB, CLEAN }
+    enum class Kind { CHAR, SHIFT, BACK, ENTER, PAGE, SPACE, SPACER, MENU, HAND_FULL, HAND_MOVE, EMOJI_TAB }
     /** The cleanup key: not there, ready for a tap, or its cleanup under way. */
     enum class Clean { OFF, READY, BUSY }
     enum class Hand { LEFT, RIGHT }
@@ -197,19 +197,22 @@ class PopKeys(private val host: Host) {
         set(v) { if (field == v) return; field = v; host.invalidate() }
 
     /**
-     * voicebar-bw3: after typing pauses, the space bar gives up its right end to the cleanup key.
-     * The keys aren't rebuilt under a finger: a change waits until every finger is up.
+     * voicebar-bw3: after typing pauses, the cleanup key (a wand) sits in the suggestion row just left
+     * of the microphone, a dead gap between them so a tap meant for one never lands on the other. The
+     * suggestions make room for it; that waits until every finger is up.
      */
     var clean = Clean.OFF
         set(v) {
             if (field == v) return
             val relayout = (field == Clean.OFF) != (v == Clean.OFF)
             field = v
-            if (relayout) { if (touches.isEmpty()) build() else cleanLayoutPending = true }
+            if (relayout) { if (touches.isEmpty()) relayoutForClean() else cleanLayoutPending = true }
             host.invalidate()
         }
     private var cleanLayoutPending = false
-    private val cleanShown get() = clean != Clean.OFF && page == Page.LETTERS
+    private val cleanShown get() = clean != Clean.OFF && !searching &&
+        (page == Page.LETTERS || page == Page.NUMBERS || page == Page.SYMBOLS)
+    private fun relayoutForClean() { cleanLayoutPending = false; if (!card.isEmpty) layout(card) }
 
     /** The field's action (EditorInfo.IME_ACTION_*), for ↵'s icon. */
     var enterAction = EditorInfo.IME_ACTION_UNSPECIFIED
@@ -267,6 +270,9 @@ class PopKeys(private val host: Host) {
     private val handle = RectF()
     private val strip = RectF()
     private val voiceButton = RectF()
+    /** The cleanup key ([clean]) and, around it, the dead room that keeps it apart from its neighbors. */
+    private val cleanButton = RectF()
+    private val cleanDead = RectF()
     private val slots = List(3) { RectF() }
     /** The cursor pad's chips (select all, cut, copy, paste, delete) and the pad, on [Page.CURSOR]. */
     private val padChips = List(5) { RectF() }
@@ -298,16 +304,13 @@ class PopKeys(private val host: Host) {
         val enter = Key(Kind.ENTER, "↵", flex = 1.5f)
         val space = Key(Kind.SPACE, " ", flex = 4f)
         val menu = Key(Kind.MENU, "menu", flex = 1.2f)
-        cleanLayoutPending = false
-        // the cleanup key takes the space bar's right end, the row otherwise as it was
-        val spaceAndClean = if (cleanShown) listOf(Key(Kind.SPACE, " ", flex = 4f - CLEAN_FLEX), Key(Kind.CLEAN, "clean", flex = CLEAN_FLEX)) else listOf(space)
         rows = when (page) {
             Page.LETTERS -> listOf(
                 chars("qwertyuiop", "1234567890"),
                 // Gboard's held symbols (its "long press for symbols"), hinted in each key's corner
                 listOf(Key(Kind.SPACER, "", flex = 0.5f)) + chars("asdfghjkl", "@#\$_&-+()") + Key(Kind.SPACER, "", flex = 0.5f),
                 listOf(Key(Kind.SHIFT, "⇧", flex = 1.5f)) + chars("zxcvbnm", "*\"':;!?") + back,
-                listOf(Key(Kind.PAGE, "?123", flex = 1.3f, to = if (pad != null) Page.PAD else Page.NUMBERS), menu, Key(Kind.CHAR, ",")) + spaceAndClean + listOf(Key(Kind.CHAR, "."), enter),
+                listOf(Key(Kind.PAGE, "?123", flex = 1.3f, to = if (pad != null) Page.PAD else Page.NUMBERS), menu, Key(Kind.CHAR, ","), space, Key(Kind.CHAR, "."), enter),
             )
             // a phone-style pad: big digits in three columns, the field's few other characters at the
             // sides, and ABC for anything else
@@ -369,7 +372,12 @@ class PopKeys(private val host: Host) {
         // the handle takes touches all the way across; the suggestions stay over the keys
         handle.set(card.left, card.top, card.right, card.top + host.dp(HANDLE_DP))
         voiceButton.set(keysRight - host.dp(48f), handle.bottom, keysRight, handle.bottom + host.dp(STRIP_DP))
-        strip.set(keysLeft, handle.bottom, voiceButton.left, voiceButton.bottom)
+        if (cleanShown) {
+            val right = voiceButton.left - host.dp(CLEAN_GAP_DP)
+            cleanButton.set(right - host.dp(CLEAN_DP), voiceButton.top, right, voiceButton.bottom)
+            cleanDead.set(cleanButton.left - host.dp(CLEAN_STRIP_GAP_DP), voiceButton.top, voiceButton.left, voiceButton.bottom)
+        } else { cleanButton.setEmpty(); cleanDead.setEmpty() }
+        strip.set(keysLeft, handle.bottom, if (cleanShown) cleanDead.left else voiceButton.left, voiceButton.bottom)
         val sw = strip.width() / 3
         for (i in 0..2) slots[i].set(strip.left + i * sw, strip.top, strip.left + (i + 1) * sw, strip.bottom)
         val top = strip.bottom + host.dp(4f)
@@ -453,6 +461,8 @@ class PopKeys(private val host: Host) {
         /** When the finger came down: a quick flick right on Space puts in the next word. */
         var downAt = 0L
         var onHandle = false
+        /** On the cleanup key. */
+        var onClean = false
         /** The handle held still: it's the resize grip, and the height it started from and where. */
         var resizing = false
         var h0 = 0f
@@ -717,6 +727,12 @@ class PopKeys(private val host: Host) {
                 if (t.emojiCell?.emoji?.tones == true) host.post(t.hold, HOLD_MS)
             }
             page == Page.EMOJI && y < emojiGrid.top -> Unit
+            cleanShown && cleanButton.contains(x, y) -> {
+                t.onClean = true
+                if (clean == Clean.READY) host.haptic(HapticFeedbackConstants.KEYBOARD_TAP)
+            }
+            // the room around it does nothing, so a near miss isn't a cleanup or a dictation
+            cleanShown && cleanDead.contains(x, y) -> t.done = true
             voiceButton.contains(x.coerceIn(keysLeft, keysRight - 0.5f), y) && !inRoom(x) -> {
                 t.onVoice = true
                 host.haptic(HapticFeedbackConstants.KEYBOARD_TAP)
@@ -864,6 +880,7 @@ class PopKeys(private val host: Host) {
             t.onPad -> padUp(t)
             t.onEmoji -> emojiUp(t, x, y)
             t.chip >= 0 -> if (padChips[t.chip].contains(x, y)) chipTap(t.chip)
+            t.onClean -> if (clean == Clean.READY && cleanButton.contains(x, y)) host.cleanup()
             t.onVoice -> if (!inRoom(x) && voiceButton.contains(x.coerceIn(keysLeft, keysRight - 0.5f), y)) host.voice()
             t.swiping -> { t.path += Triple(x, y, time); sendSwipe(t) }
             t.resizing -> resizeTo(t, screenY, done = true)
@@ -890,7 +907,7 @@ class PopKeys(private val host: Host) {
             else -> t.key?.let { commit(it, t) }
         }
         finishSpace(t)
-        if (cleanLayoutPending && touches.isEmpty()) build()
+        if (cleanLayoutPending && touches.isEmpty()) relayoutForClean()
         host.invalidate()
     }
 
@@ -922,7 +939,7 @@ class PopKeys(private val host: Host) {
         for (t in touches.values) { host.cancel(t.hold); host.cancel(t.repeat) }
         for (t in touches.values) finishSpace(t)
         touches.clear()
-        if (cleanLayoutPending) build()
+        if (cleanLayoutPending) relayoutForClean()
         if (padFingers.isNotEmpty()) { host.cancel(padHold); padFingers.clear(); padTouch = -1; padArrow = null; padSelecting = false; host.stickEnd() }
         previousOrdinaryDown = null
         host.cancel(settle)
@@ -1580,7 +1597,6 @@ class PopKeys(private val host: Host) {
             Kind.HAND_FULL -> { hand = null; host.handChanged(null) }
             Kind.HAND_MOVE -> { val to = if (hand == Hand.LEFT) Hand.RIGHT else Hand.LEFT; hand = to; host.handChanged(to) }
             Kind.EMOJI_TAB -> emojiJump(k.label)
-            Kind.CLEAN -> if (clean == Clean.READY) host.cleanup()
             Kind.BACK, Kind.SPACER -> Unit
         }
     }
@@ -1800,6 +1816,11 @@ class PopKeys(private val host: Host) {
         canvas.drawArc(cx - 6 * d, cy - 6 * d, cx + 6 * d, cy + 6 * d, 0f, 180f, false, stroke)
         canvas.drawLine(cx, cy + 6 * d, cx, cy + 10 * d, stroke)
         canvas.drawLine(cx - 4 * d, cy + 10 * d, cx + 4 * d, cy + 10 * d, stroke)
+        // the cleanup key: the wand in the mic's ink, faded while its cleanup is under way
+        if (cleanShown && !cleanButton.isEmpty) {
+            fill.color = alpha(pal.onCardinal, alIn * morphFade() * if (clean == Clean.BUSY) 0.4f else 1f)
+            Icons.draw(canvas, Icons.Glyph.AUTO_FIX, cleanButton.centerX(), cleanButton.centerY(), host.dp(22f), fill)
+        }
         val al = alIn * morphFade()
         if (searching) { drawEmojiSearchStrip(canvas, pal, al); return }
         offer?.let { drawOffer(canvas, pal, al, it); return }
@@ -2114,11 +2135,6 @@ class PopKeys(private val host: Host) {
             }
             Kind.HAND_FULL -> drawFullWidth(canvas, r.centerX(), r.centerY(), c)
             Kind.HAND_MOVE -> drawMove(canvas, r.centerX(), r.centerY(), c, if (hand == Hand.LEFT) 1f else -1f)
-            // the cleanup key: the wand, faded while its cleanup is under way
-            Kind.CLEAN -> {
-                fill.color = if (clean == Clean.BUSY) alpha(c, 0.4f) else c
-                Icons.draw(canvas, Icons.Glyph.AUTO_FIX, r.centerX(), r.centerY(), host.dp(22f), fill)
-            }
             Kind.SPACER, Kind.EMOJI_TAB -> Unit
         }
     }
@@ -2304,6 +2320,7 @@ class PopKeys(private val host: Host) {
         rows.flatten().firstOrNull { it.label == label && it.kind != Kind.SPACER }?.rect
     @androidx.annotation.VisibleForTesting internal fun testKind(kind: Kind): RectF? = rows.flatten().firstOrNull { it.kind == kind }?.rect
     @androidx.annotation.VisibleForTesting internal val testVoiceButton get() = RectF(voiceButton)
+    @androidx.annotation.VisibleForTesting internal val testCleanButton get() = RectF(cleanButton)
     @androidx.annotation.VisibleForTesting internal fun testSlot(i: Int): RectF = slots[i]
     @androidx.annotation.VisibleForTesting internal fun testEmojiSearch(): RectF = RectF(emojiSearch)
     @androidx.annotation.VisibleForTesting internal val testEmojiQuery get() = emojiQuery
@@ -2473,8 +2490,11 @@ class PopKeys(private val host: Host) {
         const val FN_EDGE_SIDE = 0.1f
         /** Space held this long without moving opens the cursor pad. */
         const val SPACE_HOLD_MS = 450L
-        /** How much of the space bar's width the cleanup key takes ([clean]). */
-        const val CLEAN_FLEX = 1.2f
+        /** The cleanup key's width, and the dead gap between it and the microphone (a tap there does nothing). */
+        const val CLEAN_DP = 44f
+        const val CLEAN_GAP_DP = 20f
+        /** The smaller dead gap between the cleanup key and the suggestions. */
+        const val CLEAN_STRIP_GAP_DP = 8f
         /** The cursor pad, as the voice bar's: held still this long it selects; a column and a line per this far. */
         const val PAD_HOLD_MS = 350L
         const val PAD_COL_DP = 8f

@@ -33,29 +33,31 @@ class CleanKeyTest {
             override fun menu(anchor: RectF) {}
             override fun gboard() {}
             override fun cleanup() { out += "cleanup" }
+            override fun voice() { out += "voice" }
         })
         keys.layout(RectF(0f, -230f, 440f, 50f))
     }
 
     private fun tapAt(r: RectF) { keys.down(0, r.centerX(), r.centerY()); keys.up(0, r.centerX(), r.centerY()) }
 
-    @Test fun theKeyTakesTheSpaceBarsRightEnd() {
-        val space = RectF(assertNotNull(keys.testKind(PopKeys.Kind.SPACE)))
-        assertNull(keys.testKind(PopKeys.Kind.CLEAN))
+    @Test fun theKeySitsLeftOfTheMicWithDeadRoomBetween() {
+        val strip = RectF(keys.testSlot(2))
+        val mic = keys.testVoiceButton
+        assertTrue(keys.testCleanButton.isEmpty)
         keys.clean = PopKeys.Clean.READY
-        val shorter = assertNotNull(keys.testKind(PopKeys.Kind.SPACE))
-        val clean = assertNotNull(keys.testKind(PopKeys.Kind.CLEAN))
-        // (one more gap in the row: the keys beside it move by under a gap)
-        assertEquals(space.left, shorter.left, 3f)
-        assertTrue(shorter.right < space.right && clean.left >= shorter.right && clean.right <= space.right + 3f)
+        val clean = keys.testCleanButton
+        assertEquals(mic.top, clean.top)
+        assertTrue(clean.right <= mic.left - 20f, "at least 20 dp between the wand and the mic")
+        assertTrue(keys.testSlot(2).right <= clean.left - 8f, "the suggestions make room, with a gap")
+        assertTrue(keys.testSlot(2).right < strip.right)
         keys.clean = PopKeys.Clean.OFF
-        assertEquals(space.right, assertNotNull(keys.testKind(PopKeys.Kind.SPACE)).right, 0.5f)
-        assertNull(keys.testKind(PopKeys.Kind.CLEAN))
+        assertTrue(keys.testCleanButton.isEmpty)
+        assertEquals(strip.right, keys.testSlot(2).right, 0.5f)
     }
 
     @Test fun aTapCleansOnlyWhenReady() {
         keys.clean = PopKeys.Clean.READY
-        val clean = RectF(assertNotNull(keys.testKind(PopKeys.Kind.CLEAN)))
+        val clean = keys.testCleanButton
         tapAt(clean)
         assertEquals(listOf("cleanup"), out)
         keys.clean = PopKeys.Clean.BUSY
@@ -63,20 +65,33 @@ class CleanKeyTest {
         assertEquals(listOf("cleanup"), out)
     }
 
-    @Test fun theKeysArentRebuiltUnderAFinger() {
-        val space = RectF(assertNotNull(keys.testKind(PopKeys.Kind.SPACE)))
-        keys.down(0, space.right - 5f, space.centerY())
+    @Test fun aTapBetweenTheWandAndTheMicDoesNothing() {
         keys.clean = PopKeys.Clean.READY
-        assertNull(keys.testKind(PopKeys.Kind.CLEAN))
-        keys.up(0, space.right - 5f, space.centerY())
-        assertEquals(listOf("type: "), out)
-        assertNotNull(keys.testKind(PopKeys.Kind.CLEAN))
+        val clean = keys.testCleanButton; val mic = keys.testVoiceButton
+        val between = (clean.right + mic.left) / 2
+        keys.down(0, between, clean.centerY()); keys.up(0, between, clean.centerY())
+        val left = clean.left - 4f
+        keys.down(0, left, clean.centerY()); keys.up(0, left, clean.centerY())
+        assertTrue(out.isEmpty(), "$out")
+        tapAt(mic)
+        assertEquals(listOf("voice"), out)
     }
 
-    @Test fun onlyOnTheLetters() {
+    @Test fun theSuggestionsWaitForTheFingerToLift() {
+        val strip = RectF(keys.testSlot(2))
+        val space = RectF(assertNotNull(keys.testKind(PopKeys.Kind.SPACE)))
+        keys.down(0, space.centerX(), space.centerY())
+        keys.clean = PopKeys.Clean.READY
+        assertEquals(strip.right, keys.testSlot(2).right, 0.5f)
+        keys.up(0, space.centerX(), space.centerY())
+        assertEquals(listOf("type: "), out)
+        assertTrue(keys.testSlot(2).right < strip.right)
+    }
+
+    @Test fun theNumberPageHasItToo() {
         keys.clean = PopKeys.Clean.READY
         tapAt(RectF(assertNotNull(keys.testKey("?123"))))
-        assertNull(keys.testKind(PopKeys.Kind.CLEAN))
+        assertTrue(!keys.testCleanButton.isEmpty, "the number page has the strip too")
     }
 
     @Test fun itSendsEverythingTypedBeforeTheCursor() {
