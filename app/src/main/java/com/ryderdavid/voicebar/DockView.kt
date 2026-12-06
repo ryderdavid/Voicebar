@@ -1775,8 +1775,7 @@ class DockView(context: Context, attrs: AttributeSet?) : View(context, attrs), K
                 null -> for (dx in listOf(-6f, 0f, 6f)) canvas.drawCircle(cx + dx * d, cy, 1.7f * d, fill)
                 QuickKey.FILTER -> {
                     Icons.draw(canvas, Icons.Glyph.GRAPHIC_EQ, cx, cy, size, fill)
-                    if (lit) canvas.drawCircle(cx, r.bottom - 3 * d, 2f * d, fill)
-                    else {
+                    if (!lit) {
                         // off: struck through
                         stroke.color = fill.color; stroke.strokeWidth = 1.8f * d
                         canvas.drawLine(cx - 8 * d, cy + 8 * d, cx + 8 * d, cy - 8 * d, stroke)
