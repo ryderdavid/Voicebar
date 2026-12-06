@@ -1687,12 +1687,9 @@ class PopKeys(private val host: Host) {
         return Palette.keyboardPalette(source).also { tonalPalette = it }
     }
 
-    /** The same 36 × 4 dp grip marks the voice bar and the keyboard. */
+    /** The same M3 drag handle (see [DragHandle]) marks the voice bar and every keyboard page. */
     fun drawHandle(canvas: Canvas, cx: Float, cy: Float, source: Palette, al: Float) {
-        fill.color = alpha(keyboardPalette(source).onCardinal, al * 0.45f)
-        val hw = host.dp(18f)
-        val radius = host.dp(2f)
-        canvas.drawRoundRect(cx - hw, cy - radius, cx + hw, cy + radius, radius, radius, fill)
+        DragHandle.draw(canvas, fill, cx, cy, keyboardPalette(source).onCardinal, al) { host.dp(it) }
     }
 
     fun draw(canvas: Canvas, source: Palette, al: Float) {
