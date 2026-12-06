@@ -3314,6 +3314,25 @@ class VoicebarService : InputMethodService(), Bar.Listener {
         startActivity(Intent(this, SettingsActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
     }
 
+    override fun onOpenSettingsPage(page: String) {
+        startActivity(Intent(this, SettingsActivity::class.java).putExtra(SettingsActivity.EXTRA_PAGE, page).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+    }
+
+    /** The shortcut row's voice filter key (voicebar-55y): VoxLock on for the day, off at night so a whisper comes through. */
+    override fun onToggleFilter() {
+        val prefs = Prefs.get(this)
+        val on = !prefs.getBoolean(Prefs.VOXLOCK, false)
+        prefs.edit().putBoolean(Prefs.VOXLOCK, on).apply()
+        AppLog.log("keys", "voice filter ${if (on) "on" else "off"} from the shortcut row")
+        val ready = com.ryderdavid.voicebar.voice.VoxLock.pack.ready(this)
+        if (on && !ready) com.ryderdavid.voicebar.voice.VoxLock.pack.download(this)
+        bar?.showNote(getString(when {
+            !on -> R.string.quick_filter_off
+            ready -> R.string.quick_filter_on
+            else -> R.string.quick_filter_downloading
+        }))
+    }
+
     /** ABC: hands the field to Gboard; the way-back button over it (GboardButtonService) brings us back. */
     /** When the "way back is off" warning was shown: ABC again soon after switches anyway. */
     private var wayBackWarnedAt = 0L

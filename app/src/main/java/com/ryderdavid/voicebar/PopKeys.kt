@@ -1681,7 +1681,7 @@ class PopKeys(private val host: Host) {
     /** The keys and swipe trail share the bar's app-colored surface, without a separate card. */
     fun cardColor(pal: Palette) = pal.disc
 
-    private fun keyboardPalette(source: Palette): Palette {
+    internal fun keyboardPalette(source: Palette): Palette {
         tonalPalette?.let { if (tonalSource === source) return it }
         tonalSource = source
         return Palette.keyboardPalette(source).also { tonalPalette = it }

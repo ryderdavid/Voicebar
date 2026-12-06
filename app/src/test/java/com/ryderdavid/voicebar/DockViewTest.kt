@@ -52,7 +52,8 @@ class DockViewTest {
 
     @Before fun setUp() {
         activity = Robolectric.buildActivity(Activity::class.java).setup().get()
-        Prefs.get(activity).edit { clear() }
+        // the shortcut row (voicebar-55y) moves the handle up; its own tests are in QuickBarTest
+        Prefs.get(activity).edit { clear(); putBoolean(Prefs.QUICK_ROW, false) }
         dock = DockView(activity, null)
         dock.testSetBottomInset(0)
         dock.listener = object : Bar.Listener {

@@ -40,6 +40,10 @@ object Icons {
         // Material Symbols "pause" and "play_arrow": the dictation's pause key
         PAUSE("M6 19h4V5H6v14zm8-14v14h4V5h-4z", 24f, 0f),
         PLAY("M8 5v14l11-7z", 24f, 0f),
+        // Material Icons "graphic_eq": the voice filter's shortcut
+        GRAPHIC_EQ("M7 18h2V6H7v12zm4 4h2V2h-2v20zm-8-8h2v-4H3v4zm12 4h2V6h-2v12zm4-8v4h2v-4h-2z", 24f, 0f),
+        // Material Icons "edit": fix the last dictation
+        EDIT("M3 17.25V21h3.75L17.81 9.94l-3.75-3.75L3 17.25zM20.71 7.04c.39-.39.39-1.02 0-1.41l-2.34-2.34c-.39-.39-1.02-.39-1.41 0l-1.83 1.83 3.75 3.75 1.83-1.83z", 24f, 0f),
         SWITCH_KEYBOARD("M19,7h2v2h-2V7zM15,7h2v2h-2V7zM3,7h2v2H3V7zM7,7h2v2H7V7zM11,7h2v2h-2V7zM19,11h2v2h-2V11zM15,11h2v2h-2V11zM3,11h2v2H3V11zM7,11h2v2H7V11zM11,11h2v2h-2V11zM7,15h10v2H7V15z", 24f, 0f),
     }
 

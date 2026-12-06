@@ -86,6 +86,11 @@ object Prefs {
     /** voicebar-332: at the end, the recording goes to ElevenLabs with the voice sample, and only the user's words are kept. */
     const val SPEAKER_CHECK = "speaker_check_on"
 
+    /** voicebar-55y: the shortcut row on the docked voice bar, and its keys (QuickKey prefs, comma-separated). */
+    const val QUICK_ROW = "quick_row"
+    const val DEFAULT_QUICK_ROW = true
+    const val QUICK_KEYS = "quick_keys"
+
     const val TIPS = "tips_on"
     const val DEFAULT_TIPS = true
     /** Where the tips tour picks up (its length when finished). */
