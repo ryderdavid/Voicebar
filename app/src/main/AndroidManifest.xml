@@ -20,6 +20,12 @@
             <action android:name="android.intent.action.MAIN" />
             <category android:name="android.intent.category.LAUNCHER" />
         </intent>
+        <!-- browsers (apps that open any web link): extensions offer nothing there, as the app says nothing about the site -->
+        <intent>
+            <action android:name="android.intent.action.VIEW" />
+            <category android:name="android.intent.category.BROWSABLE" />
+            <data android:scheme="https" />
+        </intent>
         <!-- home screens: what's typed there is a search, so their boxes open the tap keyboard (Settings › Apps) -->
         <intent>
             <action android:name="android.intent.action.MAIN" />

@@ -46,6 +46,12 @@ import com.ryderdavid.voicebar.voice.VoiceCommands
 import com.ryderdavid.voicebar.voice.UsageLog
 import com.ryderdavid.voicebar.voice.WordSuggester
 import okhttp3.OkHttpClient
+import com.ryderdavid.voicebar.extensions.AppFacts
+import com.ryderdavid.voicebar.extensions.Extensions
+import com.ryderdavid.voicebar.extensions.FieldKind
+import com.ryderdavid.voicebar.extensions.Lookups
+import com.ryderdavid.voicebar.extensions.ModelAsker
+import com.ryderdavid.voicebar.extensions.Offers
 import java.util.concurrent.TimeUnit
 
 /**
@@ -86,6 +92,45 @@ class VoicebarService : InputMethodService(), Bar.Listener {
     }
 
     private val usage by lazy { UsageLog.of(this) }
+
+    // ---------------------------------------------------------------- extensions (openspec/changes/extensions)
+
+    private val extensions by lazy { Extensions.of(this) }
+    private val extensionLookups by lazy {
+        val main = android.os.Handler(android.os.Looper.getMainLooper())
+        Lookups(extensions, ModelAsker(this, http, usage::addClaude), onAnswer = { main.post { lastKeyState = null; updateKeys() } })
+    }
+    private val extensionOffers by lazy { Offers(extensions, extensionLookups) }
+    /** What the strip's extension choices stand for, by their text. */
+    private var shownOffers: Map<String, Offers.Offer> = emptyMap()
+
+    /** The enabled extensions' suggestions for this box, as strip choices (none in a selection or another app's IME box). */
+    private fun extensionChoices(state: EditorSnapshot): List<StripChoice> {
+        shownOffers = emptyMap()
+        val info = currentInputEditorInfo ?: return emptyList()
+        val pkg = info.packageName ?: return emptyList()
+        if (state.selected || state.start < 0 || pkg == packageName || extensions.active().isEmpty()) return emptyList()
+        val kinds = FieldKind.of(info.inputType, info.hintText?.toString(), info.fieldName)
+        if (kinds.isEmpty()) return emptyList()
+        val offers = extensionOffers.of(Offers.Field(AppFacts.of(this, pkg), kinds, state.before, state.after))
+        shownOffers = offers.associateBy { it.text }
+        return offers.map {
+            StripChoice(it.text, state.before, state.start - state.before.length, state.start, typingSession, editorRevision, suggester.revision, StripChoice.Role.EXTENSION)
+        }
+    }
+
+    private fun insertExtensionOffer(choice: StripChoice) {
+        val offer = shownOffers[choice.text] ?: return
+        AppLog.log("ext", "${offer.extension.id}: suggestion put in (${offer.app.id})")
+        cancelSemanticCheck(keepCompleted = true)
+        typingEdit = true
+        try {
+            ownEdit()
+            keyDuringDictation()
+            commitTyping(choice.text, remove = choice.source.length)
+            extensionOffers.used(offer)
+        } finally { typingEdit = false; updateKeys() }
+    }
 
     private fun pickTranscriber(): Transcriber? = run {
                 // on the phone when Parakeet is chosen and downloaded (the screen is still read, for the cleanup)
@@ -2099,7 +2144,11 @@ class VoicebarService : InputMethodService(), Bar.Listener {
         val odds = if (policy.suggestions) suggester.nextLetters(if (swiped != null) "" else word) else null
         typingDiagnostics.end(lookupStart, diagnosticsAllowed, TypingDiagnostics.Timing.PREFIX)
         val spelling = if (policy.suggestions) spellingChoices(state) else emptyList()
-        if (spelling.isNotEmpty()) {
+        val extension = extensionChoices(state)
+        if (extension.isNotEmpty()) {
+            b.keyStripChoices = extension
+            b.keyCorrectionPending = false
+        } else if (spelling.isNotEmpty()) {
             b.keyStripChoices = spelling
             b.keyCorrectionPending = false
         } else if (tapDecodingEnabled) {
@@ -2113,7 +2162,7 @@ class VoicebarService : InputMethodService(), Bar.Listener {
                     StripChoice.Role.LITERAL -> TypingDiagnostics.Event.STRIP_LITERAL
                     StripChoice.Role.COMPLETION -> TypingDiagnostics.Event.STRIP_COMPLETION
                     StripChoice.Role.PREDICTION -> TypingDiagnostics.Event.STRIP_PREDICTION
-                    StripChoice.Role.CLIP, StripChoice.Role.DICTATION, StripChoice.Role.EMOJI, StripChoice.Role.SPELLING -> continue
+                    StripChoice.Role.CLIP, StripChoice.Role.DICTATION, StripChoice.Role.EMOJI, StripChoice.Role.SPELLING, StripChoice.Role.EXTENSION -> continue
                 })
             }
         } else {
@@ -2432,6 +2481,11 @@ class VoicebarService : InputMethodService(), Bar.Listener {
             if (bar?.keyOffer == null && choice in bar?.keyStripChoices.orEmpty()) applySpellingFix(choice, state)
             return
         }
+        // an extension's suggestion: wherever it showed (email boxes too, where word suggestions are off)
+        if (choice.role == StripChoice.Role.EXTENSION) {
+            if (bar?.keyOffer == null && choice in bar?.keyStripChoices.orEmpty() && currentChoice(choice, state)) insertExtensionOffer(choice)
+            return
+        }
         if (bar?.keyOffer != null || choice !in bar?.keyStripChoices.orEmpty() || !currentChoice(choice, state) ||
             !typingPolicy().suggestions) return
         when (choice.role) {
@@ -2446,7 +2500,7 @@ class VoicebarService : InputMethodService(), Bar.Listener {
                 keyDuringDictation()
                 typeDictation(choice.text)
             }
-            StripChoice.Role.EMOJI, StripChoice.Role.SPELLING -> Unit // the keyboard opens its emoji panel itself (fixes went in above)
+            StripChoice.Role.EMOJI, StripChoice.Role.SPELLING, StripChoice.Role.EXTENSION -> Unit // the keyboard opens its emoji panel itself (fixes and extensions went in above)
             StripChoice.Role.COMPLETION, StripChoice.Role.PREDICTION, StripChoice.Role.LITERAL -> onSuggestion(choice.text)
             StripChoice.Role.AUTOMATIC, StripChoice.Role.MANUAL -> {
                 cancelSemanticCheck(keepCompleted = true)

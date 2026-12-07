@@ -1,0 +1,21 @@
+{
+  "format": 1,
+  "id": "reverse-domain-email",
+  "name": "Reverse-domain email",
+  "version": "1.0",
+  "description": "In email and username boxes, offers an address made from the app's company: com.company@your-domain. With a catch-all on your domain, every company gets its own address.",
+  "settings": [
+    { "key": "domain", "label": "Your email domain", "hint": "example.com" }
+  ],
+  "lookups": {
+    "company": {
+      "ask": "Android app ID: {app.id}\nApp name: {app.name}\nWebsites this app has proved it owns: {app.links}\nWhat is the main website domain of the company behind this app? Reply with the domain only, like example.com.",
+      "model": "luna",
+      "expect": "domain",
+      "fallback": "{app.guess}"
+    }
+  },
+  "suggestions": [
+    { "fields": ["email", "username"], "text": "{lookup.company|reverse}@{setting.domain}" }
+  ]
+}

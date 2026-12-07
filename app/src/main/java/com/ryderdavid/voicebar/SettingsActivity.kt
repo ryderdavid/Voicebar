@@ -75,6 +75,7 @@ import androidx.compose.foundation.horizontalScroll
 import androidx.compose.material.icons.rounded.Article
 import androidx.compose.material.icons.rounded.Info
 import androidx.compose.material.icons.rounded.Download
+import androidx.compose.material.icons.rounded.Extension
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.FilledTonalButton
@@ -169,7 +170,7 @@ class SettingsActivity : ComponentActivity() {
     }
 }
 
-enum class Page { HOME, LOOK, VOICE, APPS, CLEANUP, KEYS, LANGUAGE, DICTIONARY, HELP, TRY, VOICEPRINT, LOGS, NOTICES, COST_TRACKING }
+enum class Page { HOME, LOOK, VOICE, APPS, CLEANUP, KEYS, LANGUAGE, DICTIONARY, HELP, TRY, VOICEPRINT, LOGS, NOTICES, COST_TRACKING, EXTENSIONS, EXTENSION }
 
 @Composable
 fun SettingsApp(setup: SettingsActivity.Setup, refresh: () -> Unit, start: Page = Page.HOME, wizardFirst: Boolean = false) {
@@ -179,11 +180,13 @@ fun SettingsApp(setup: SettingsActivity.Setup, refresh: () -> Unit, start: Page 
         SetupWizardHost(setup, refresh) { tryIt -> wizard = false; page = if (tryIt) Page.TRY else Page.HOME }
         return
     }
-    BackHandler(enabled = page != Page.HOME) { page = if (page == Page.VOICEPRINT) Page.VOICE else Page.HOME }
+    var extensionId by rememberSaveable { mutableStateOf<String?>(null) }
+    BackHandler(enabled = page != Page.HOME) { page = when (page) { Page.VOICEPRINT -> Page.VOICE; Page.EXTENSION -> Page.EXTENSIONS; else -> Page.HOME } }
     AnimatedContent(
         targetState = page,
         transitionSpec = {
-            val forward = targetState != Page.HOME && !(initialState == Page.VOICEPRINT && targetState == Page.VOICE)
+            val forward = targetState != Page.HOME && !(initialState == Page.VOICEPRINT && targetState == Page.VOICE) &&
+                !(initialState == Page.EXTENSION && targetState == Page.EXTENSIONS)
             (slideInHorizontally(tween(300)) { w -> if (forward) w / 5 else -w / 5 } + fadeIn(tween(300))) togetherWith
                 (slideOutHorizontally(tween(300)) { w -> if (forward) -w / 5 else w / 5 } + fadeOut(tween(200)))
         },
@@ -205,6 +208,9 @@ fun SettingsApp(setup: SettingsActivity.Setup, refresh: () -> Unit, start: Page 
             Page.DICTIONARY -> DictionaryPage(back)
             Page.HELP -> HelpPage(back) { wizard = true }
             Page.TRY -> TryPage(back)
+            Page.EXTENSIONS -> ExtensionsPage(back) { extensionId = it; page = Page.EXTENSION }
+            Page.EXTENSION -> extensionId?.let { ExtensionPage(it) { page = Page.EXTENSIONS } }
+                ?: ExtensionsPage(back) { extensionId = it; page = Page.EXTENSION }
         }
     }
 }
@@ -272,6 +278,7 @@ private fun HomePage(setup: SettingsActivity.Setup, open: (Page) -> Unit) {
             { NavRow(stringResource(R.string.page_keys), keysSummary(context), Icons.Rounded.Key, cs.secondaryContainer, cs.onSecondaryContainer) { open(Page.KEYS) } },
             { NavRow(stringResource(R.string.page_language), stringResource(R.string.page_language_summary), Icons.Rounded.TextFields, cs.primaryContainer, cs.onPrimaryContainer) { open(Page.LANGUAGE) } },
             { NavRow(stringResource(R.string.page_dictionary), stringResource(R.string.page_dictionary_summary, com.ryderdavid.voicebar.voice.Dictionary.of(LocalContext.current).all().size), Icons.Rounded.Spellcheck, cs.secondaryContainer, cs.onSecondaryContainer) { open(Page.DICTIONARY) } },
+            { NavRow(stringResource(R.string.page_extensions), extensionsSummary(context), Icons.Rounded.Extension, cs.tertiaryContainer, cs.onTertiaryContainer) { open(Page.EXTENSIONS) } },
         ))
         group(rows = listOf(
             { NavRow(stringResource(R.string.page_help), stringResource(R.string.page_help_summary), Icons.Rounded.Lightbulb, cs.surfaceContainerHighest, cs.onSurfaceVariant) { open(Page.HELP) } },

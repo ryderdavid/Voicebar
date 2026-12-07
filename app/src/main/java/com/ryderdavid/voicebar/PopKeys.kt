@@ -145,6 +145,9 @@ class PopKeys(private val host: Host) {
     var stripChoices: List<StripChoice> = emptyList()
         private set
 
+    /** One extension suggestion alone: it takes the whole strip, and a tap anywhere on it takes it. */
+    private val wideChoice get() = structuredSuggestions && stripChoices.size == 1 && stripChoices[0].role == StripChoice.Role.EXTENSION
+
     fun showStripChoices(choices: List<StripChoice>) {
         stripChoices = choices
         suggestionLabels = choices.map { it.text }
@@ -744,7 +747,7 @@ class PopKeys(private val host: Host) {
                 } else slots.indexOfFirst { it.contains(stripX, y) }
                 if (t.slot >= 0 && structuredSuggestions) {
                     t.useCapturedChoice = true
-                    t.stripChoice = stripChoices.getOrNull(slotWord(t.slot))
+                    t.stripChoice = if (wideChoice) stripChoices[0] else stripChoices.getOrNull(slotWord(t.slot))
                 }
                 // a word's whole cell lights while it's held there (an empty one doesn't)
                 t.slotLit = offer == null && t.slot >= 0 &&
@@ -1824,13 +1827,15 @@ class PopKeys(private val host: Host) {
         if (suggestions.isEmpty()) return
         // Gboard's strip: three equal cells, each wholly the word's target, parted by thin rules
         // (not boxed); no resting pill. A held cell lights for as long as the finger is on it.
+        val wide = wideChoice
         for (t in touches.values) if (t.slotLit && t.slot in 0..2) {
-            val r = slots[t.slot]
+            val r = if (wide) strip else slots[t.slot]
             val inset = host.dp(STRIP_PRESS_INSET_DP)
             fill.color = alpha(pal.onCardinal, al * STRIP_PRESS_ALPHA)
             val radius = host.dp(STRIP_PRESS_RADIUS_DP)
             canvas.drawRoundRect(r.left + inset, r.top + inset, r.right - inset, r.bottom - inset, radius, radius, fill)
         }
+        if (wide) { drawShortcut(canvas, pal, al, strip, stripChoices[0]); return }
         fill.color = alpha(pal.outline, al)
         val rule = max(1f, host.dp(1f))
         for (i in 1..2) {
@@ -1863,6 +1868,17 @@ class PopKeys(private val host: Host) {
             label.color = alpha(pal.onCardinal, al)
             val shown = host.emojiMemory()?.recent().orEmpty().take(EMOJI_CELL_RECENTS).ifEmpty { listOf("🙂") }.joinToString("  ")
             canvas.drawText(shown, r.centerX(), r.centerY() - (label.ascent() + label.descent()) / 2, label)
+            return
+        }
+        if (choice.role == StripChoice.Role.EXTENSION) {
+            // the whole suggestion, in the word's ink: it goes in whole (a long one is cut in the middle)
+            label.textSize = host.dp(15f)
+            label.typeface = Typeface.DEFAULT_BOLD
+            label.color = alpha(pal.onCardinal, al)
+            val shown = android.text.TextUtils.ellipsize(choice.text, android.text.TextPaint(label), r.width() - host.dp(20f),
+                android.text.TextUtils.TruncateAt.MIDDLE).toString()
+            canvas.drawText(shown, r.centerX(), r.centerY() - (label.ascent() + label.descent()) / 2, label)
+            label.typeface = Typeface.DEFAULT
             return
         }
         val iw = host.dp(18f)

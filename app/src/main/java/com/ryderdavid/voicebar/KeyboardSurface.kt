@@ -15,10 +15,12 @@ data class StripChoice(
      * [CLIP], [DICTATION] and [EMOJI]: an empty field's shortcuts, what was just copied and the last
      * dictation ([text] the whole of it), and the emoji panel (opened by the keyboard itself).
      * [SPELLING]: a fix for the underlined word the cursor is in ([start] to [end], voicebar-bw3).
+     * [EXTENSION]: an extension's suggestion ([text] the whole of it, replacing what was typed of it;
+     * openspec/changes/extensions). Only a tap puts it in.
      */
-    enum class Role { AUTOMATIC, MANUAL, LITERAL, COMPLETION, PREDICTION, CLIP, DICTATION, EMOJI, SPELLING }
+    enum class Role { AUTOMATIC, MANUAL, LITERAL, COMPLETION, PREDICTION, CLIP, DICTATION, EMOJI, SPELLING, EXTENSION }
 
-    val shortcut get() = role == Role.CLIP || role == Role.DICTATION || role == Role.EMOJI
+    val shortcut get() = role == Role.CLIP || role == Role.DICTATION || role == Role.EMOJI || role == Role.EXTENSION
 }
 
 /**
