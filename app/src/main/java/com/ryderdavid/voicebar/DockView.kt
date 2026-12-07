@@ -352,6 +352,7 @@ class DockView(context: Context, attrs: AttributeSet?) : View(context, attrs), K
         tiered = (previewColors ?: Prefs.get(context).getString(Prefs.BAR_COLORS, Prefs.DEFAULT_BAR_COLORS)) == Prefs.BAR_COLORS_TIERED
         abcTapGboard = Prefs.get(context).getString(Prefs.ABC_TAP, Prefs.DEFAULT_ABC_TAP) == Prefs.ABC_TAP_GBOARD
         keys.swipeEnabled = Prefs.get(context).getBoolean(Prefs.SWIPE_TYPING, Prefs.DEFAULT_SWIPE_TYPING)
+        keys.numberRow = Prefs.get(context).getBoolean(Prefs.NUMBER_ROW, Prefs.DEFAULT_NUMBER_ROW)
         holdToSend = Prefs.get(context).getBoolean(Prefs.SEND_HOLD, Prefs.DEFAULT_SEND_HOLD)
         barSide = Prefs.get(context).getString(Prefs.BAR_SIDE, Prefs.DEFAULT_BAR_SIDE) ?: Prefs.DEFAULT_BAR_SIDE
         val prefs = Prefs.get(context)
@@ -466,7 +467,12 @@ class DockView(context: Context, attrs: AttributeSet?) : View(context, attrs), K
     private var bottomInset = 0
     private var insetOverride = -1
     private val barH get() = dp(BAR_DP)
-    private val drawerPx get() = dp(if (roomFor == Drawer.KEYS) keysDp() else DRAWER_DP)
+    private val drawerPx get() = dp(if (roomFor == Drawer.KEYS) keysDp() + numberRowDp() else DRAWER_DP)
+    /**
+     * voicebar-abm: the number row's band over the set height (its panel runs from [keysDp] over the
+     * bar to just short of the bar's bottom, as laid out for "keysPanel"); nothing with it off.
+     */
+    private fun numberRowDp(): Float = if (keys.numberRow) PopKeys.numberRowExtraDp(keysDp() + BAR_DP - KEYS_PANEL_INSET_DP) else 0f
 
     /** voicebar-55y: the voice bar's shortcut row keys (none: no row). */
     private var quickKeys: List<QuickKey> = emptyList()
@@ -4727,6 +4733,8 @@ class DockView(context: Context, attrs: AttributeSet?) : View(context, attrs), K
 
     private companion object {
         const val BAR_DP = 52f
+        /** The keyboard panel's height short of its room plus the bar's: 4 dp under the room's top, 2 dp over the bar's bottom. */
+        const val KEYS_PANEL_INSET_DP = 6f
         /** The docked bar's soft top edge: how far down it fades out, and its top row's black, light and dark. */
         const val EDGE_FADE_DP = 1.5f
         const val EDGE_FADE_ALPHA_LIGHT = 20

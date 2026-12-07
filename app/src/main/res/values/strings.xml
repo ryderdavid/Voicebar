@@ -159,6 +159,7 @@
     <string name="swipe_crashed">Swipe typing crashed the keyboard, so it\'s off (Look › Swipe to type)</string>
     <string name="swipe_unavailable">Swipe typing couldn\'t start (see Settings › Logs)</string>
     <string name="swipe_typing">Swipe to type</string>
+    <string name="number_row">Number row</string>
     <string name="autocorrect">Autocorrect</string>
     <string name="autocorrect_summary">When a word you tapped out is clearly a slip, space puts it right. ⌫ straight after puts back what you typed, and that word is left alone from then on.</string>
     <string name="word_model_group">Autocorrect and swipe: the words around</string>
@@ -178,6 +179,7 @@
     <string name="word_model_smol_remove">Remove SmolLM2 (free %1$d MB)</string>
     <string name="word_model_footnote">The keyboard picks the model itself: SmolLM2 once it’s on the phone, FUTO’s small built-in one until then (Powered by FUTO Swipe). Spelling corrections appear immediately; context can refine the suggestions. Space accepts the highlighted correction, and ⌫ straight after puts back what you typed.</string>
     <string name="swipe_typing_summary">Slide across the letters of a word without lifting. Powered by FUTO Swipe.</string>
+    <string name="number_row_summary">Show 1 to 0 above the letters. Hold a number for its superscript and fractions.</string>
     <string name="abc_tap_keys">Tap for Voicebar\'s keyboard</string>
     <string name="abc_tap_keys_summary">A full keyboard with suggestions pops up and takes over the bar\'s row; pull its handle down to bring the bar back. Hold ABC for Gboard.</string>
     <string name="abc_tap_gboard">Tap for Gboard</string>

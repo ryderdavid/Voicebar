@@ -402,6 +402,7 @@ private fun LookPage(setup: SettingsActivity.Setup, onBack: () -> Unit) {
     var barKey by remember { mutableStateOf(prefs.getString(Prefs.BAR_KEY, Prefs.DEFAULT_BAR_KEY) ?: Prefs.DEFAULT_BAR_KEY) }
     var abcTap by remember { mutableStateOf(prefs.getString(Prefs.ABC_TAP, Prefs.DEFAULT_ABC_TAP) ?: Prefs.DEFAULT_ABC_TAP) }
     var swipe by remember { mutableStateOf(prefs.getBoolean(Prefs.SWIPE_TYPING, Prefs.DEFAULT_SWIPE_TYPING)) }
+    var numberRow by remember { mutableStateOf(prefs.getBoolean(Prefs.NUMBER_ROW, Prefs.DEFAULT_NUMBER_ROW)) }
     var autocorrect by remember { mutableStateOf(prefs.getBoolean(Prefs.AUTOCORRECT, Prefs.DEFAULT_AUTOCORRECT)) }
     var cloudTyping by remember { mutableStateOf(prefs.getBoolean(Prefs.CLOUD_TYPING, Prefs.DEFAULT_CLOUD_TYPING)) }
     var instantOnly by remember { mutableStateOf(prefs.getBoolean(Prefs.INSTANT_ONLY, Prefs.DEFAULT_INSTANT_ONLY)) }
@@ -467,6 +468,7 @@ private fun LookPage(setup: SettingsActivity.Setup, onBack: () -> Unit) {
             { StyleRow(stringResource(R.string.abc_tap_gboard), stringResource(R.string.abc_tap_gboard_summary), abcTap == Prefs.ABC_TAP_GBOARD) { setAbcTap(Prefs.ABC_TAP_GBOARD) } },
             // FUTO's model license asks for "Powered by FUTO Swipe" where people can see it: here, and in the notices
             { SwitchRow(stringResource(R.string.swipe_typing), stringResource(R.string.swipe_typing_summary), swipe) { swipe = it; prefs.edit { putBoolean(Prefs.SWIPE_TYPING, it) } } },
+            { SwitchRow(stringResource(R.string.number_row), stringResource(R.string.number_row_summary), numberRow) { numberRow = it; prefs.edit { putBoolean(Prefs.NUMBER_ROW, it) } } },
             { SwitchRow(stringResource(R.string.autocorrect), stringResource(R.string.autocorrect_summary), autocorrect) { autocorrect = it; prefs.edit { putBoolean(Prefs.AUTOCORRECT, it) } } },
             { SwitchRow(stringResource(R.string.instant_only), stringResource(R.string.instant_only_summary), instantOnly) { instantOnly = it; prefs.edit { putBoolean(Prefs.INSTANT_ONLY, it) } } },
             { SwitchRow(stringResource(R.string.cloud_typing), stringResource(if (instantOnly) R.string.cloud_typing_summary_off else R.string.cloud_typing_summary), cloudTyping && !instantOnly) { cloudTyping = it; prefs.edit { putBoolean(Prefs.CLOUD_TYPING, it) }; if (it) { instantOnly = false; prefs.edit { putBoolean(Prefs.INSTANT_ONLY, false) } } } },
