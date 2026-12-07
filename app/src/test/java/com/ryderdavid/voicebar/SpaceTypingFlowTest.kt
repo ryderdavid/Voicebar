@@ -721,7 +721,8 @@ class SpaceTypingFlowTest {
             Field(plain or InputType.TYPE_TEXT_VARIATION_PASSWORD, hidden = true),
             Field(plain or InputType.TYPE_TEXT_VARIATION_EMAIL_ADDRESS, hidden = true),
             Field(plain or InputType.TYPE_TEXT_VARIATION_URI, hidden = true),
-            Field(plain or InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS, hidden = true),
+            // voicebar-u77: the strip shows completions here, but no repair (automatic or manual) and no replacement
+            Field(plain or InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS),
             Field(plain, prefix = "acct_"),
             Field(plain, prefix = "https://example.com/"),
             Field(plain, search, "\"find "),

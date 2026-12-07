@@ -3,14 +3,27 @@ package com.ryderdavid.voicebar
 import android.text.InputType
 import android.view.inputmethod.EditorInfo
 
-/** Field hints govern presentation; a narrowly recognized prose search may still be corrected. */
+/**
+ * Field hints govern what the keyboard does by itself; a narrowly recognized prose search may still
+ * be corrected.
+ *
+ * TYPE_TEXT_FLAG_NO_SUGGESTIONS does not hide the strip (voicebar-u77). Apps set it to stop
+ * autocorrect (Gemini's composer, web forms with spellcheck off), and Gboard still shows its
+ * suggestions there. Here the flag stops automatic replacement, learning and the double-space
+ * period, while words stay one tap away. Only fields whose text must not show up as candidates
+ * (passwords, non-text, and the other [sensitive] variations) or literal web addresses hide it.
+ */
 object TypingPolicy {
     const val MAX_QUERY_CHARS = 256
     enum class Automatic { NONE, FULL, SEMANTIC_SEARCH }
-    data class Decision(val suggestions: Boolean, val automatic: Automatic, val learn: Boolean,
-                        val swipeRecheck: Boolean, val swipeContext: Boolean,
-                        /** Words may still change after you've moved past them (off: "Correct only as you type"). */
-                        val trailing: Boolean = true) {
+    data class Decision(
+        /** The strip offers words (completions, predictions, swipe alternatives); nothing is applied without a tap. */
+        val suggestions: Boolean, val automatic: Automatic, val learn: Boolean,
+        val swipeRecheck: Boolean, val swipeContext: Boolean,
+        /** Words may still change after you've moved past them (off: "Correct only as you type"). */
+        val trailing: Boolean = true,
+        /** Prose conveniences that edit by themselves (two spaces become a period): off where the app asks for literal text. */
+        val smartPunctuation: Boolean = suggestions) {
         fun rechecks(bySwipe: Boolean) = trailing && if (bySwipe) swipeRecheck else automatic != Automatic.NONE
     }
 
@@ -48,12 +61,13 @@ object TypingPolicy {
             else -> Automatic.NONE
         }
         return Decision(
-            suggestions = !hard && !uri && !noSuggestions,
+            suggestions = !hard && !uri,
             automatic = automatic,
             learn = mayLearn(type, options),
             swipeRecheck = normal || (proseSearch && autocorrect),
             swipeContext = normal || proseSearch,
             trailing = trailing,
+            smartPunctuation = !hard && !uri && !noSuggestions,
         )
     }
 

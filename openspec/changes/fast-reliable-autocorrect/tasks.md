@@ -12,6 +12,7 @@ The proposal is tracked by `voicebar-0ib.1` and its Gboard amendments by `voiceb
 | 4 | `voicebar-0ib.5` | Latest-request contextual scheduler | Bounded work, serialized model ownership, no typing waits, stale-result and close-session coverage definitions |
 | Independent | `voicebar-0ib.7` | Settled Gboard anchoring and expressive entrance | Appearance lifecycle, stable-geometry gate, native-mic-origin pulse with fallback, fixed animation bounds, reduced-motion behavior, coverage definitions |
 | 5 | `voicebar-0ib.6` | Integration, diagnostics and handoff | Content-free diagnostics, documented rollout/rollback, no workaround in deliverable, honest requirement-to-evidence report |
+| Amendment | `voicebar-u77` | NO_SUGGESTIONS fields (Gemini's composer, web forms with spellcheck off) show the strip; no automatic replacement, learning or double-space period there | `TypingPolicyTest.noSuggestionsFlagShowsTheStripButNeverCorrectsOrLearns` and `SearchTypingFlowTest.noSuggestionsChatFieldShowsTheStripWithoutCorrectingOrLearning` pass on branch `fix/suggestions-missing`; Fold8 check in Gemini pending |
 
 The dependency chain is stored in Beads; integration also explicitly depends on the editor/Space work and the independently implementable Gboard return-button work. Each component owns its documentation and applicable regression-coverage definitions rather than deferring them to the final issue.
 

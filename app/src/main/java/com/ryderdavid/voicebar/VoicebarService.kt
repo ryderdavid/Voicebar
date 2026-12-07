@@ -2174,7 +2174,7 @@ class VoicebarService : InputMethodService(), Bar.Listener {
                         (it.start < 0 || it.start == state.start)
                 } == true
                 // two spaces after a word: a period and a space (the next predicted word is a flick right on space)
-                if (now - lastSpaceAt < DOUBLE_SPACE_MS && policy.suggestions && !state.selected && before.length >= 2 && before.endsWith(" ") && before[before.length - 2].isLetterOrDigit()) {
+                if (now - lastSpaceAt < DOUBLE_SPACE_MS && policy.smartPunctuation && !state.selected && before.length >= 2 && before.endsWith(" ") && before[before.length - 2].isLetterOrDigit()) {
                     lastSpaceAt = 0L
                     clearCorrectionPreview()
                     commitTyping(". ", 1)

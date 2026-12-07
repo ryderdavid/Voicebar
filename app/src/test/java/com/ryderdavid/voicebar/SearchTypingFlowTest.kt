@@ -105,6 +105,28 @@ class SearchTypingFlowTest {
         assertEquals("were going ", edit.text.toString())
     }
 
+    /**
+     * voicebar-u77: Gemini's composer says TYPE_TEXT_FLAG_NO_SUGGESTIONS (as do web forms with
+     * spellcheck off). The strip still offers words, as Gboard's does; nothing is replaced by
+     * itself, two spaces stay two spaces, and nothing typed there is learned.
+     */
+    @Test fun noSuggestionsChatFieldShowsTheStripWithoutCorrectingOrLearning() {
+        val gemini = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_FLAG_CAP_SENTENCES or InputType.TYPE_TEXT_FLAG_MULTI_LINE or
+            InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS or 0x200000
+        field(gemini, EditorInfo.IME_FLAG_NO_ENTER_ACTION or EditorInfo.IME_FLAG_NO_FULLSCREEN)
+        type("hel"); settle()
+        val shown = dock.keyStripChoices.filterNot { it.shortcut }.map { it.text }
+        assertTrue(shown.isNotEmpty(), "the strip offers words in a NO_SUGGESTIONS field")
+        assertTrue(shown.all { it.startsWith("hel", ignoreCase = true) }, "completions of what's typed: $shown")
+        type("lo teh "); settle()
+        assertEquals("hello teh ", edit.text.toString(), "no automatic replacement")
+        type(" "); settle()
+        assertEquals("hello teh  ", edit.text.toString(), "no double-space period")
+        val learned = ReflectionHelpers.getField<com.ryderdavid.voicebar.voice.WordSuggester>(service, "suggester").save()
+        assertFalse(org.json.JSONObject(learned).has("teh"))
+        assertEquals(0, calls)
+    }
+
     @Test fun literalAndFlaggedNonSearchFieldsDoNotEnterTheModel() {
         for ((value, type, action) in listOf(
             Triple("were going site:example.com ", searchType, EditorInfo.IME_ACTION_SEARCH),
