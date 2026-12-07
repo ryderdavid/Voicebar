@@ -6,7 +6,7 @@ package com.ryderdavid.voicebar.extensions
  */
 class Offers(private val extensions: Extensions, private val lookups: Lookups) {
     /** One suggestion, with the lookup values it used (locked when it goes in). */
-    data class Offer(val text: String, val extension: Manifest, val app: AppFacts, val used: Map<String, String>)
+    data class Offer(val text: String, val extension: Manifest, val app: AppFacts, val used: Map<String, String>, val copy: Boolean = false)
 
     data class Field(val app: AppFacts, val kinds: Set<FieldKind>, val before: String, val after: String)
 
@@ -30,7 +30,7 @@ class Offers(private val extensions: Extensions, private val lookups: Lookups) {
                     }
                 } ?: continue
                 if (!text.startsWith(field.before, ignoreCase = true) || text.length == field.before.length) continue
-                offers += Offer(text, ext, field.app, used)
+                offers += Offer(text, ext, field.app, used, s.copy)
             }
         }
         return offers.distinctBy { it.text }.take(3)

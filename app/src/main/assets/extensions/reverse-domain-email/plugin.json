@@ -16,6 +16,6 @@
     }
   },
   "suggestions": [
-    { "fields": ["email", "username"], "text": "{lookup.company|reverse}@{setting.domain}" }
+    { "fields": ["email", "username"], "text": "{lookup.company|reverse}@{setting.domain}", "copy": true }
   ]
 }

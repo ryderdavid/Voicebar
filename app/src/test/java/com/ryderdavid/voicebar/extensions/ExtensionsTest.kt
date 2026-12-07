@@ -39,6 +39,10 @@ class ExtensionsTest {
         assertFalse(ext.enabled("reverse-domain-email"))
         assertEquals(listOf("company"), e.manifest.lookupsIn(e.manifest.suggestions.single().text))
         assertNotNull(e.readme)
+        assertTrue(e.manifest.suggestions.single().copy)
+        assertEquals(listOf("domain"), ext.missing("reverse-domain-email").map { it.key })
+        ext.setSetting("reverse-domain-email", "domain", "ryderdavid.com")
+        assertTrue(ext.missing("reverse-domain-email").isEmpty())
     }
 
     @Test fun everyManifestProblemIsListed() {

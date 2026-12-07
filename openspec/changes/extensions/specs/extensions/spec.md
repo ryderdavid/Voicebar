@@ -27,7 +27,12 @@ Settings SHALL have a top-level Extensions page listing built-in and installed e
 #### Scenario: Turning the email extension on
 
 - **WHEN** Ryder switches on Reverse-domain email and enters `ryderdavid.com`
-- **THEN** email boxes start offering addresses, and with the domain empty they offer nothing
+- **THEN** its page opens because the domain is still empty, its row reads "Tap to set up: Your email domain", and once the domain is entered email boxes start offering addresses
+
+#### Scenario: Copying for the password manager
+
+- **WHEN** a suggestion marked `copy` is tapped in
+- **THEN** it is typed into the box and also put on the clipboard
 
 ### Requirement: Suggestions in matching fields
 

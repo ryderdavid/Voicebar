@@ -36,7 +36,7 @@ Or put `plugin.json` in a folder and use Finder's *Compress*: a zip holding one 
 | `description` | no | One or two sentences, shown in the list and on its page. |
 | `settings` | no | Text values you fill in on its page: `[{ "key": "domain", "label": "Your email domain", "hint": "example.com", "default": "" }]`. Keys are lowercase letters, digits and `_`. |
 | `lookups` | no | Values worked out once per app (below). |
-| `suggestions` | yes | What to suggest: `[{ "fields": [...], "text": "template" }]`. |
+| `suggestions` | yes | What to suggest: `[{ "fields": [...], "text": "template", "copy": false }]`. With `"copy": true`, tapping it also puts it on the clipboard. |
 
 ### Fields
 

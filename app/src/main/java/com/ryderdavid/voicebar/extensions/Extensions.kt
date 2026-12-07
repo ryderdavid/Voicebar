@@ -39,6 +39,9 @@ class Extensions private constructor(private val context: Context) {
     fun setting(id: String, key: String): String =
         prefs.getString("set.$id.$key", null) ?: get(id)?.manifest?.settings?.firstOrNull { it.key == key }?.default.orEmpty()
 
+    /** Settings its suggestions need that are still empty: until they're filled in it offers nothing. */
+    fun missing(id: String): List<Manifest.Setting> = get(id)?.manifest?.needed.orEmpty().filter { setting(id, it.key).isBlank() }
+
     fun setSetting(id: String, key: String, value: String) { prefs.edit().putString("set.$id.$key", value.trim()).apply(); changed() }
 
     /** Called (on any thread) when anything here changes. */

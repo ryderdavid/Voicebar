@@ -753,6 +753,8 @@
     <string name="ext_settings">Settings</string>
     <string name="ext_not_set">Not set</string>
     <string name="ext_save">Save</string>
+    <string name="ext_needs">Tap to set up: %1$s</string>
+    <string name="ext_not_set_needed">Not set yet. Needed before it suggests anything</string>
     <string name="ext_asks">What it sends</string>
     <string name="ext_asks_summary">Once per app, to %1$s with your key:</string>
     <string name="ext_no_key">No OpenAI or Claude key saved: the fallback is used instead</string>

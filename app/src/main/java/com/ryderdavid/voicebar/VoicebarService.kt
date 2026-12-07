@@ -129,6 +129,11 @@ class VoicebarService : InputMethodService(), Bar.Listener {
             keyDuringDictation()
             commitTyping(choice.text, remove = choice.source.length)
             extensionOffers.used(offer)
+            // the next step is often a password manager: the address is there to paste
+            if (offer.copy) runCatching {
+                getSystemService(android.content.ClipboardManager::class.java)
+                    ?.setPrimaryClip(android.content.ClipData.newPlainText(offer.extension.name, choice.text))
+            }
         } finally { typingEdit = false; updateKeys() }
     }
 

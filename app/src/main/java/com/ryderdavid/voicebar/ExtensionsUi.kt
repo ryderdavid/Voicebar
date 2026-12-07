@@ -76,11 +76,18 @@ fun ExtensionsPage(onBack: () -> Unit, open: (String) -> Unit) {
         fun rows(entries: List<Extensions.Entry>) = entries.map { e ->
             @Composable {
                 val on = remember(version) { ext.enabled(e.manifest.id) }
+                val missing = remember(version) { ext.missing(e.manifest.id) }
                 SettingRow(
-                    e.manifest.name, e.manifest.description.ifBlank { null },
+                    e.manifest.name,
+                    if (on && missing.isNotEmpty()) stringResource(R.string.ext_needs, missing.joinToString { it.label })
+                    else e.manifest.description.ifBlank { null },
                     leading = { RowIcon(iconFor(e), cs.primaryContainer, cs.onPrimaryContainer) },
                     trailing = {
-                        androidx.compose.material3.Switch(checked = on, onCheckedChange = { ext.setEnabled(e.manifest.id, it); version++ })
+                        androidx.compose.material3.Switch(checked = on, onCheckedChange = {
+                            ext.setEnabled(e.manifest.id, it); version++
+                            // switched on but not set up: straight to where it's set up
+                            if (it && ext.missing(e.manifest.id).isNotEmpty()) open(e.manifest.id)
+                        })
                     },
                     onClick = { open(e.manifest.id) },
                 )
@@ -134,7 +141,8 @@ fun ExtensionPage(id: String, onBack: () -> Unit) {
         if (m.settings.isNotEmpty()) group(R.string.ext_settings, m.settings.map { s ->
             @Composable {
                 val value = remember(version) { ext.setting(id, s.key) }
-                SettingRow(s.label, value.ifBlank { stringResource(R.string.ext_not_set) },
+                val needed = s in m.needed
+                SettingRow(s.label, value.ifBlank { stringResource(if (needed) R.string.ext_not_set_needed else R.string.ext_not_set) },
                     leading = { RowIcon(Icons.Rounded.Edit, cs.secondaryContainer, cs.onSecondaryContainer) },
                     onClick = { editingSetting = s })
             }

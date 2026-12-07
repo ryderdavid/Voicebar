@@ -93,6 +93,8 @@ class ExtensionFlowTest {
         assertEquals(listOf("com.doordash@ryderdavid.com" to StripChoice.Role.EXTENSION), strip())
         service.onStripChoice(dock.keyStripChoices.single())
         assertEquals("com.doordash@ryderdavid.com", edit.text.toString())
+        val clip = service.getSystemService(android.content.ClipboardManager::class.java).primaryClip
+        assertEquals("com.doordash@ryderdavid.com", clip?.getItemAt(0)?.text?.toString(), "copied for the password manager")
         assertTrue(ext.answer(EMAIL, "company", DOORDASH)!!.locked)
         assertEquals(emptyList(), strip(), "nothing more to offer once it's in")
         assertEquals(1, asks)

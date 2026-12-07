@@ -23,13 +23,17 @@ data class Manifest(
 
     enum class Expect { DOMAIN, TEXT }
 
-    data class Suggestion(val fields: Set<FieldKind>, val text: String)
+    /** [copy]: also put it on the clipboard when it goes in (for a password manager, say). */
+    data class Suggestion(val fields: Set<FieldKind>, val text: String, val copy: Boolean = false)
 
     /** The lookups a suggestion's template uses (to lock them when it goes in). */
     fun lookupsIn(template: String): List<String> =
         Template.names(template).filter { it.startsWith("lookup.") }.map { it.removePrefix("lookup.") }
 
     val asksModel get() = lookups.values.any { it.ask != null }
+
+    /** The settings its suggestions can't do without. */
+    val needed get() = settings.filter { s -> suggestions.any { "setting.${s.key}" in Template.names(it.text) } }
 
     class Invalid(val problems: List<String>) : Exception(problems.joinToString("; "))
 
@@ -91,7 +95,7 @@ data class Manifest(
                 }
                 val text = s.optString("text")
                 if (text.isBlank()) problems += "suggestions[$i]: \"text\" is missing"
-                suggestions += Suggestion(kinds, text)
+                suggestions += Suggestion(kinds, text, s.optBoolean("copy", false))
             }
             // every name a template uses must exist: a typo would otherwise hide the suggestion silently
             fun check(where: String, template: String, lookupsAllowed: Boolean) {

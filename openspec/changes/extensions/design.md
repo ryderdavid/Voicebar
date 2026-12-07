@@ -30,7 +30,9 @@ An extension is a zip holding `plugin.json` and, optionally, `README.md`, at its
 - `id`: lowercase letters, digits, `.` and `-`; 2 to 64 characters. Installing a zip with an id already installed replaces it, keeping its settings and remembered answers.
 - `settings`: text values the user fills in on the extension's page. `{setting.<key>}` in templates.
 - `lookups`: values worked out per app. `ask` is a question for a fast cloud model (`model`: `luna`, `haiku` or `cleanup`, default `luna`; the other is used when only its key is saved). `expect` checks the answer: `domain` or `text`. `fallback` is used when no model can be asked or the answer fails the check.
-- `suggestions`: `fields` is any of `email`, `username`, `text`, `any`. `text` is the template.
+- `suggestions`: `fields` is any of `email`, `username`, `text`, `any`. `text` is the template. `copy: true` also puts it on the clipboard when tapped in (the next step is often a password manager).
+
+Switching an extension on while a setting its suggestions need is empty opens its page, and its row says what's missing.
 
 ## Templates
 
