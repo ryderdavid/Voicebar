@@ -20,4 +20,4 @@
 
 ## 5. Ship
 
-- [ ] 5.1 Built-in Reverse-domain email; `docs/extensions.md`; tests; 1.10.86 on the Fold8 (built and tested; Fold8 feel check pending).
+- [x] 5.1 Built-in Reverse-domain email; `docs/extensions.md`; tests; 1.10.86 and 1.10.87 on the Fold8, checked by Ryder.
