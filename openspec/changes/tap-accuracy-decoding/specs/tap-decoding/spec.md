@@ -35,6 +35,12 @@ For eligible prose, the keyboard SHALL compare literal input with repairs involv
 - **THEN** “tight” ranks ahead of “right”
 - **AND** weaker or conflicting evidence may offer alternatives without authorizing an automatic replacement
 
+#### Scenario: Two slips with no competing repair
+
+- **WHEN** an unknown word such as “kigratr” is two slips from one clear repair (“migrate”), the bounded local search offers no other repair, and the taps sit on the keys' centers or lean toward the keys meant
+- **THEN** the wider indexed search runs off the input thread during the typing pause, and its repair becomes the visible automatic correction that Space accepts
+- **AND** where another repair competes (“right” against “tight”), the two-slip repair is offered without authorizing an automatic replacement
+
 #### Scenario: Accidental boundary and extra key
 
 - **WHEN** a tapped “ma kde” has evidence of a stray boundary and an extra letter and “made” is a plausible repair

@@ -168,6 +168,32 @@ class SpaceTypingFlowTest {
         assertEquals(want, got)
     }
 
+    /**
+     * Two slips in one word ("kigratr" for "migrate", reported on the Fold 8, 7 Dec 2026), typed
+     * through the real keyboard: fixed before Space, whether the slipped taps leaned toward the
+     * keys meant or sat in the middle of the keys hit. The fix waits for the search, never Space.
+     */
+    @Test fun aWordWithTwoSlipsIsFixedBySpace() {
+        val replay = TouchReplay()
+        val lex = ReflectionHelpers.getField<ExecutorService>(service, "lexicalWork")
+        for (lean in listOf(true, false)) {
+            field(InputType.TYPE_CLASS_TEXT, EditorInfo.IME_ACTION_DONE, initial = "You may need to ")
+            update(); settle()
+            "kigratr".forEachIndexed { i, ch ->
+                replay.tap(when {
+                    lean && i == 0 -> replay.point(ch, 'm', .45f)
+                    lean && i == 6 -> replay.point(ch, 'e', .45f)
+                    else -> replay.point(ch)
+                })
+            }
+            replay.advance(100); settle(); update(); settle()
+            assertEquals("migrate", dock.keySuggestions.firstOrNull(), "lean=$lean: ${dock.keySuggestions}")
+            replay.type(" ")
+            lex.submit {}.get(5, TimeUnit.SECONDS); settle()
+            assertEquals("You may need to migrate ", edit.text.toString(), "lean=$lean: ${replay.emissions}")
+        }
+    }
+
     /** A word broken by a stray space with a slip on top ("ai h" for "with") is put back together. */
     @Test fun aBrokenWordWithASlipIsJoined() {
         val replay = TouchReplay()

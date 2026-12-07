@@ -926,9 +926,15 @@ class VoicebarService : InputMethodService(), Bar.Listener {
             recordTapDecision(diagnosticsAllowed, active, ranked)
             correctionPreview = tapPreview(context, word, ranked)
             val expected = editorSnapshot
-            if (expected != null && !ranked.capped && ranked.ranked.size > 1 && wordModelWanted() != Prefs.WORD_MODEL_OFF) {
+            val modelOn = wordModelWanted() != Prefs.WORD_MODEL_OFF
+            // no fix found for a word that isn't one: the wider search (two slips anywhere) runs
+            // off the input thread, in the same pause the model's check waits for
+            val widen = ranked.automatic == null && grid != null && taps != null && word.length >= WIDER_MIN_LENGTH &&
+                !suggester.known(word)
+            if (expected != null && !ranked.capped && (modelOn && ranked.ranked.size > 1 || widen)) {
                 val request = TapPreviewRequest(expected, editorRevision, typingSession, generation, suggester, lexical,
-                    typingPolicy(), word, ordinary, ranked, diagnosticsAllowed)
+                    typingPolicy(), word, ordinary, ranked, diagnosticsAllowed, active, protected, modelOn,
+                    if (widen) taps else null, grid)
                 scheduleTapPreview(request)
             }
             typingDiagnostics.end(localStart, diagnosticsAllowed, TypingDiagnostics.Timing.LOCAL_CORRECTION, suggester.lastReason)
@@ -985,6 +991,12 @@ class VoicebarService : InputMethodService(), Bar.Listener {
         val existingAutomatic: TapDecoder.Edit?,
         val local: TapDecoder.Decision,
         val diagnostics: Boolean,
+        val active: TapWindow.Active,
+        val protectedBoundary: Boolean,
+        val modelWanted: Boolean,
+        /** The word's taps when the wider search should run (no fix was found), else null. */
+        val widerTaps: List<com.ryderdavid.voicebar.voice.Tap?>?,
+        val grid: com.ryderdavid.voicebar.voice.KeyGrid?,
     )
 
     private fun tapPreview(before: String, word: String, ranked: TapDecoder.Decision): CorrectionPreview {
@@ -1014,28 +1026,55 @@ class VoicebarService : InputMethodService(), Bar.Listener {
             else TypingDiagnostics.Event.MARGIN_HIGH)
     }
 
+    /** The model's say on [local]'s choices (on [contextWork]), or null when it has none to give. */
+    private fun contextual(request: TapPreviewRequest, local: TapDecoder.Decision, existing: TapDecoder.Edit?,
+        before: String): TapDecoder.Decision? {
+        if (!request.modelWanted || local.capped) return null
+        val model = wordModel() ?: return null
+        val all = local.forModel()
+        val choices = if (model.jointScores) all else {
+            if (local.strip().any { it.source != request.word }) return null
+            all.filter { it.source == request.word && ' ' !in it.replacement }
+        }
+        if (choices.size < 2) return null
+        val spanLength = choices.maxOf { it.source.length }
+        val source = before.takeLast(spanLength)
+        val completions = choices.map { source.dropLast(it.source.length) + it.replacement }
+        val started = typingDiagnostics.begin(request.diagnostics)
+        val scores = runCatching { model.score(before.dropLast(spanLength), completions) }.getOrNull()
+        typingDiagnostics.end(started, request.diagnostics, TypingDiagnostics.Timing.MODEL)
+        if (scores == null || scores.size != choices.size || !scores.all(Float::isFinite)) return null
+        val context = choices.indices.associate { choices[it].edit to scores[it] }
+        return TapDecoder(request.dictionary).withContext(local, existing, context)
+    }
+
     private fun scheduleTapPreview(request: TapPreviewRequest) {
         fun stale() = previewGeneration != request.generation || suggester !== request.dictionary ||
             request.dictionary.revision != request.lexicalRevision
         val check = Runnable { contextWork.submit {
             if (stale()) return@submit
-            val model = wordModel() ?: return@submit
-            val all = request.local.forModel()
-            val choices = if (model.jointScores) all else {
-                if (request.local.strip().any { it.source != request.word }) return@submit
-                all.filter { it.source == request.word && ' ' !in it.replacement }
-            }
-            if (choices.size < 2) return@submit
-            val spanLength = choices.maxOf { it.source.length }
             val before = request.snapshot.before
-            val source = before.takeLast(spanLength)
-            val completions = choices.map { source.dropLast(it.source.length) + it.replacement }
-            val started = typingDiagnostics.begin(request.diagnostics)
-            val scores = runCatching { model.score(before.dropLast(spanLength), completions) }.getOrNull()
-            typingDiagnostics.end(started, request.diagnostics, TypingDiagnostics.Timing.MODEL)
-            if (stale() || scores == null || scores.size != choices.size || !scores.all(Float::isFinite)) return@submit
-            val context = choices.indices.associate { choices[it].edit to scores[it] }
-            val next = TapDecoder(request.dictionary).withContext(request.local, request.existingAutomatic, context)
+            var local = request.local
+            var existing = request.existingAutomatic
+            val taps = request.widerTaps
+            val grid = request.grid
+            if (taps != null && grid != null) {
+                // the old corrector's wider search: one clear winner becomes the automatic fix,
+                // which the decoder still weighs against its own two-slip words and the context
+                val expanded = request.dictionary.expandedCandidates(request.word)
+                if (stale()) return@submit
+                val fixed = request.dictionary.correct(request.word, taps, grid, expanded = expanded)
+                    ?.takeIf { it != request.word && it != existing?.replacement && !learnedFixes.refused(request.word, it) }
+                    ?.let { TapDecoder.Edit(request.word, it) }?.takeIf { TapDecoder.widerMayFix(local, it) }
+                if (fixed != null) {
+                    existing = fixed
+                    local = TapDecoder(request.dictionary).decode(request.active, existing,
+                        protectedBoundary = request.protectedBoundary, wider = listOf(fixed.replacement))
+                }
+            }
+            val widened = local !== request.local
+            val next = contextual(request, local, existing, before) ?: if (widened) local else return@submit
+            if (stale()) return@submit
             (bar as? View)?.post {
                 val reason = when {
                     stale() -> TypingDiagnostics.Event.STALE_LEXICON
@@ -4025,6 +4064,8 @@ private const val PERSONAL_WORD_FREQ = 160
 /** How much text before the word the word model gets (it reads a few sentences at most). */
 private const val LM_CONTEXT_CHARS = 400
 /** How long typing rests before the cleanup key takes the space bar's right end (voicebar-bw3). */
+/** The wider (two-slip) search's shortest word: [com.ryderdavid.voicebar.voice.PrefixIndex.near]'s for two edits. */
+private const val WIDER_MIN_LENGTH = 4
 private const val CLEAN_KEY_PAUSE_MS = 1000L
 /** How long typing rests before words not in the dictionary are underlined (voicebar-bw3). */
 private const val MARK_PAUSE_MS = 700L

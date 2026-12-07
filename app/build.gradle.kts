@@ -18,8 +18,8 @@ android {
         minSdk = 26
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
         targetSdk = 37
-        versionCode = 233
-        versionName = "1.10.83"
+        versionCode = 234
+        versionName = "1.10.84"
         // sherpa-onnx native code: 64-bit ARM phones only (the Fold and every recent phone)
         ndk { abiFilters += "arm64-v8a" }
     }
@@ -86,7 +86,8 @@ android {
         // a fresh JVM per test class keeps Robolectric's native-graphics sandboxes from piling up
         unitTests.all {
             it.forkEvery = 1
-            it.maxHeapSize = "1024m"
+            // SpaceTypingFlowTest loads the full lexicon once per test; 1 GB ran out at 47 tests
+            it.maxHeapSize = "1536m"
             // the preview/animation renderers are tools, not checks: run them with -Prender
             if (!project.hasProperty("render")) it.exclude("**/Render*Test*")
             // RenderVideoTest films only these scenes (-Pscene=keyboard,swipe)

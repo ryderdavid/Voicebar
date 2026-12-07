@@ -107,6 +107,38 @@ class AutocorrectTest {
             .automatic?.replacement != "food")
     }
 
+    /**
+     * Two slips in a word that isn't one ("kigratr" for "migrate", on the Fold 8, 7 Dec 2026): the
+     * decoder alone puts nothing in, so the wider search runs off the input thread, and its one
+     * clear winner goes in whether the taps were on the keys' centers or leaned. A competing repair
+     * ("right" against "tight") still leaves the choice to the strip.
+     */
+    @Test fun theWiderSearchsClearWinnerFixesTwoSlips() {
+        val decoder = TapDecoder(s)
+        val expanded = s.expandedCandidates("kigratr")
+        for (aims in listOf(emptyMap(), mapOf(0 to ('m' to .45f), 6 to ('e' to .45f)))) {
+            val typed = active("kigratr", aims)
+            val alone = decoder.decode(typed)
+            assertNull(alone.automatic, "the bounded search alone leaves it ($aims)")
+            assertEquals("migrate", s.correct("kigratr", typed.letters.map { it.measured }, grid, expanded = expanded))
+            val fix = TapDecoder.Edit("kigratr", "migrate")
+            assertTrue(TapDecoder.widerMayFix(alone, fix), "$aims: ${alone.alternatives}")
+            val widened = decoder.decode(typed, fix, wider = listOf("migrate"))
+            assertEquals("migrate", widened.automatic?.replacement, "$aims: ${widened.ranked}")
+            assertEquals("migrate", widened.strip().first().replacement)
+        }
+
+        val lexicon = WordSuggester(listOf("right", "tight"), freqs = intArrayOf(171, 104))
+        val weak = active("roght", mapOf(0 to ('t' to .37f), 1 to ('i' to .65f)))
+        val right = TapDecoder.Edit("roght", "right")
+        val tight = TapDecoder.Edit("roght", "tight")
+        val competing = TapDecoder(lexicon).decode(weak, right)
+        assertFalse(TapDecoder.widerMayFix(competing, tight), "commonness alone never picks between two repairs")
+        assertFalse(TapDecoder.widerMayFix(competing, right))
+        assertNull(TapDecoder(lexicon).decode(weak, right, wider = listOf("right")).automatic)
+        assertNull(TapDecoder(lexicon).decode(weak, tight, wider = listOf("tight")).automatic, "nor when the wider pick is the two-slip word")
+    }
+
     @Test fun twoNeighborDecodingRespondsToIndependentContactEvidenceWithTheSameLanguageScores() {
         val lexicon = WordSuggester(listOf("right", "tight"), freqs = intArrayOf(171, 104))
         val decoder = TapDecoder(lexicon)

@@ -265,6 +265,18 @@ class WordSuggester(
         return rows[from.length][to.length]
     }
 
+    /**
+     * What turning [word] into [candidate] costs by the taps, while that's still a slip: no more
+     * than about one ordinary slip for every two letters (and [MAX_SLIP_COST] in all, for short
+     * words). Null past that, or when the taps don't match the word.
+     */
+    internal fun slipCost(word: String, candidate: String, taps: List<Tap?>, grid: KeyGrid): Float? {
+        val w = normalize(word)
+        if (taps.size != w.length) return null
+        val ceiling = maxOf(MAX_SLIP_COST, SLIP_COST_PER_LETTER * w.length)
+        return editCost(w, normalize(candidate), taps, grid).takeIf { it <= ceiling }
+    }
+
     /** Generate bounded single edits by membership lookup; tap certainty never vetoes adjacency. */
     @Synchronized fun correct(word: String, taps: List<Tap?>, grid: KeyGrid,
         lm: ((List<String>) -> FloatArray?)? = null, realWordsToo: Boolean = true, expanded: List<String> = emptyList()): String? {
@@ -292,10 +304,8 @@ class WordSuggester(
             offer(candidate, cost)
             true
         }
-        // a slip search reaching further is still held to what a slip is: no more than about one
-        // ordinary slip for every two letters (and [MAX_SLIP_COST] in all, for short words)
-        val ceiling = maxOf(MAX_SLIP_COST, SLIP_COST_PER_LETTER * w.length)
-        for (candidate in expanded) editCost(w, candidate, taps, grid).takeIf { it <= ceiling }?.let { offer(candidate, it) }
+        // a slip search reaching further is still held to what a slip is ([slipCost])
+        for (candidate in expanded) slipCost(w, candidate, taps, grid)?.let { offer(candidate, it) }
         val ranked = out.values.sortedWith(compareByDescending<Candidate> { it.score }.thenBy { it.word }).take(MAX_CANDIDATES)
         lastReason = if (out.size > MAX_CANDIDATES) TypingDiagnostics.Event.CAP_REACHED else TypingDiagnostics.Event.NO_CANDIDATE
         if (ranked.isEmpty()) return null

@@ -2,7 +2,7 @@ package com.ryderdavid.voicebar.voice
 
 /** Lexical choices for one measured word and its preceding tapped boundary. */
 internal class TapDecoder(private val dictionary: WordSuggester) {
-    enum class Family { LITERAL, NEIGHBOR, EXTRA, SWAP, MISSING, TWO_NEIGHBORS, SPLIT, JOIN, JOIN_PLUS_EDIT }
+    enum class Family { LITERAL, NEIGHBOR, EXTRA, SWAP, MISSING, TWO_NEIGHBORS, WIDER, SPLIT, JOIN, JOIN_PLUS_EDIT }
     data class Edit(val source: String, val replacement: String)
     data class Choice(val source: String, val replacement: String, val family: Family, val score: Float, val supported: Boolean = false) {
         val edit get() = Edit(source, replacement)
@@ -23,6 +23,7 @@ internal class TapDecoder(private val dictionary: WordSuggester) {
         context: Map<Edit, Float> = emptyMap(),
         limit: Int = HYPOTHESIS_LIMIT,
         protectedBoundary: Boolean = false,
+        wider: List<String> = emptyList(),
     ): Decision {
         val word = active.word
         val lower = word.lowercase()
@@ -109,6 +110,16 @@ internal class TapDecoder(private val dictionary: WordSuggester) {
                     supports(active.letters[first.at], a.gain) && supports(active.letters[second.at], b.gain))
             }
         }
+        // the wider search's pick ([WordSuggester.correct] with its expanded words, run off the input
+        // thread): two slips anywhere in the word, "kigratr" for "migrate", though no tap leaned
+        if (complete && !knownWord && wider.isNotEmpty()) {
+            val taps = active.letters.map { it.measured }
+            for (candidate in wider) {
+                if (!visit()) { complete = false; break }
+                val cost = dictionary.slipCost(lower, candidate, taps, layout) ?: continue
+                offer(candidate, Family.WIDER, cost)
+            }
+        }
         if (complete && !knownWord) dictionary.splitSlip(word)?.let { split ->
             if (visit()) add(Choice(word, split, Family.SPLIT, keptFirst + 2f)) else complete = false
         }
@@ -141,12 +152,17 @@ internal class TapDecoder(private val dictionary: WordSuggester) {
         val realWord = ' ' !in literal.source && dictionary.known(literal.source)
         fun contextWants(c: Choice) = c.source != literal.source || !realWord ||
             (context[c.edit] ?: Float.NEGATIVE_INFINITY) - (literalContext ?: Float.POSITIVE_INFINITY) >= WordSuggester.WORD_LM_MARGIN
-        val ambiguous = ranked.any { it.family == Family.TWO_NEIGHBORS ||
+        val previous = ranked.firstOrNull { it.edit == existingAutomatic && it.family != Family.LITERAL }
+        // a two-slip word competes with the automatic fix, unless it is that fix (the wider search,
+        // [WordSuggester.correct] with its expanded words, found it clear of every other); and a
+        // two-slip fix competes with any other repair, since commonness alone settles neither
+        val widePrevious = previous?.family in WIDE_FAMILIES
+        val ambiguous = ranked.any { (it.family in WIDE_FAMILIES && it.edit != existingAutomatic) ||
+            (widePrevious && it.family != Family.LITERAL && it.edit != existingAutomatic) ||
             (it.family == Family.JOIN_PLUS_EDIT && it.score >= best.score - RUNNER_MARGIN) }
         // a word that isn't one is changed anyway: where the context clearly wants another of its
         // fixes over the commoner one, that one ("Greek fod" and "Greek goid" give "god", not
         // "for" or "good"), though no tap leaned its way (a missed or extra letter never does)
-        val previous = ranked.firstOrNull { it.edit == existingAutomatic && it.family != Family.LITERAL }
         val contextOverrules = previous != null && !realWord && best !== previous && best.family != Family.LITERAL &&
             best.source == literal.source && literalContext != null && runner != null &&
             (context[best.edit] ?: Float.NEGATIVE_INFINITY) - (context[previous.edit] ?: Float.POSITIVE_INFINITY) >= WordSuggester.WORD_LM_MARGIN &&
@@ -228,6 +244,14 @@ internal class TapDecoder(private val dictionary: WordSuggester) {
 
     companion object {
         const val HYPOTHESIS_LIMIT = 1_904
+
+        /**
+         * Whether the wider search's [fixed] may become [local]'s automatic fix: only where the
+         * decoder found none and offered no repair but that one. Commonness alone never settles
+         * two repairs ("right" or "tight"), so a competing one leaves the choice to the strip.
+         */
+        fun widerMayFix(local: Decision, fixed: Edit): Boolean =
+            local.automatic == null && !local.capped && local.alternatives.all { it.edit == fixed }
         private const val MIN_PLAUSIBLE_GAIN = -.95f
         private const val MIN_SUPPORTED_GAIN = -.22f
         private const val TWO_EDIT_COST = .35f
@@ -239,5 +263,7 @@ internal class TapDecoder(private val dictionary: WordSuggester) {
         /** And at this cost on top of the slip's, so the context has to want it. */
         private const val REAL_WORD_COST = 2f
         private val ORDER = compareByDescending<Choice> { it.score }.thenBy { it.replacement }
+        /** Repairs of two slips: each competes with any other automatic fix. */
+        private val WIDE_FAMILIES = setOf(Family.TWO_NEIGHBORS, Family.WIDER)
     }
 }
