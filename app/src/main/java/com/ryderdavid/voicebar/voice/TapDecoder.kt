@@ -176,6 +176,9 @@ internal class TapDecoder(private val dictionary: WordSuggester) {
                 best.score - literal.score >= COMPOUND_MARGIN && best.score - runner.score >= RUNNER_MARGIN -> best
             ambiguous -> null
             contextOverrules -> best
+            // a two-slip fix of a short word is only offered: two slips in four or five letters
+            // land near several words ("bset": best, beat, beet, bust)
+            widePrevious && literal.source.length < WIDER_AUTOMATIC_MIN_LENGTH -> null
             // Preserve the existing high-confidence split/join scorer. Its two-known-word and
             // explicit-word guards have already run before this decision reaches the decoder.
             else -> previous
@@ -244,6 +247,12 @@ internal class TapDecoder(private val dictionary: WordSuggester) {
 
     companion object {
         const val HYPOTHESIS_LIMIT = 1_904
+        /**
+         * The shortest word a two-slip fix goes into by itself. In a simulation on the bundled
+         * list (two key-beside slips, common words), the word meant was the only candidate for
+         * 23% of 4-letter typos, 61% of 5, 82% of 6 and 90% of 7.
+         */
+        const val WIDER_AUTOMATIC_MIN_LENGTH = 6
 
         /**
          * Whether the wider search's [fixed] may become [local]'s automatic fix: only where the

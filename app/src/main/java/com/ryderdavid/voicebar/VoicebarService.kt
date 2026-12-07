@@ -1072,29 +1072,35 @@ class VoicebarService : InputMethodService(), Bar.Listener {
                         protectedBoundary = request.protectedBoundary, wider = listOf(fixed.replacement))
                 }
             }
-            val widened = local !== request.local
-            val next = contextual(request, local, existing, before) ?: if (widened) local else return@submit
+            // the wider search's fix shows at once; the model may still change it before Space
+            if (local !== request.local) publishTapPreview(request, before, local, ::stale)
+            val next = contextual(request, local, existing, before) ?: return@submit
             if (stale()) return@submit
-            (bar as? View)?.post {
-                val reason = when {
-                    stale() -> TypingDiagnostics.Event.STALE_LEXICON
-                    destroyed || !keysOpen || request.session != typingSession || request.revision != editorRevision ||
-                        request.policy != typingPolicy() -> TypingDiagnostics.Event.STALE_EDITOR
-                    spaceDecision != null || bar?.typingTouchActive == true -> TypingDiagnostics.Event.TOUCH_ACTIVE
-                    snapshot(fresh = true) != request.snapshot || request.revision != editorRevision -> TypingDiagnostics.Event.STALE_EDITOR
-                    else -> null
-                }
-                if (reason != null) {
-                    typingDiagnostics.record(request.diagnostics, reason)
-                    return@post
-                }
-                correctionPreview = tapPreview(before, request.word, next)
-                lastKeyState = null
-                updateKeys()
-            }
+            publishTapPreview(request, before, next, ::stale)
         } }
         previewCheck = check
         pauseHandler.postDelayed(check, 60L)
+    }
+
+    /** Show [decision] as the word's preview, unless the field, word or lexicon moved on meanwhile. */
+    private fun publishTapPreview(request: TapPreviewRequest, before: String, decision: TapDecoder.Decision, stale: () -> Boolean) {
+        (bar as? View)?.post {
+            val reason = when {
+                stale() -> TypingDiagnostics.Event.STALE_LEXICON
+                destroyed || !keysOpen || request.session != typingSession || request.revision != editorRevision ||
+                    request.policy != typingPolicy() -> TypingDiagnostics.Event.STALE_EDITOR
+                spaceDecision != null || bar?.typingTouchActive == true -> TypingDiagnostics.Event.TOUCH_ACTIVE
+                snapshot(fresh = true) != request.snapshot || request.revision != editorRevision -> TypingDiagnostics.Event.STALE_EDITOR
+                else -> null
+            }
+            if (reason != null) {
+                typingDiagnostics.record(request.diagnostics, reason)
+                return@post
+            }
+            correctionPreview = tapPreview(before, request.word, decision)
+            lastKeyState = null
+            updateKeys()
+        }
     }
 
     // ---------------------------------------------------------------- the word model (context for autocorrect and swipes)
@@ -2262,7 +2268,9 @@ class VoicebarService : InputMethodService(), Bar.Listener {
                     commitTyping(" ", contact = measured)
                     lastBreak = editorSnapshot?.before?.takeLast(BREAK_TAIL)
                     val protectedChoice = preview?.ranked?.let { it.capped || it.alternatives.isNotEmpty() } == true
-                    if (lexiconReady && pressMatches && !protectedChoice && policy.automatic == TypingPolicy.Automatic.FULL &&
+                    // a fix that wasn't showing at Space never changes the word behind you where
+                    // misspellings are underlined (voicebar-c3y): the underline offers it instead
+                    if (lexiconReady && pressMatches && !protectedChoice && !marksWanted() && policy.automatic == TypingPolicy.Automatic.FULL &&
                         state.after.firstOrNull()?.isLetter() != true && lastSwipe?.first != word &&
                         word.length >= 2 && canCorrectTypedWord(word, before) && !suggester.known(word)) {
                         checkFinishedWord(word)

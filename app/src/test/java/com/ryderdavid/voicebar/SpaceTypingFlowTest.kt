@@ -194,6 +194,31 @@ class SpaceTypingFlowTest {
         }
     }
 
+    /**
+     * Space before the fix was showing (voicebar-c3y): where misspellings are underlined ("Correct
+     * only as you type"), the word stays as typed and gets the underline, never a change behind
+     * you; with later cleanup on, the finished-word check still puts it right.
+     */
+    @Test fun aFixNotShowingBySpaceIsUnderlinedNotChangedBehindYou() {
+        val replay = TouchReplay()
+        val lex = ReflectionHelpers.getField<ExecutorService>(service, "lexicalWork")
+        for (instant in listOf(true, false)) {
+            Prefs.get(service).edit().putBoolean(Prefs.INSTANT_ONLY, instant).apply()
+            field(InputType.TYPE_CLASS_TEXT, EditorInfo.IME_ACTION_DONE, initial = "You may need to ")
+            update(); settle()
+            replay.type("kigratr ")
+            lex.submit {}.get(5, TimeUnit.SECONDS); settle()
+            replay.advance(1500); lex.submit {}.get(5, TimeUnit.SECONDS); settle()
+            val marks = ReflectionHelpers.getField<Map<Int, String>>(service, "misspellMarks")
+            if (instant) {
+                assertEquals("You may need to kigratr ", edit.text.toString())
+                assertTrue("kigratr" in marks.values, "underlined: $marks")
+            } else {
+                assertEquals("You may need to migrate ", edit.text.toString())
+            }
+        }
+    }
+
     /** A word broken by a stray space with a slip on top ("ai h" for "with") is put back together. */
     @Test fun aBrokenWordWithASlipIsJoined() {
         val replay = TouchReplay()

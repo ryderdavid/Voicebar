@@ -128,6 +128,14 @@ class AutocorrectTest {
             assertEquals("migrate", widened.strip().first().replacement)
         }
 
+        // under six letters the wider fix is only offered; from six it goes in
+        val short = WordSuggester(listOf("house", "garden"), freqs = intArrayOf(150, 120))
+        val house = TapDecoder(short).decode(active("jpuse"), TapDecoder.Edit("jpuse", "house"), wider = listOf("house"))
+        assertNull(house.automatic, "${house.ranked}")
+        assertEquals(listOf("house"), house.alternatives.map { it.replacement })
+        val garden = TapDecoder(short).decode(active("harsen"), TapDecoder.Edit("harsen", "garden"), wider = listOf("garden"))
+        assertEquals("garden", garden.automatic?.replacement, "${garden.ranked}")
+
         val lexicon = WordSuggester(listOf("right", "tight"), freqs = intArrayOf(171, 104))
         val weak = active("roght", mapOf(0 to ('t' to .37f), 1 to ('i' to .65f)))
         val right = TapDecoder.Edit("roght", "right")
