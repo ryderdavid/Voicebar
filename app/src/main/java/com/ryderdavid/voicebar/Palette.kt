@@ -118,15 +118,16 @@ class Palette private constructor(
          * Light or dark is the system's unless [followApp] (an experiment) takes the app's own. Otherwise it is always the system's ([theme]'s), never the app's: an app on the other side
          * (a white page in dark mode) lends only its hue, at a surface tone of the system's mode.
          */
-        fun seeded(seed: Int, theme: Palette, followApp: Boolean = false): Palette {
+        fun seeded(seed: Int, theme: Palette, followApp: Boolean = false, accentSeed: Int? = null): Palette {
             val app = Lab.of(seed or 0xFF000000.toInt())
             val dark = if (followApp) app.l < 50.0 else theme.dark
             val surface = if ((app.l < 50.0) == dark) seed or 0xFF000000.toInt()
                 else Lab.color(if (dark) DARK_SURFACE_L else LIGHT_SURFACE_L, minOf(app.c, RETONED_CHROMA), app.h)
             val s = Lab.of(surface)
             // the accents' hue: the app's own, unless it's nearly gray
-            val accent = if (app.c >= MIN_CHROMA) app else Lab.of(theme.pressed)
-            val ac = accent.c
+            val accent = accentSeed?.let { Lab.of(it) } ?: if (app.c >= MIN_CHROMA) app else Lab.of(theme.pressed)
+            // a found accent can be neon: its hue is kept, its strength eased
+            val ac = if (accentSeed != null) minOf(accent.c, ACCENT_CHROMA_CAP) else accent.c
             val h = accent.h
             val tert = h + Math.toRadians(60.0)
             fun tone(l: Double, c: Double, hue: Double = s.h) = Lab.color(l.coerceIn(0.0, 100.0), c, hue)
@@ -178,6 +179,8 @@ class Palette private constructor(
 
         /** Below this (CIELAB chroma) an app counts as gray, and the accents keep the theme's hue. */
         const val MIN_CHROMA = 4.0
+        /** The most chroma a screen-found accent keeps. */
+        const val ACCENT_CHROMA_CAP = 45.0
         /** The surface tone (CIELAB lightness) an app of the other mode is moved to: dark mode's, light mode's. */
         const val DARK_SURFACE_L = 12.0
         const val LIGHT_SURFACE_L = 95.0

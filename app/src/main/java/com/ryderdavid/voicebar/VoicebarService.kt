@@ -1315,6 +1315,8 @@ class VoicebarService : InputMethodService(), Bar.Listener {
 
     /** The colors read so far, by app and orientation, so a field in a known app opens in its color at once. */
     private val appColors = HashMap<String, Int>()
+    /** The accents read with them (experiment): absent where none was found. */
+    private val appAccents = HashMap<String, Int>()
     /** The app (and orientation) the bar's colors are for now. */
     private var appColorFor: String? = null
     private var appColorReads = 0
@@ -1335,7 +1337,7 @@ class VoicebarService : InputMethodService(), Bar.Listener {
             return
         }
         val key = "${currentInputEditorInfo?.packageName}/${resources.configuration.orientation}"
-        if (key != appColorFor) { appColorFor = key; b.setAppColor(appColors[key]) }
+        if (key != appColorFor) { appColorFor = key; b.setAppColor(appColors[key], appAccents[key]) }
         appColorReads = 2
         v.postDelayed(appColorRead, APP_COLOR_FIRST_MS)
     }
@@ -1345,13 +1347,16 @@ class VoicebarService : InputMethodService(), Bar.Listener {
         val key = appColorFor ?: return
         val line = bar?.appColorLine() ?: return
         if (--appColorReads > 0) (bar as? View)?.postDelayed(appColorRead, APP_COLOR_AGAIN_MS)
-        svc.sampleAppColor(line.first, line.second, line.third, Prefs.get(this).getInt(Prefs.APP_COLOR_MODE, 0)) { c ->
+        svc.sampleAppColor(line.first, line.second, line.third, Prefs.get(this).getInt(Prefs.APP_COLOR_MODE, 0), Prefs.get(this).getBoolean(Prefs.APP_COLOR_ACCENT, false)) { c ->
             if (key != appColorFor || !inputShown) return@sampleAppColor
             // pure black is what an app that blocks screenshots shows: its colors aren't known
             val color = c?.takeIf { it != 0xFF000000.toInt() }
             if (color == null) appColors.remove(key) else appColors[key] = color
             AppLog.log("look", "app color: " + (color?.let { String.format("#%06X", it and 0xFFFFFF) } ?: "none (the screen couldn't be read)"))
-            bar?.setAppColor(color)
+            val accent = svc.lastAccent.takeIf { color != null }
+            if (accent == null) appAccents.remove(key) else appAccents[key] = accent
+            if (accent != null) AppLog.log("look", "app accent: " + String.format("#%06X", accent and 0xFFFFFF))
+            bar?.setAppColor(color, accent)
         }
     }
 

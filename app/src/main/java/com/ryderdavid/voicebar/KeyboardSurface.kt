@@ -115,7 +115,7 @@ interface KeyboardSurface {
     fun reset()
     fun reloadSettings()
     /** The app's color behind the bar, to build the keyboard's colors from; null for the theme's own. */
-    fun setAppColor(color: Int?) {}
+    fun setAppColor(color: Int?, accent: Int? = null) {}
     /**
      * Where to read the app's color: a line just above what Voicebar shows, in screen coordinates
      * (y, and the span across); null when nothing is showing.

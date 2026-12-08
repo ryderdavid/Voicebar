@@ -754,6 +754,8 @@
     <string name="voice_commands_list_folded">Tap to see what you can say</string>
     <string name="page_experiments">Experiments</string>
     <string name="page_experiments_summary">Unfinished options: app color matching, voice isolation</string>
+    <string name="color_accent">Accents from the screen</string>
+    <string name="color_accent_summary">Takes the buttons\' color from the app\'s own flat interface colors, like Spotify\'s green, softened. On a screen that is mostly photos, or has none, it keeps your theme\'s.</string>
     <string name="color_follow">Follow the app\'s light or dark</string>
     <string name="color_follow_summary">A dark app gets the dark bar and a light app the light one, whatever your phone is set to. Off follows your phone.</string>
     <string name="color_mode_title">How the bar picks the app\'s color</string>

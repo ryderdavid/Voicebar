@@ -47,6 +47,8 @@ object Prefs {
     const val APP_COLOR_MODE = "app_color_mode"
     /** Experiment: light or dark follows the app behind the bar instead of the phone's setting. */
     const val APP_COLOR_FOLLOW = "app_color_follow"
+    /** Experiment: the accent hue from the flat colors on the screen. */
+    const val APP_COLOR_ACCENT = "app_color_accent"
     const val DEFAULT_SEND_CHECK = true
     const val DEFAULT_SEND_FINDER = true
     /** The Send button the finder found for an app, by package ([SendFinder.spot]); dropped when it stops sending. */
