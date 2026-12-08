@@ -115,12 +115,12 @@ class Palette private constructor(
          * tone. A gray app takes its accents from [theme] instead, so ↵ and the recording pill still
          * have color. Red for throwing away, and the command purple, stay the theme's.
          *
-         * Light or dark is always the system's ([theme]'s), never the app's: an app on the other side
+         * Light or dark is the system's unless [followApp] (an experiment) takes the app's own. Otherwise it is always the system's ([theme]'s), never the app's: an app on the other side
          * (a white page in dark mode) lends only its hue, at a surface tone of the system's mode.
          */
-        fun seeded(seed: Int, theme: Palette): Palette {
+        fun seeded(seed: Int, theme: Palette, followApp: Boolean = false): Palette {
             val app = Lab.of(seed or 0xFF000000.toInt())
-            val dark = theme.dark
+            val dark = if (followApp) app.l < 50.0 else theme.dark
             val surface = if ((app.l < 50.0) == dark) seed or 0xFF000000.toInt()
                 else Lab.color(if (dark) DARK_SURFACE_L else LIGHT_SURFACE_L, minOf(app.c, RETONED_CHROMA), app.h)
             val s = Lab.of(surface)

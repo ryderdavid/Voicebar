@@ -79,10 +79,13 @@ class DockView(context: Context, attrs: AttributeSet?) : View(context, attrs), K
     /** The app's color behind the bar, when the keyboard is matching it; null for the theme's own. */
     private var appSeed: Int? = null
     private var paletteFade: android.animation.ValueAnimator? = null
-    private fun wantedPalette() = appSeed?.let { Palette.seeded(it, themePalette) } ?: themePalette
+    private var followApp = false
+    private fun wantedPalette() = appSeed?.let { Palette.seeded(it, themePalette, followApp) } ?: themePalette
 
     override fun setAppColor(color: Int?) {
-        if (preview || color == appSeed) return
+        val follow = !preview && Prefs.get(context).getBoolean(Prefs.APP_COLOR_FOLLOW, false)
+        if (preview || (color == appSeed && follow == followApp)) return
+        followApp = follow
         appSeed = color
         val from = palette
         val to = wantedPalette()
