@@ -3,7 +3,6 @@ package com.ryderdavid.voicebar.extensions
 import android.content.Context
 import com.ryderdavid.voicebar.AppLog
 import com.ryderdavid.voicebar.CleanupModels
-import com.ryderdavid.voicebar.voice.GeminiRequest
 import com.ryderdavid.voicebar.voice.OpenAICleanupRequest
 import com.ryderdavid.voicebar.voice.Secrets
 import okhttp3.MediaType.Companion.toMediaType
@@ -23,8 +22,8 @@ class ModelAsker(private val context: Context, client: OkHttpClient, private val
 
     override fun ask(model: String, question: String): String? {
         val choice = choose(model) ?: run { AppLog.log("ext", "no model key saved: can't ask"); return null }
-        val gemini = choice.provider == CleanupModels.Provider.GOOGLE
-        val openAI = gemini || choice.provider == CleanupModels.Provider.OPENAI
+        val other = CleanupModels.api(choice.provider)
+        val openAI = other != null || choice.provider == CleanupModels.Provider.OPENAI
         val body = if (openAI) JSONObject()
             .put("model", choice.model)
             .put("instructions", SYSTEM)
@@ -38,7 +37,7 @@ class ModelAsker(private val context: Context, client: OkHttpClient, private val
             .put("system", SYSTEM)
             .put("messages", JSONArray().put(JSONObject().put("role", "user").put("content", question)))
             .apply { if (choice.model.startsWith("claude-haiku-5")) put("thinking", JSONObject().put("type", "disabled")) }
-        val request = if (gemini) GeminiRequest.request(choice.key, GeminiRequest.fromOpenAI(body.toString(), choice.model))
+        val request = if (other != null) other.requestFor(choice.key, body.toString(), choice.model)
         else Request.Builder().apply {
             if (openAI) url("https://api.openai.com/v1/responses").header("Authorization", "Bearer ${choice.key}")
             else url("https://api.anthropic.com/v1/messages").header("x-api-key", choice.key).header("anthropic-version", "2023-06-01")
@@ -46,9 +45,9 @@ class ModelAsker(private val context: Context, client: OkHttpClient, private val
         return runCatching {
             http.newCall(request).execute().use { r ->
                 val text = r.body?.string() ?: return@use null
-                (if (gemini) GeminiRequest.usage(text) else usage(text))?.let { (i, o) -> onUsage(choice.model, i, o) }
+                (if (other != null) other.usage(text) else usage(text))?.let { (i, o) -> onUsage(choice.model, i, o) }
                 if (!r.isSuccessful) { AppLog.log("ext", "question failed: ${r.code}"); return@use null }
-                if (gemini) GeminiRequest.text(text) else if (openAI) OpenAICleanupRequest.text(text) else claudeText(text)
+                if (other != null) other.text(text) else if (openAI) OpenAICleanupRequest.text(text) else claudeText(text)
             }
         }.onFailure { AppLog.log("ext", "question failed: ${it.javaClass.simpleName}") }.getOrNull()
     }
@@ -57,12 +56,13 @@ class ModelAsker(private val context: Context, client: OkHttpClient, private val
         val want = when (model) {
             "luna" -> CleanupModels.LUNA
             "haiku" -> CleanupModels.HAIKU
-            "hydrogen" -> CleanupModels.HYDROGEN
+            "gemini" -> CleanupModels.FLASH_LITE
+            "openrouter" -> CleanupModels.OPENROUTER
             else -> CleanupModels.chosen(context)
         }
         for (m in listOf(want) + CleanupModels.IDS.filter { it != want }) {
             val key = Secrets.get(context, CleanupModels.keyName(m))?.takeIf { it.isNotBlank() } ?: continue
-            return CleanupModels.Choice(m, CleanupModels.provider(m), key)
+            return CleanupModels.Choice(if (m == CleanupModels.OPENROUTER) CleanupModels.openRouterModel(context) else m, CleanupModels.provider(m), key, m)
         }
         return null
     }
@@ -71,7 +71,7 @@ class ModelAsker(private val context: Context, client: OkHttpClient, private val
         const val SYSTEM = "Answer with only what is asked for, on one line, with no other words."
 
         /** The service a model name goes to, for the extension's page. */
-        fun service(model: String) = when (model) { "luna" -> "ChatGPT (GPT-6 Luna)"; "haiku" -> "Claude (Haiku)"; "hydrogen" -> "Gemini (4 Hydrogen)"; else -> "your cleanup model" }
+        fun service(model: String) = when (model) { "luna" -> "ChatGPT (GPT-6 Luna)"; "haiku" -> "Claude (Haiku)"; "gemini" -> "Gemini (3.5 Flash-Lite)"; "openrouter" -> "OpenRouter"; else -> "your cleanup model" }
 
         private fun claudeText(response: String): String? = runCatching {
             val blocks = JSONObject(response).getJSONArray("content")

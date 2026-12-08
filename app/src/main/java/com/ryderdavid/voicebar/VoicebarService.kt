@@ -3970,7 +3970,7 @@ class VoicebarService : InputMethodService(), Bar.Listener {
     private var forcePolish = false
 
     /**
-     * Claude Haiku, GPT-6 Luna or Gemini 4 Hydrogen (the one chosen, or whichever has a key), or Gemma on this phone when
+     * Claude Haiku, GPT-6 Luna, Gemini 3.5 Flash-Lite or an OpenRouter model (the one chosen, or whichever has a key), or Gemma on this phone when
      * there's no connection or key (or always, if chosen; see [OfflineCleanup]); with both, the online
      * model first and Gemma if it gives nothing back. Null when cleanup is off (unless [polish] forces
      * it) or there's nothing to clean with. [forField]: it's for the field being typed in, so it gets
@@ -3990,7 +3990,17 @@ class VoicebarService : InputMethodService(), Bar.Listener {
         val sending = { forField && sendAfterTalk.also { if (it) cleanupKnewSend = true } }
         val online = choice?.let { c ->
             if (c.provider == CleanupModels.Provider.GOOGLE) com.ryderdavid.voicebar.voice.GeminiCleaner(
-                // thinking (low) takes a moment more: Luna's room
+                // Luna's room
+                c.key, c.model, http.newBuilder().callTimeout(12, TimeUnit.SECONDS).build(),
+                dictionary = dictionary,
+                screen = screen,
+                children = children,
+                around = around,
+                sending = sending,
+                onUsage = usage::addClaude,
+            )
+            else if (c.provider == CleanupModels.Provider.OPENROUTER) com.ryderdavid.voicebar.voice.OpenRouterCleaner(
+                // some models answer slowly: Luna's room
                 c.key, c.model, http.newBuilder().callTimeout(12, TimeUnit.SECONDS).build(),
                 dictionary = dictionary,
                 screen = screen,

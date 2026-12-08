@@ -36,6 +36,8 @@ class DictationQuestionCleanupTest {
             "/v1beta/interactions" -> JSONObject().put("status", "completed").put("steps", JSONArray().put(JSONObject()
                 .put("type", "model_output").put("content", JSONArray().put(JSONObject()
                     .put("type", "text").put("text", text)))))
+            "/api/v1/chat/completions" -> JSONObject().put("choices", JSONArray().put(JSONObject()
+                .put("finish_reason", "stop").put("message", JSONObject().put("role", "assistant").put("content", text))))
             else -> error("Unexpected cleanup endpoint ${request.url.encodedPath}")
         }
         Response.Builder().request(request).protocol(Protocol.HTTP_1_1).code(code)
@@ -46,6 +48,7 @@ class DictationQuestionCleanupTest {
         val buffer = Buffer()
         checkNotNull(request.body).writeTo(buffer)
         val json = JSONObject(buffer.readUtf8())
+        if (request.url.encodedPath == "/api/v1/chat/completions") return json.getJSONArray("messages").getJSONObject(0).getString("content")
         return json.getString(when (request.url.encodedPath) {
             "/v1/messages" -> "system"
             "/v1beta/interactions" -> "system_instruction"
@@ -58,6 +61,7 @@ class DictationQuestionCleanupTest {
             CleanupModels.Provider.ANTHROPIC -> ClaudeCleaner("test", "claude-test", client, around = { around })
             CleanupModels.Provider.OPENAI -> OpenAICleaner("test", "gpt-test", client, around = { around })
             CleanupModels.Provider.GOOGLE -> GeminiCleaner("test", "gemini-test", client, around = { around })
+            CleanupModels.Provider.OPENROUTER -> OpenRouterCleaner("test", "vendor/test", client, "https://openrouter.ai/api/v1/chat/completions", around = { around })
         }
 
     @Test fun cloudCleanersGuardFinalAndPausedReplies() {
@@ -83,6 +87,7 @@ class DictationQuestionCleanupTest {
                 CleanupModels.Provider.ANTHROPIC -> "/v1/messages"
                 CleanupModels.Provider.OPENAI -> "/v1/responses"
                 CleanupModels.Provider.GOOGLE -> "/v1beta/interactions"
+                CleanupModels.Provider.OPENROUTER -> "/api/v1/chat/completions"
             }
             assertEquals(List(5) { path }, routes)
         }

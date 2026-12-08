@@ -21,8 +21,16 @@ object Pricing {
     private val claude = listOf(
         // OpenAI, for cleanup with GPT-6 Luna
         "gpt-6-luna" to TokenPrice(0.10, 0.50),
-        // Google, for cleanup with Gemini 4 Hydrogen (output includes its thinking)
-        "gemini-4-hydrogen" to TokenPrice(1.50, 7.50),
+        // Google, for cleanup with Gemini 3.5 Flash-Lite (output includes its thinking)
+        "gemini-3.5-flash-lite" to TokenPrice(0.30, 2.50),
+        // OpenRouter's suggested models (OpenRouter's list prices; a provider may charge a little differently)
+        "qwen/qwen3.8-27b" to TokenPrice(0.06, 1.96),
+        "google/gemma-4-26b-a4b-it" to TokenPrice(0.076, 0.23),
+        "google/gemma-4-31b-it" to TokenPrice(0.20, 0.40),
+        "deepseek/deepseek-v4.1-flash" to TokenPrice(0.05, 0.48),
+        "qwen/qwen4-35b-a3b" to TokenPrice(0.06, 0.36),
+        "nvidia/nemotron-3.5-lightning" to TokenPrice(0.06, 0.16),
+        "mistralai/mistral-small-2603" to TokenPrice(0.15, 0.60),
         "claude-fable-5-1" to TokenPrice(10.0, 50.0),
         "claude-mythos-5-1" to TokenPrice(10.0, 50.0),
         "claude-fable-5" to TokenPrice(10.0, 50.0),

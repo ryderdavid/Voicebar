@@ -25,6 +25,8 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -745,7 +747,7 @@ private fun VoicePage(setup: SettingsActivity.Setup, refresh: () -> Unit, onBack
         group(R.string.send_finder_group, listOf<@Composable () -> Unit>(
             { SwitchRow(stringResource(R.string.send_hold), stringResource(if (sendHold) R.string.send_hold_on else R.string.send_hold_off), sendHold, onChange = setSendHold) },
             {
-                val running = CleanupModels.resolve(context)?.model
+                val running = CleanupModels.resolve(context)?.id
                 SwitchRow(
                     stringResource(R.string.send_check),
                     if (running == null) stringResource(R.string.send_finder_needs_key) else stringResource(R.string.send_check_summary, CleanupModels.label(context, running)),
@@ -792,8 +794,8 @@ private fun cleanupSummary(context: android.content.Context): String {
             com.ryderdavid.voicebar.voice.LocalLm.ready(context), CleanupModels.resolve(context) != null, online = true)) {
             com.ryderdavid.voicebar.voice.OfflineCleanup.Plan.NONE -> stringResource(R.string.cleanup_summary_need_key)
             com.ryderdavid.voicebar.voice.OfflineCleanup.Plan.LOCAL -> stringResource(R.string.cleanup_summary_local)
-            com.ryderdavid.voicebar.voice.OfflineCleanup.Plan.ONLINE_THEN_LOCAL -> stringResource(R.string.cleanup_summary_with_local, CleanupModels.label(context, CleanupModels.resolve(context)!!.model))
-            com.ryderdavid.voicebar.voice.OfflineCleanup.Plan.ONLINE -> CleanupModels.label(context, CleanupModels.resolve(context)!!.model)
+            com.ryderdavid.voicebar.voice.OfflineCleanup.Plan.ONLINE_THEN_LOCAL -> stringResource(R.string.cleanup_summary_with_local, CleanupModels.label(context, CleanupModels.resolve(context)!!.id))
+            com.ryderdavid.voicebar.voice.OfflineCleanup.Plan.ONLINE -> CleanupModels.label(context, CleanupModels.resolve(context)!!.id)
         }
     }
 }
@@ -806,21 +808,32 @@ private fun CleanupPage(onBack: () -> Unit, openKeys: () -> Unit = {}, openLogs:
     val cs = MaterialTheme.colorScheme
     val (cleanup, setCleanup) = boolPref(Prefs.CLEANUP, Prefs.DEFAULT_CLEANUP)
     var model by remember { mutableStateOf(CleanupModels.chosen(context)) }
+    var slugVersion by remember { mutableIntStateOf(0) }
+    var editingSlug by remember { mutableStateOf(false) }
+    @Suppress("UNUSED_EXPRESSION") slugVersion
     var problem by remember { mutableStateOf(CleanupProblem.last(context)) }
     val hasModelKey = CleanupModels.IDS.any { CleanupModels.available(context, it) }
     val localRows = LocalCleanupRows(enabled = cleanup)
 
     SettingsPage(stringResource(R.string.page_cleanup), onBack) {
-        group(null, listOf<@Composable () -> Unit>(
-            { SwitchRow(stringResource(R.string.voice_cleanup), stringResource(R.string.voice_cleanup_summary), cleanup, onChange = setCleanup) },
-            { KeysLinkRow(stringResource(if (hasModelKey) R.string.keys_link_cleanup_saved else R.string.keys_link_cleanup_missing), openKeys) },
-            {
+        group(null, buildList<@Composable () -> Unit> {
+            add { SwitchRow(stringResource(R.string.voice_cleanup), stringResource(R.string.voice_cleanup_summary), cleanup, onChange = setCleanup) }
+            add { KeysLinkRow(stringResource(if (hasModelKey) R.string.keys_link_cleanup_saved else R.string.keys_link_cleanup_missing), openKeys) }
+            add {
                 ModelDropdownRow(model, enabled = cleanup) { id ->
                     model = id
                     prefs.edit { putString(Prefs.CLEANUP_MODEL, id) }
                 }
-            },
-        ))
+            }
+            // OpenRouter runs whichever model is named here
+            if (model == CleanupModels.OPENROUTER) add {
+                SettingRow(
+                    stringResource(R.string.openrouter_model_title), CleanupModels.openRouterModel(context), enabled = cleanup,
+                    leading = { RowIcon(Icons.Rounded.AutoAwesome, cs.surfaceContainerHighest, cs.onSurfaceVariant) },
+                    onClick = { editingSlug = true },
+                )
+            }
+        })
         group(R.string.local_cleanup_group, localRows)
         problem?.let { why ->
             group(R.string.cleanup_problem_group, listOf(
@@ -835,9 +848,53 @@ private fun CleanupPage(onBack: () -> Unit, openKeys: () -> Unit = {}, openLogs:
             ))
         }
     }
+    if (editingSlug) {
+        OpenRouterModelDialog(
+            current = CleanupModels.openRouterModel(context),
+            onSave = { v -> prefs.edit { putString(Prefs.OPENROUTER_MODEL, v) }; editingSlug = false; slugVersion++ },
+            onDismiss = { editingSlug = false },
+        )
+    }
 }
 
-/** The cleanup model, a dropdown: Claude Haiku (Claude key), GPT-6 Luna (OpenAI key), Gemini 4 Hydrogen (Gemini key). */
+/** Names the OpenRouter model for cleanup: typed in, or tapped from the suggestions. */
+@Composable
+private fun OpenRouterModelDialog(current: String, onSave: (String) -> Unit, onDismiss: () -> Unit) {
+    var text by remember { mutableStateOf(current) }
+    val focus = remember { FocusRequester() }
+    LaunchedEffect(Unit) { focus.requestFocus() }
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        icon = { Icon(Icons.Rounded.AutoAwesome, null) },
+        title = { Text(stringResource(R.string.openrouter_model_title)) },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(12.dp), modifier = Modifier.verticalScroll(rememberScrollState())) {
+                Text(stringResource(R.string.openrouter_model_help), style = MaterialTheme.typography.bodyMedium)
+                OutlinedTextField(
+                    value = text,
+                    onValueChange = { text = it },
+                    singleLine = true,
+                    label = { Text(stringResource(R.string.openrouter_model_hint)) },
+                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Uri, autoCorrectEnabled = false),
+                    modifier = Modifier.fillMaxWidth().focusRequester(focus),
+                )
+                Text(stringResource(R.string.openrouter_model_suggestions), style = MaterialTheme.typography.labelLarge)
+                for (slug in CleanupModels.OPENROUTER_SUGGESTIONS) {
+                    val price = com.ryderdavid.voicebar.voice.Pricing.claude(slug)
+                    Column(Modifier.fillMaxWidth().clickable { text = slug }.padding(vertical = 4.dp)) {
+                        Text(slug, style = MaterialTheme.typography.bodyLarge, color = if (text.trim() == slug) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface)
+                        if (price != null) Text(stringResource(R.string.openrouter_model_price, price.input, price.output),
+                            style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    }
+                }
+            }
+        },
+        confirmButton = { TextButton(onClick = { onSave(text.trim()) }, enabled = text.isNotBlank()) { Text(stringResource(R.string.voice_key_save)) } },
+        dismissButton = { TextButton(onClick = onDismiss) { Text(stringResource(R.string.cancel)) } },
+    )
+}
+
+/** The cleanup model, a dropdown: Claude Haiku (Claude key), GPT-6 Luna (OpenAI key), Gemini 3.5 Flash-Lite (Gemini key), OpenRouter (OpenRouter key). */
 @OptIn(androidx.compose.material3.ExperimentalMaterial3Api::class)
 @Composable
 private fun ModelDropdownRow(current: String, enabled: Boolean, onPick: (String) -> Unit) {
@@ -845,7 +902,7 @@ private fun ModelDropdownRow(current: String, enabled: Boolean, onPick: (String)
     val cs = MaterialTheme.colorScheme
     var open by remember { mutableStateOf(false) }
     // what will really run: with only one key, that key's model, whatever was picked
-    val running = CleanupModels.resolve(context)?.model ?: current
+    val running = CleanupModels.resolve(context)?.id ?: current
     androidx.compose.material3.ExposedDropdownMenuBox(expanded = open && enabled, onExpandedChange = { if (enabled) open = it }) {
         Box(Modifier.menuAnchor(androidx.compose.material3.ExposedDropdownMenuAnchorType.PrimaryNotEditable, enabled)) {
             SettingRow(
@@ -875,7 +932,7 @@ private fun ModelDropdownRow(current: String, enabled: Boolean, onPick: (String)
 }
 
 /** The API keys the app uses, in one place (voicebar-aat). */
-private val KEYS = listOf(Secrets.ANTHROPIC, Secrets.OPENAI, Secrets.GEMINI, Secrets.ELEVENLABS, Secrets.ASSEMBLYAI)
+private val KEYS = listOf(Secrets.ANTHROPIC, Secrets.OPENAI, Secrets.GEMINI, Secrets.OPENROUTER, Secrets.ELEVENLABS, Secrets.ASSEMBLYAI)
 
 /** A saved key as the keys page shows it: hidden but for its last six characters, to tell keys apart. */
 internal fun maskedKey(key: String): String {
@@ -912,6 +969,7 @@ private fun KeysPage(onBack: () -> Unit) {
         Secrets.ANTHROPIC -> R.string.keys_anthropic
         Secrets.OPENAI -> R.string.keys_openai
         Secrets.GEMINI -> R.string.keys_gemini
+        Secrets.OPENROUTER -> R.string.keys_openrouter
         Secrets.ELEVENLABS -> R.string.keys_elevenlabs
         else -> R.string.keys_assemblyai
     }
@@ -919,6 +977,7 @@ private fun KeysPage(onBack: () -> Unit) {
         Secrets.ANTHROPIC -> R.string.keys_anthropic_uses
         Secrets.OPENAI -> R.string.keys_openai_uses
         Secrets.GEMINI -> R.string.keys_gemini_uses
+        Secrets.OPENROUTER -> R.string.keys_openrouter_uses
         Secrets.ELEVENLABS -> R.string.keys_elevenlabs_uses
         else -> R.string.keys_assemblyai_uses
     }
@@ -944,6 +1003,7 @@ private fun KeysPage(onBack: () -> Unit) {
                 Secrets.ELEVENLABS -> R.string.voice_elevenlabs_help
                 Secrets.OPENAI -> R.string.voice_openai_help
                 Secrets.GEMINI -> R.string.voice_gemini_help
+                Secrets.OPENROUTER -> R.string.voice_openrouter_help
                 Secrets.ASSEMBLYAI -> R.string.voice_assemblyai_help
                 else -> R.string.voice_anthropic_help
             }),

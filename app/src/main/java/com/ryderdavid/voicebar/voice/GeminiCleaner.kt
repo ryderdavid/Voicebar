@@ -4,22 +4,19 @@ import okhttp3.MediaType.Companion.toMediaType
 import okhttp3.OkHttpClient
 import okhttp3.Request
 import okhttp3.RequestBody.Companion.toRequestBody
-import org.json.JSONArray
 import org.json.JSONObject
 
 /**
- * Gemini 4 Hydrogen through Google's Interactions API (POST /v1beta/interactions, key in
- * x-goog-api-key). Every request is first made as OpenAI's Responses API body ([OpenAICleanupRequest]
- * and the others) and translated here, so the cleanup, Send check, fix and Send finder ask the same
- * thing whichever model is chosen. Thinking is "low", the lowest Hydrogen takes ("minimal" is refused);
- * temperature is left out, as Google asks for Gemini 4.
+ * Gemini 3.5 Flash-Lite through Google's Interactions API (POST /v1beta/interactions, key in
+ * x-goog-api-key), translated from an OpenAI Responses body ([TranslatedApi]). Thinking is "minimal",
+ * Flash-Lite's default and its fastest; temperature is left out, as Google asks for Gemini 3 and later.
  */
-object GeminiRequest {
-    const val HYDROGEN = "gemini-4-hydrogen"
+object GeminiRequest : TranslatedApi {
+    const val FLASH_LITE = "gemini-3.5-flash-lite"
     const val URL = "https://generativelanguage.googleapis.com/v1beta/interactions"
-    const val THINKING = "low"
+    const val THINKING = "minimal"
     /** max_output_tokens counts thinking too: this much on top of what the reply itself needs. */
-    const val THINKING_ROOM = 2048
+    const val THINKING_ROOM = 512
 
     fun request(apiKey: String, body: String, url: String = URL): Request = Request.Builder()
         .url(url)
@@ -35,28 +32,20 @@ object GeminiRequest {
         val o = JSONObject(openAI)
         val out = JSONObject().put("model", model)
         o.optString("instructions").ifBlank { null }?.let { out.put("system_instruction", it) }
-        out.put("input", inputText(o.opt("input")))
+        out.put("input", openAIInputText(o.opt("input")))
         val max = o.optInt("max_output_tokens", 1024)
         out.put("generation_config", JSONObject().put("thinking_level", THINKING).put("max_output_tokens", max + THINKING_ROOM))
         out.put("store", false)
         return out.toString()
     }
 
-    /** The input's text: a string as it is; a list of messages or content items, their text parts joined. */
-    private fun inputText(input: Any?): String = when (input) {
-        is String -> input
-        is JSONArray -> (0 until input.length()).mapNotNull { input.opt(it) }.joinToString("\n") { item ->
-            when (item) {
-                is JSONObject -> item.optJSONArray("content")?.let(::inputText)
-                    ?: item.optString("text").takeIf { item.optString("type").let { t -> t == "input_text" || t == "text" } }.orEmpty()
-                else -> item.toString()
-            }
-        }.trim()
-        else -> ""
-    }
+    override val service = "Gemini"
+
+    override fun requestFor(apiKey: String, openAI: String, model: String, url: String?): Request =
+        request(apiKey, fromOpenAI(openAI, model), url ?: URL)
 
     /** The reply's text: every text item of the model_output steps (thought steps skipped). */
-    fun text(response: String): String? = runCatching {
+    override fun text(response: String): String? = runCatching {
         val steps = JSONObject(response).getJSONArray("steps")
         val sb = StringBuilder()
         for (i in 0 until steps.length()) {
@@ -71,75 +60,28 @@ object GeminiRequest {
         sb.toString()
     }.getOrNull()?.ifBlank { null }
 
-    fun status(response: String): String? = runCatching { JSONObject(response).optString("status").ifBlank { null } }.getOrNull()
+    override fun status(response: String): String? = runCatching { JSONObject(response).optString("status").ifBlank { null } }.getOrNull()
 
     /** Why the reply is unfinished (incomplete, failed…), or null when it completed or doesn't say. */
-    fun unfinished(response: String): String? = status(response)?.takeUnless { it == "completed" }
+    override fun unfinished(response: String): String? = status(response)?.takeUnless { it == "completed" }
 
     /** Input and output tokens; thinking is billed as output, so it's counted there. */
-    fun usage(response: String): Pair<Long, Long>? = runCatching {
+    override fun usage(response: String): Pair<Long, Long>? = runCatching {
         val u = JSONObject(response).getJSONObject("usage")
         u.optLong("total_input_tokens") to (u.optLong("total_output_tokens") + u.optLong("total_thought_tokens"))
     }.getOrNull()
 }
 
-/** Cleanup with Gemini 4 Hydrogen: the same instructions, reply format and checks as Luna's ([OpenAICleaner]). */
+/** Cleanup with Gemini 3.5 Flash-Lite: the same instructions, reply format and checks as Luna's ([OpenAICleaner]). */
 class GeminiCleaner(
-    private val apiKey: String,
-    private val model: String,
-    private val client: OkHttpClient,
-    private val url: String = GeminiRequest.URL,
-    private val dictionary: () -> String = { "" },
-    private val screen: () -> String = { "" },
-    private val children: () -> Boolean = { false },
-    private val around: () -> Around? = { null },
-    private val sending: () -> Boolean = { false },
-    private val onUsage: ((model: String, input: Long, output: Long) -> Unit)? = null,
-) : Cleaner {
-    @Volatile override var problem: String? = null
-        private set
-    @Volatile override var seam = Infill.Seam()
-        private set
-    override val service = "Gemini"
-
-    override fun clean(raw: String): String? = clean("", raw)
-    override fun clean(cleaned: String, raw: String): String? = run(cleaned, raw, paused = false)
-    override fun cleanAtPause(cleaned: String, raw: String): String? = run(cleaned, raw, paused = true)
-
-    private fun run(cleaned: String, raw: String, paused: Boolean): String? =
-        twice(paused, service) { once(cleaned, raw, paused) }
-
-    private fun once(cleaned: String, raw: String, paused: Boolean): Pair<String?, Boolean> {
-        val aroundNow = around()
-        val screenNow = screen()
-        val openAI = OpenAICleanupRequest.body(cleaned, raw, model, dictionary(), screenNow, children(), aroundNow, paused = paused, sending = !paused && sending())
-        val request = GeminiRequest.request(apiKey, GeminiRequest.fromOpenAI(openAI, model), url)
-        return client.newCall(request).execute().use { response ->
-            val body = response.body?.string()
-            body?.let { GeminiRequest.usage(it) }?.let { (i, o) -> onUsage?.invoke(model, i, o) }
-            problem = null
-            seam = Infill.Seam()
-            if (!response.isSuccessful) {
-                problem = "Gemini answered ${response.code}" + (ClaudeCleanupRequest.errorMessage(body)?.let { ": $it" } ?: "")
-                return null to passing(response.code)
-            }
-            body?.let(GeminiRequest::unfinished)?.let { why ->
-                problem = "Gemini's reply was cut short ($why)"; notUsed(body); return null to false
-            }
-            val reply = body?.let(GeminiRequest::text)
-            val parsed = reply?.let { ClaudeCleanupRequest.cleanedReply(it, cleaned, raw, aroundNow) }
-                ?.let { ClaudeCleanupRequest.keepSpoken(it, cleaned, raw, screenNow, aroundNow, service) }
-                ?.let { ClaudeCleanupRequest.restoreCleaned(it, cleaned, raw, service) }
-            val rejected = parsed?.let { ClaudeCleanupRequest.rejection(it, cleaned, raw, service) }
-            when {
-                parsed == null -> { problem = "Gemini's reply wasn't the cleaned text"; notUsed(body); null to true }
-                rejected != null -> { problem = rejected; notUsed(body); null to true }
-                else -> parsed.also { if (aroundNow != null) seam = Infill.seam(reply) } to false
-            }
-        }
-    }
-
-    private fun notUsed(body: String?) = com.ryderdavid.voicebar.AppLog.log("cleanup",
-        "Gemini's reply, not used (status=${body?.let { GeminiRequest.status(it) } ?: "?"}): " +
-            com.ryderdavid.voicebar.AppLog.excerpt(body?.let { GeminiRequest.text(it) }, 160))
-}
+    apiKey: String,
+    model: String,
+    client: OkHttpClient,
+    url: String = GeminiRequest.URL,
+    dictionary: () -> String = { "" },
+    screen: () -> String = { "" },
+    children: () -> Boolean = { false },
+    around: () -> Around? = { null },
+    sending: () -> Boolean = { false },
+    onUsage: ((model: String, input: Long, output: Long) -> Unit)? = null,
+) : TranslatedCleaner(GeminiRequest, apiKey, model, client, url, dictionary, screen, children, around, sending, onUsage)
