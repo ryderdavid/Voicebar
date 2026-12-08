@@ -96,7 +96,8 @@ fun VoicebarTheme(content: @Composable () -> Unit) {
         dark -> DarkFallback
         else -> LightFallback
     }
-    MaterialTheme(colorScheme = scheme, content = content)
+    val family = androidx.compose.runtime.remember { AppFont.family(context) }
+    MaterialTheme(colorScheme = scheme, typography = with(AppFont) { androidx.compose.material3.Typography().with(family) }, content = content)
 }
 
 /** The page behind the groups; the rows sit on [rowColor]. */

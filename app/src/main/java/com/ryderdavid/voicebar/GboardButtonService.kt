@@ -241,6 +241,7 @@ class GboardButtonService : AccessibilityService() {
     }
 
     override fun onServiceConnected() {
+        AppFont.init(this)
         super.onServiceConnected()
         running = this
         // remembered, so the keyboard can tell when Android has switched it off since
@@ -638,7 +639,7 @@ class GboardButtonService : AccessibilityService() {
             val c = Canvas(row)
             val line = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.STROKE; strokeWidth = dp(2f); color = MARK }
             val badge = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = MARK }
-            val num = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = Color.WHITE; textSize = dp(11f); typeface = Typeface.DEFAULT_BOLD; textAlign = Paint.Align.CENTER }
+            val num = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = Color.WHITE; textSize = dp(11f); typeface = AppFont.bold(); textAlign = Paint.Align.CENTER }
             buttons.forEachIndexed { i, btn ->
                 val r = RectF((btn.box.left - left).toFloat(), (btn.box.top - top).toFloat(), (btn.box.right - left).toFloat(), (btn.box.bottom - top).toFloat())
                 c.drawRect(r, line)
@@ -1005,7 +1006,7 @@ class GboardButtonService : AccessibilityService() {
         private val fill = Paint(Paint.ANTI_ALIAS_FLAG)
         private val text = Paint(Paint.ANTI_ALIAS_FLAG).apply {
             textSize = android.util.TypedValue.applyDimension(android.util.TypedValue.COMPLEX_UNIT_SP, 14f, resources.displayMetrics)  // M3 label large
-            typeface = Typeface.create("sans-serif-medium", Typeface.NORMAL)
+            typeface = AppFont.medium()
             letterSpacing = 0.00714f
         }
         private val sheet = Path()

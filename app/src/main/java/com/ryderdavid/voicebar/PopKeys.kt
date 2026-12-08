@@ -1750,7 +1750,7 @@ class PopKeys(private val host: Host) {
 
     private val fill = Paint(Paint.ANTI_ALIAS_FLAG)
     private val stroke = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.STROKE; strokeCap = Paint.Cap.ROUND; strokeJoin = Paint.Join.ROUND }
-    private val label = Paint(Paint.ANTI_ALIAS_FLAG).apply { textAlign = Paint.Align.CENTER; typeface = Typeface.DEFAULT }
+    private val label = Paint(Paint.ANTI_ALIAS_FLAG).apply { textAlign = Paint.Align.CENTER; typeface = AppFont.regular() }
     private val bounds = android.graphics.Rect()
     private val path = Path()
     private var tonalSource: Palette? = null
@@ -1871,10 +1871,10 @@ class PopKeys(private val host: Host) {
             canvas.drawPath(path, stroke)
         }
         label.textSize = host.dp(12f)
-        label.typeface = Typeface.DEFAULT_BOLD
+        label.typeface = AppFont.bold()
         label.color = alpha(pal.onCommand, al)
         canvas.drawText(gripLabel(lastShownHeight), cx, cy - (label.descent() + label.ascent()) / 2, label)
-        label.typeface = Typeface.DEFAULT
+        label.typeface = AppFont.regular()
     }
 
     private fun drawStrip(canvas: Canvas, pal: Palette, alIn: Float) {
@@ -1943,14 +1943,14 @@ class PopKeys(private val host: Host) {
             if (choice?.shortcut == true) { drawShortcut(canvas, pal, al, r, choice); continue }
             val best = i == 1
             // the best word is set in bold; a correction about to go in, in the accent where it reads
-            label.typeface = if (best) Typeface.DEFAULT_BOLD else Typeface.DEFAULT
+            label.typeface = if (best) AppFont.bold() else AppFont.regular()
             label.color = alpha(if (best && correctionPending) KeyContrast.inkFor(pal.pressed, pal.disc) else pal.onCardinal, al)
             var shown = word
             while (shown.length > 1 && label.measureText(shown) > r.width() - host.dp(28f)) shown = shown.dropLast(1)
             if (shown != word) shown = shown.dropLast(1) + "…"
             canvas.drawText(shown, r.centerX(), r.centerY() - (label.ascent() + label.descent()) / 2, label)
         }
-        label.typeface = Typeface.DEFAULT
+        label.typeface = AppFont.regular()
     }
 
     /** The login strip: each chip a soft rounded tile with its glyph and name over its text; the password manager's button a glyph over its name. */
@@ -1969,10 +1969,10 @@ class PopKeys(private val host: Host) {
                 fill.color = ink
                 Icons.draw(canvas, choice.glyph ?: Icons.Glyph.KEY, r.centerX(), r.top + host.dp(15f), host.dp(22f), fill)
                 label.textSize = host.dp(12f)
-                label.typeface = Typeface.DEFAULT_BOLD
+                label.typeface = AppFont.bold()
                 label.color = ink
                 canvas.drawText(name, r.centerX(), r.bottom - host.dp(9f), label)
-                label.typeface = Typeface.DEFAULT
+                label.typeface = AppFont.regular()
                 continue
             }
             val pad = host.dp(10f)
@@ -1980,12 +1980,12 @@ class PopKeys(private val host: Host) {
             fill.color = alpha(pal.onCardinal, al * 0.75f)
             choice.glyph?.let { Icons.draw(canvas, it, r.left + pad + icon / 2, r.top + host.dp(15f), icon, fill) }
             label.textSize = host.dp(12f)
-            label.typeface = Typeface.DEFAULT_BOLD
+            label.typeface = AppFont.bold()
             label.color = alpha(pal.onCardinal, al * 0.75f)
             label.textAlign = Paint.Align.LEFT
             canvas.drawText(name, r.left + pad + (if (choice.glyph != null) icon + host.dp(5f) else 0f), r.top + host.dp(19f), label)
             label.textSize = host.dp(15f)
-            label.typeface = Typeface.DEFAULT
+            label.typeface = AppFont.regular()
             label.color = ink
             val shown = android.text.TextUtils.ellipsize(choice.text, android.text.TextPaint(label), r.width() - 2 * pad, android.text.TextUtils.TruncateAt.MIDDLE).toString()
             canvas.drawText(shown, r.left + pad, r.bottom - host.dp(10f), label)
@@ -2011,12 +2011,12 @@ class PopKeys(private val host: Host) {
     /** An extension's suggestion alone across the strip: the whole of it, in the word's ink (a long one is cut in the middle). */
     private fun drawShortcut(canvas: Canvas, pal: Palette, al: Float, r: RectF, choice: StripChoice) {
         label.textSize = host.dp(15f)
-        label.typeface = Typeface.DEFAULT_BOLD
+        label.typeface = AppFont.bold()
         label.color = alpha(pal.onCardinal, al)
         val shown = android.text.TextUtils.ellipsize(choice.text, android.text.TextPaint(label), r.width() - host.dp(20f),
             android.text.TextUtils.TruncateAt.MIDDLE).toString()
         canvas.drawText(shown, r.centerX(), r.centerY() - (label.ascent() + label.descent()) / 2, label)
-        label.typeface = Typeface.DEFAULT
+        label.typeface = AppFont.regular()
     }
 
     /** The cursor pad: its chips across the top (as the voice bar's), the pad with its faint arrows and hint. */
@@ -2096,13 +2096,13 @@ class PopKeys(private val host: Host) {
         fill.color = alpha(pal.outline, al)
         canvas.drawRect(no.right, strip.top + host.dp(10f), no.right + max(1f, host.dp(1f)), strip.bottom - host.dp(10f), fill)
         label.textSize = host.dp(15f)
-        label.typeface = Typeface.DEFAULT_BOLD
+        label.typeface = AppFont.bold()
         label.color = alpha(pal.onBloomKey, al)
         val room = strip.right - no.right - host.dp(16f)
         var shown = "✓  $text"
         while (shown.length > 4 && label.measureText(shown) > room) shown = shown.dropLast(2) + "…"
         canvas.drawText(shown, (no.right + strip.right) / 2, strip.centerY() - (label.ascent() + label.descent()) / 2, label)
-        label.typeface = Typeface.DEFAULT
+        label.typeface = AppFont.regular()
     }
 
     // ---------------------------------------------------------------- the press (Material 3 Expressive)
@@ -2252,9 +2252,9 @@ class PopKeys(private val host: Host) {
             Kind.PAGE -> {
                 label.textSize = host.dp(15f)
                 label.color = c
-                label.typeface = Typeface.DEFAULT_BOLD
+                label.typeface = AppFont.bold()
                 canvas.drawText(k.label, r.centerX(), r.centerY() - (label.ascent() + label.descent()) / 2, label)
-                label.typeface = Typeface.DEFAULT
+                label.typeface = AppFont.regular()
             }
             // on the number pad space is a key among keys, so it says what it is: ␣
             Kind.SPACE -> if (page == Page.PAD) {

@@ -536,6 +536,7 @@ class VoicebarService : InputMethodService(), Bar.Listener {
 
     override fun onCreate() {
         super.onCreate()
+        AppFont.init(this)
         NativeHeapLog.event("ime.create")
         Prefs.retireSettings(this)
         learnedFixes.load(Prefs.get(this).getString(Prefs.LEARNED_FIXES, null))

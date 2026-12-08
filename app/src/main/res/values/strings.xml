@@ -651,7 +651,7 @@
     <string name="apps_reset_summary">Forget every choice you\'ve made here</string>
     <string name="apps_footnote">Home screens (launchers) count as search. Listening never starts by itself in a password box, and a switch back from Gboard\'s Voicebar button always listens. A box for numbers (a phone number, a code, a date) opens the number pad in every app, and never listens by itself. With a physical keyboard connected, the keyboard doesn\'t open.</string>
     <!-- voicebar-55y: the shortcut row -->
-    <string name="quick_select_all">Select all (and copy, when nothing is selected)</string>
+    <string name="quick_select_all">Select all</string>
     <string name="quick_cut">Cut</string>
     <string name="quick_copy">Copy</string>
     <string name="quick_paste">Paste</string>
@@ -775,4 +775,6 @@
     <string name="login_site">Site</string>
     <string name="login_passwords">1Password</string>
     <string name="login_back">Back</string>
+    <string name="google_font">Google Sans font</string>
+    <string name="google_font_summary">The font Pixel phones use, for the bar, the keys and these settings. Off keeps your phone\'s own font. Settings pages change when you reopen them.</string>
 </resources>

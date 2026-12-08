@@ -402,6 +402,7 @@ private fun BarPage(onBack: () -> Unit) {
     var barKeyRight by remember { mutableStateOf(str(Prefs.BAR_KEY_RIGHT, Prefs.DEFAULT_BAR_KEY_RIGHT)) }
     var barKeyEnter by remember { mutableStateOf(str(Prefs.BAR_KEY_ENTER, Prefs.DEFAULT_BAR_KEY_ENTER)) }
     var barKeyFloat by remember { mutableStateOf(str(Prefs.BAR_KEY_FLOAT, Prefs.DEFAULT_BAR_KEY_FLOAT)) }
+    var googleFont by remember { mutableStateOf(prefs.getBoolean(Prefs.GOOGLE_FONT, Prefs.DEFAULT_GOOGLE_FONT)) }
     var matchAppColor by remember { mutableStateOf(prefs.getBoolean(Prefs.MATCH_APP_COLOR, Prefs.DEFAULT_MATCH_APP_COLOR)) }
     fun save(key: String, v: String) = prefs.edit { putString(key, v) }
     val quickRows = QuickKeyRows()
@@ -410,6 +411,9 @@ private fun BarPage(onBack: () -> Unit) {
         group(R.string.bar_style, listOf(
             { BarStyleOption(stringResource(R.string.bar_style_docked), stringResource(R.string.bar_style_docked_summary), Prefs.BAR_STYLE_DOCKED, barStyle != Prefs.BAR_STYLE_FLOATING) { barStyle = Prefs.BAR_STYLE_DOCKED; save(Prefs.BAR_STYLE, barStyle) } },
             { BarStyleOption(stringResource(R.string.bar_style_floating), stringResource(R.string.bar_style_floating_summary), Prefs.BAR_STYLE_FLOATING, barStyle == Prefs.BAR_STYLE_FLOATING) { barStyle = Prefs.BAR_STYLE_FLOATING; save(Prefs.BAR_STYLE, barStyle) } },
+            {
+                SwitchRow(stringResource(R.string.google_font), stringResource(R.string.google_font_summary), googleFont) { googleFont = it; prefs.edit { putBoolean(Prefs.GOOGLE_FONT, it) } }
+            },
             {
                 // the bar and keyboard in the app's own color (read off the screen by the way-back service)
                 val canRead = GboardButtonService.isEnabled(context)

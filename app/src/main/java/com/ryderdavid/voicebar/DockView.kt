@@ -757,9 +757,9 @@ class DockView(context: Context, attrs: AttributeSet?) : View(context, attrs), K
         return RectF(left, bottom - h, left + w, bottom)
     }
 
-    private val tipTitle = android.text.TextPaint(Paint.ANTI_ALIAS_FLAG).apply { textSize = dp(15f); typeface = android.graphics.Typeface.create("sans-serif-medium", android.graphics.Typeface.NORMAL) }
+    private val tipTitle = android.text.TextPaint(Paint.ANTI_ALIAS_FLAG).apply { textSize = dp(15f); typeface = AppFont.medium() }
     private val tipBody = android.text.TextPaint(Paint.ANTI_ALIAS_FLAG).apply { textSize = dp(13.5f) }
-    private val tipButton = android.text.TextPaint(Paint.ANTI_ALIAS_FLAG).apply { textSize = dp(13.5f); typeface = android.graphics.Typeface.create("sans-serif-medium", android.graphics.Typeface.NORMAL) }
+    private val tipButton = android.text.TextPaint(Paint.ANTI_ALIAS_FLAG).apply { textSize = dp(13.5f); typeface = AppFont.medium() }
 
     private fun tipWidth() = min(width.toFloat().takeIf { it > 0 } ?: resources.displayMetrics.widthPixels.toFloat(), dp(340f) + dp(16f)) - dp(16f)
 
@@ -3511,7 +3511,7 @@ class DockView(context: Context, attrs: AttributeSet?) : View(context, attrs), K
 
     private val text = Paint(Paint.ANTI_ALIAS_FLAG).apply {
         textAlign = Paint.Align.CENTER
-        typeface = Typeface.create("sans-serif-medium", Typeface.NORMAL)
+        typeface = AppFont.medium()
     }
     private val icon = Path()
     private val tmp = RectF()
