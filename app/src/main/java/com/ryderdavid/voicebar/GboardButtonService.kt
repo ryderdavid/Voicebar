@@ -877,11 +877,15 @@ class GboardButtonService : AccessibilityService() {
         val step = 3
         val counts = HashMap<Int, Int>()
         var n = 0
+        // near-white is negative space, or a screenshot's page: it says nothing about interface or photo
+        var white = 0
         var yy = top
         while (yy < bottom) {
             var xx = 0
             while (xx < bmp.width) {
-                counts.merge(bmp.getPixel(xx, yy) and 0xFEFEFE, 1, Int::plus)
+                val px = bmp.getPixel(xx, yy)
+                if (((px shr 16) and 0xFF) >= 0xF0 && ((px shr 8) and 0xFF) >= 0xF0 && (px and 0xFF) >= 0xF0) white++
+                else counts.merge(px and 0xFEFEFE, 1, Int::plus)
                 n++; xx += step
             }
             yy += step
@@ -890,8 +894,10 @@ class GboardButtonService : AccessibilityService() {
         // interface fills repeat exactly, thousands of times; photo pixels, even smooth ones, carry noise
         val flatMin = maxOf(24, n / 3000)
         val flat = counts.filter { it.value >= flatMin }
-        // mostly photograph: nothing here is interface, so no accent
-        if (flat.values.sum() < n * 0.4) return null
+        val colored = n - white
+        // a screen that is nearly all white has nothing to read; otherwise, of what isn't white,
+        // mostly photograph means nothing here is interface, so no accent
+        if (colored < n * 0.03 || flat.values.sum() < colored * 0.4) return null
         val bins = DoubleArray(24); val sumA = DoubleArray(24); val sumB = DoubleArray(24); var vivid = 0
         val lab = DoubleArray(3)
         for ((c, k) in flat) {
