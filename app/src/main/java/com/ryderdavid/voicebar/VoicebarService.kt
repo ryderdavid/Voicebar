@@ -1355,7 +1355,8 @@ class VoicebarService : InputMethodService(), Bar.Listener {
             AppLog.log("look", "app color: " + (color?.let { String.format("#%06X", it and 0xFFFFFF) } ?: "none (the screen couldn't be read)"))
             val accent = svc.lastAccent.takeIf { color != null }
             if (accent == null) appAccents.remove(key) else appAccents[key] = accent
-            if (accent != null) AppLog.log("look", "app accent: " + String.format("#%06X", accent and 0xFFFFFF))
+            if (Prefs.get(this).getBoolean(Prefs.APP_COLOR_ACCENT, false))
+                AppLog.log("look", if (accent != null) "app accent: " + String.format("#%06X", accent and 0xFFFFFF) else "app accent: none, theme's kept (${svc.lastAccentWhy})")
             bar?.setAppColor(color, accent)
         }
     }

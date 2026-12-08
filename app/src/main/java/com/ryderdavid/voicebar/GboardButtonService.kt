@@ -866,6 +866,8 @@ class GboardButtonService : AccessibilityService() {
 
     /** The accent found by the last [sampleAppColor] that asked for one (null: none found, use the theme's). */
     @Volatile var lastAccent: Int? = null
+    /** Why the last accent search found nothing (for the log). */
+    @Volatile var lastAccentWhy = ""
 
     /**
      * Experiment: the brand-like accent on the screen above [bottom]. Flat colors only (one that covers many pixels, near-exactly the
@@ -890,14 +892,15 @@ class GboardButtonService : AccessibilityService() {
             }
             yy += step
         }
-        if (n < 200) return null
+        if (n < 200) { lastAccentWhy = "too small an area"; return null }
         // interface fills repeat exactly, thousands of times; photo pixels, even smooth ones, carry noise
-        val flatMin = maxOf(24, n / 3000)
+        val flatMin = maxOf(16, n / 8000)
         val flat = counts.filter { it.value >= flatMin }
         val colored = n - white
         // a screen that is nearly all white has nothing to read; otherwise, of what isn't white,
         // mostly photograph means nothing here is interface, so no accent
-        if (colored < n * 0.03 || flat.values.sum() < colored * 0.4) return null
+        val flatShare = flat.values.sum().toDouble() / maxOf(1, colored)
+        if (colored < n * 0.03 || flatShare < 0.4) { lastAccentWhy = "mostly photo (flat share ${(flatShare * 100).toInt()}% of what isn't white)"; return null }
         val bins = DoubleArray(24); val sumA = DoubleArray(24); val sumB = DoubleArray(24); var vivid = 0
         val lab = DoubleArray(3)
         for ((c, k) in flat) {
@@ -910,8 +913,8 @@ class GboardButtonService : AccessibilityService() {
             val w = k * chroma
             bins[bin] += w; sumA[bin] += w * lab[1] / chroma; sumB[bin] += w * lab[2] / chroma
         }
-        // no interface color worth the name: under a third of a percent of the screen
-        if (vivid < n * 0.003) return null
+        // no interface color worth the name: under a tenth of a percent of the screen
+        if (vivid < n * 0.001) { lastAccentWhy = "no vivid flat color (${vivid * 1000 / n} per thousand)"; return null }
         val best = bins.indices.maxByOrNull { bins[it] }!!
         val hue = Math.atan2(sumB[best], sumA[best])
         return androidx.core.graphics.ColorUtils.LABToColor(60.0, 50.0 * Math.cos(hue), 50.0 * Math.sin(hue)) or 0xFF000000.toInt()
