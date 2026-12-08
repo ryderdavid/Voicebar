@@ -19,3 +19,4 @@
 - [x] 4.1 Robolectric tests for rows, sizing, paging, holds, low taps, swipe and the grip
 - [x] 4.2 Full unit suite and debug build pass
 - [ ] 4.3 Check on the Fold8 (inner and cover screens), docked and floating
+- [x] 4.4 Number keys 80% of a letter key's height (NUMBER_ROW_HEIGHT; voicebar-6j9m)

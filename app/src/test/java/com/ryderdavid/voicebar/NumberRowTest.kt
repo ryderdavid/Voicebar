@@ -93,7 +93,7 @@ class NumberRowTest {
         turnOn()
         near(rect("e").height(), e0.height(), "e's height")
         near(rect("z").height(), z0.height(), "z's height")
-        near(rect("1").height(), e0.height(), "a digit is a letter's height")
+        near(rect("1").height(), e0.height() * PopKeys.NUMBER_ROW_HEIGHT, "a digit is a bit shorter than a letter (voicebar-6j9m)")
         val space = keys.testKind(PopKeys.Kind.SPACE)!!
         near(space.height(), space0.height(), "space's height")
         near(space.bottom, space0.bottom, "space stays where the thumbs are")
@@ -186,8 +186,8 @@ class NumberRowTest {
         elapse()
         assertTrue(keys.resizing)
         keys.move(0, handle.centerX(), handle.centerY() - 50f)
-        // the panel grows 1.25 times its set height: 40 of height is 50 of panel
-        assertEquals(PopKeys.DEFAULT_HEIGHT_DP + 40f, height)
+        // the panel grows NUMBER_ROW_GROWTH times its set height: 50 of panel is 50 / growth of height
+        assertTrue(kotlin.math.abs(PopKeys.DEFAULT_HEIGHT_DP + 50f / PopKeys.NUMBER_ROW_GROWTH - height) <= 1f, "height $height")
         keys.up(0, handle.centerX(), handle.centerY() - 50f)
     }
 }

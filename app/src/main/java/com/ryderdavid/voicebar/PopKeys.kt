@@ -430,14 +430,19 @@ class PopKeys(private val host: Host) {
         val baseRows = if (numberRowShown) rows.size - 1 else rows.size
         val kh = (area - band - (baseRows - 1) * rowGap) / baseRows
         val lastTop = bottom - kh
-        val upperH = if (extra == 0f) kh else (lastTop - rowGap - extra - top - (rows.size - 2) * rowGap) / (rows.size - 1)
+        // the number row is a little shorter than a letter row ([NUMBER_ROW_HEIGHT]); the letters keep theirs
+        val shares = (rows.size - 1) - if (numberRowShown) 1 - NUMBER_ROW_HEIGHT else 0f
+        val upperH = if (extra == 0f) kh else (lastTop - rowGap - extra - top - (rows.size - 2) * rowGap) / shares
+        fun rowH(r: Int) = if (numberRowShown && r == 0) upperH * NUMBER_ROW_HEIGHT else upperH
+        var rowTop = top
         for ((r, row) in rows.withIndex()) {
             val flex = row.sumOf { it.flex.toDouble() }.toFloat()
             val unit = (kw - (row.size - 1) * gap) / flex
             var x = keysLeft
             val last = r == rows.lastIndex
-            val y = if (extra == 0f) top + r * (kh + rowGap) else if (last) lastTop else top + r * (upperH + rowGap)
-            val h = if (last) kh else upperH
+            val y = if (extra == 0f) top + r * (kh + rowGap) else if (last) lastTop else rowTop
+            val h = if (last) kh else rowH(r)
+            if (!last) rowTop += rowH(r) + rowGap
             for (k in row) {
                 k.rect.set(x, y, x + unit * k.flex, y + h)
                 x += unit * k.flex + gap
@@ -2484,25 +2489,27 @@ class PopKeys(private val host: Host) {
             "1" to "¹½⅓¼⅛", "2" to "²⅔", "3" to "³¾⅜", "4" to "⁴⅘", "5" to "⁵⅝",
             "6" to "⁶", "7" to "⁷⅞", "8" to "⁸", "9" to "⁹", "0" to "⁰ⁿ∅",
         )
+        /** The number row's keys, as a share of a letter key's height (a bit shorter, as Ryder asked). */
+        const val NUMBER_ROW_HEIGHT = 0.8f
         /**
-         * How much faster the panel grows than its set height with the number row on: the band is a
-         * quarter of the letters' room plus a constant ([numberRowBand]).
+         * How much faster the panel grows than its set height with the number row on: the band is
+         * [NUMBER_ROW_HEIGHT] of a quarter of the letters' room plus a constant ([numberRowBand]).
          */
-        const val NUMBER_ROW_GROWTH = 1.25f
+        const val NUMBER_ROW_GROWTH = 1f + NUMBER_ROW_HEIGHT / 4
 
         /**
-         * The number row's band (one letter row and the gap under it) for four rows that fill [room]
+         * The number row's band (a [NUMBER_ROW_HEIGHT] letter row and the gap under it) for four rows that fill [room]
          * (from under the strip to over the panel's bottom margin) without it, given the gap between
          * rows and the extra room over the bottom row. Laid out as [layout] does: the bottom row an
          * even share, the three over it the rest.
          */
         fun numberRowBand(room: Float, gap: Float, extra: Float): Float {
             val bottomRow = (room - 3 * gap) / 4
-            return (room - bottomRow - 3 * gap - extra) / 3 + gap
+            return NUMBER_ROW_HEIGHT * (room - bottomRow - 3 * gap - extra) / 3 + gap
         }
         /** The room four rows had, from [room] with [numberRowBand] added on (its inverse). */
         fun roomWithoutNumberRow(room: Float, gap: Float, extra: Float): Float =
-            (room - gap / 4 + extra / 3) / NUMBER_ROW_GROWTH
+            (room - gap * (1 - 3 * NUMBER_ROW_HEIGHT / 4) + NUMBER_ROW_HEIGHT * extra / 3) / NUMBER_ROW_GROWTH
         /**
          * How much taller (dp) the panel gets with the number row on, for a panel [cardDp] tall
          * without it: the band, so the letters keep the size they had.
