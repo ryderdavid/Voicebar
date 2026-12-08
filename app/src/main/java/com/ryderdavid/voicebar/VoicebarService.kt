@@ -714,7 +714,7 @@ class VoicebarService : InputMethodService(), Bar.Listener {
     // ---------------------------------------------------------------- Voicebar's keyboard
 
     /** The keyboard is up: its suggestions and capitals follow the cursor. */
-    private var keysOpen = false
+    @Volatile private var keysOpen = false
 
     @Volatile private var suggester = com.ryderdavid.voicebar.voice.WordSuggester(emptyList())
     @Volatile private var lexiconReady = false
@@ -1219,6 +1219,39 @@ class VoicebarService : InputMethodService(), Bar.Listener {
         return wordLm
     }
 
+    /**
+     * voicebar-4vf: let the word model go, on [swipeWork]. SmolLM2 holds about 960 MB of native
+     * memory once loaded, and the keyboard service lives for days, so a model kept for good is
+     * swapped out and churns the phone. It loads again when the tap keyboard opens.
+     */
+    private fun releaseWordModel(why: String) {
+        val m = wordLm ?: return
+        wordLmReady = null
+        wordLm = null
+        wordLmKind = null
+        runCatching { m.close() }.onFailure { AppLog.log("keys", "word model close failed", it) }
+        NativeHeapLog.event("word_model.idle_release")
+        AppLog.log("keys", "word model ${m.name} let go ($why)")
+    }
+
+    /** The tap keyboard closed: the word model goes after [WORD_MODEL_IDLE_MS] unless it opens again. */
+    private val wordModelIdle = Runnable {
+        if (!destroyed && !keysOpen) swipeWork.execute { if (!keysOpen) releaseWordModel("tap keyboard closed") }
+    }
+
+    private fun wordModelIdleAfterClose(open: Boolean) {
+        pauseHandler.removeCallbacks(wordModelIdle)
+        if (!open) pauseHandler.postDelayed(wordModelIdle, WORD_MODEL_IDLE_MS)
+    }
+
+    /** Android asks for memory back: the word model goes now if the tap keyboard isn't open. */
+    override fun onTrimMemory(level: Int) {
+        super.onTrimMemory(level)
+        NativeHeapLog.event("trim_memory.$level")
+        if (level >= android.content.ComponentCallbacks2.TRIM_MEMORY_UI_HIDDEN && !keysOpen && !destroyed)
+            swipeWork.execute { if (!keysOpen) releaseWordModel("Android asked for memory, level $level") }
+    }
+
     /** A suggestion just went in with a space after it: punctuation next takes the space's place. */
     private var suggestionSpace = false
 
@@ -1270,6 +1303,7 @@ class VoicebarService : InputMethodService(), Bar.Listener {
 
     override fun onKeysShown(open: Boolean) {
         keysOpen = open
+        wordModelIdleAfterClose(open)
         if (!open) { cancelSemanticCheck(); hideCleanKey() }
         if (!open) {
             clearCorrectionPreview(); spaceDecision = null; editorSnapshot = null; lastKeyState = null
@@ -3273,6 +3307,7 @@ class VoicebarService : InputMethodService(), Bar.Listener {
         cancelSemanticCheck()
         hideCleanKey()
         keysOpen = false; spaceDecision = null; editorSnapshot = null; lastKeyState = null
+        wordModelIdleAfterClose(false)
         clearCorrectionPreview()
         inputShown = false
         inputViewSession++
@@ -3364,6 +3399,8 @@ class VoicebarService : InputMethodService(), Bar.Listener {
         const val EDITOR_CLICK_SETTLE_MS = 120L
         /** How long recognition and cleanup wait for the screen's text before going without it. */
         const val SCREEN_WAIT_MS = 400L
+        /** How long the word model stays loaded after the tap keyboard closes (voicebar-4vf). */
+        const val WORD_MODEL_IDLE_MS = 60_000L
         /** Cursor moves this soon after our own typing are ours, not the user's. */
         /** How long the joystick waits for the app to report a line move before giving up on it. */
         const val LINE_MOVE_TIMEOUT_MS = 300L
