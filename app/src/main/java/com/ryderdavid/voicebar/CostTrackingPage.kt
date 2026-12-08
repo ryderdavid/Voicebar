@@ -149,8 +149,7 @@ internal fun CostTrackingPage(onBack: () -> Unit) {
                 SettingRow(CleanupModels.label(context, model), stringResource(R.string.model_price, rate.input, rate.output))
             }
             row
-        })
-        item { Footnote(stringResource(R.string.usage_footnote)) }
+        }, footnote = R.string.usage_footnote)
         group(rows = listOf({
             SettingRow(
                 stringResource(R.string.usage_clear),

@@ -464,8 +464,7 @@ private fun LookPage(setup: SettingsActivity.Setup, onBack: () -> Unit) {
                 { OwnKeyRow(stringResource(R.string.bar_key_slot_right), Bar.ExtraKey.of(barKeyRight, Bar.ExtraKey.BACKSPACE), setBarKeyRight) },
                 { OwnKeyRow(stringResource(R.string.bar_key_slot_enter), Bar.ExtraKey.of(barKeyEnter, Bar.ExtraKey.ENTER), setBarKeyEnter) },
                 { OwnKeyRow(stringResource(R.string.bar_key_slot_float), Bar.ExtraKey.of(barKeyFloat, Bar.ExtraKey.BACKSPACE), setBarKeyFloat) },
-            ))
-            item { Footnote(stringResource(R.string.bar_key_right_footnote)) }
+            ), footnote = R.string.bar_key_right_footnote)
         }
         group(R.string.quick_group, quickRows)
         // ABC: Voicebar's own pop-up keyboard, or Gboard; a hold gives the other
@@ -488,8 +487,7 @@ private fun LookPage(setup: SettingsActivity.Setup, onBack: () -> Unit) {
             },
         ))
         // what autocorrect and swipes weigh the words before with
-        group(R.string.word_model_group, wordModelRows)
-        item { Footnote(stringResource(R.string.word_model_footnote)) }
+        group(R.string.word_model_group, wordModelRows, footnote = R.string.word_model_footnote)
         group(R.string.bar_side_group, listOf({ BarSideRow() }))
         // typing happens in Gboard: whether it's ready, and the button that brings Voicebar back
         group(R.string.gboard_group, listOf(
@@ -716,8 +714,7 @@ private fun VoicePage(setup: SettingsActivity.Setup, refresh: () -> Unit, onBack
                     leading = { RowIcon(Icons.Rounded.RecordVoiceOver, cs.surfaceContainerHighest, cs.onSurfaceVariant) },
                 )
             },
-        ))
-        item { Footnote(stringResource(R.string.voice_summary)) }
+        ), footnote = R.string.voice_summary)
     }
 }
 
@@ -908,8 +905,7 @@ private fun KeysPage(onBack: () -> Unit) {
                     onClick = { editing = name },
                 )
             }
-        })
-        item { Footnote(stringResource(R.string.keys_footnote)) }
+        }, footnote = R.string.keys_footnote)
     }
     editing?.let { name ->
         KeyDialog(
@@ -996,8 +992,7 @@ private fun LanguagePage(onBack: () -> Unit) {
             { CheckRow(stringResource(R.string.millennial_chats), stringResource(R.string.millennial_chats_summary), m.chats || m.everywhere, enabled = !m.everywhere) { set(m.copy(chats = !m.chats)) } },
             { CheckRow(stringResource(R.string.millennial_everywhere), stringResource(R.string.millennial_everywhere_summary), m.everywhere) { set(m.copy(everywhere = !m.everywhere)) } },
             { CheckRow(stringResource(R.string.millennial_off), stringResource(R.string.millennial_off_summary), m.nowhere) { if (!m.nowhere) set(Prefs.MillennialPlaces()) } },
-        ))
-        item { Footnote(stringResource(R.string.millennial_mode_summary)) }
+        ), footnote = R.string.millennial_mode_summary)
     }
 }
 
@@ -1042,8 +1037,7 @@ private fun DictionaryPage(onBack: () -> Unit) {
                     },
                 )
             }
-        })
-        item { Footnote(stringResource(R.string.dict_footnote)) }
+        }, footnote = R.string.dict_footnote)
     }
     if (adding) {
         var term by remember { mutableStateOf("") }
@@ -1122,8 +1116,7 @@ private fun HelpPage(onBack: () -> Unit, onSetup: () -> Unit) {
                         },
                     )
                 },
-            ))
-            item { Footnote(stringResource(R.string.crash_footnote)) }
+            ), footnote = R.string.crash_footnote)
         }
     }
 }
@@ -1205,8 +1198,7 @@ private fun NoticesPage(onBack: () -> Unit) {
             @Composable {
                 SettingRow(n.name, "${n.role}\n${n.copyright} · ${n.license}", onClick = { shown = n })
             }
-        })
-        item { Footnote(stringResource(R.string.notices_footnote)) }
+        }, footnote = R.string.notices_footnote)
     }
     shown?.let { n ->
         val text = remember(n) {

@@ -146,8 +146,11 @@ fun SettingsPage(title: String, onBack: (() -> Unit)?, content: LazyListScope.()
     }
 }
 
-/** A group of rows under an optional header, with Android 16's corners: round outside, tight inside. */
-fun LazyListScope.group(@StringRes header: Int? = null, rows: List<@Composable () -> Unit>) {
+/**
+ * A group of rows under an optional header, with Android 16's corners: round outside, tight inside.
+ * [footnote]: small print that belongs to the group, right under its last row (before the gap to the next).
+ */
+fun LazyListScope.group(@StringRes header: Int? = null, rows: List<@Composable () -> Unit>, @StringRes footnote: Int? = null) {
     if (header != null) item {
         Text(
             stringResource(header),
@@ -167,6 +170,14 @@ fun LazyListScope.group(@StringRes header: Int? = null, rows: List<@Composable (
             Surface(shape = shape, color = rowColor(), modifier = Modifier.fillMaxWidth()) { row() }
             if (i < rows.lastIndex) Spacer(Modifier.height(2.dp))
         }
+    }
+    if (footnote != null) item {
+        Text(
+            stringResource(footnote),
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            modifier = Modifier.padding(start = 16.dp, end = 16.dp, top = 10.dp),
+        )
     }
     item { Spacer(Modifier.height(24.dp)) }
 }

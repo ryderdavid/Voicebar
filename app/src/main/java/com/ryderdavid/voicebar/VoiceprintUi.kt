@@ -313,8 +313,7 @@ fun VoiceprintScreen(state: VoiceprintState, actions: VoiceprintActions, onBack:
                     leading = { RowIcon(Icons.Rounded.DeleteSweep, cs.surfaceContainerHighest, cs.onSurfaceVariant) },
                     onClick = actions::forget)
             },
-        ))
-        item { Footnote(stringResource(R.string.vp_footnote)) }
+        ), footnote = R.string.vp_footnote)
     }
 }
 

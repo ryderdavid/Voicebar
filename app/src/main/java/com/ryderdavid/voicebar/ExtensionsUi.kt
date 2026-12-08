@@ -107,8 +107,7 @@ fun ExtensionsPage(onBack: () -> Unit, open: (String) -> Unit) {
                 leading = { RowIcon(Icons.Rounded.Add, cs.secondaryContainer, cs.onSecondaryContainer) },
                 onClick = { pick.launch(arrayOf("application/zip", "application/x-zip-compressed", "application/octet-stream")) },
             )
-        }))
-        item { Footnote(stringResource(R.string.ext_footnote)) }
+        }), footnote = R.string.ext_footnote)
     }
     problems?.let { list ->
         AlertDialog(

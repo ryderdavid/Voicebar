@@ -190,8 +190,7 @@ fun AppsPage(onBack: () -> Unit) {
                 leading = { RowIcon(Icons.Rounded.RestartAlt, cs.surfaceContainerHighest, cs.onSurfaceVariant) },
                 onClick = { AppModes.clearAll(prefs); version++ },
             )
-        }))
-        item { Footnote(stringResource(R.string.apps_footnote)) }
+        }), footnote = R.string.apps_footnote)
     }
 
     editing?.let { app ->
