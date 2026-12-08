@@ -33,6 +33,9 @@ class DictationQuestionCleanupTest {
             "/v1/responses" -> JSONObject().put("output", JSONArray().put(JSONObject()
                 .put("type", "message").put("content", JSONArray().put(JSONObject()
                     .put("type", "output_text").put("text", text)))))
+            "/v1beta/interactions" -> JSONObject().put("status", "completed").put("steps", JSONArray().put(JSONObject()
+                .put("type", "model_output").put("content", JSONArray().put(JSONObject()
+                    .put("type", "text").put("text", text)))))
             else -> error("Unexpected cleanup endpoint ${request.url.encodedPath}")
         }
         Response.Builder().request(request).protocol(Protocol.HTTP_1_1).code(code)
@@ -43,13 +46,18 @@ class DictationQuestionCleanupTest {
         val buffer = Buffer()
         checkNotNull(request.body).writeTo(buffer)
         val json = JSONObject(buffer.readUtf8())
-        return json.getString(if (request.url.encodedPath == "/v1/messages") "system" else "instructions")
+        return json.getString(when (request.url.encodedPath) {
+            "/v1/messages" -> "system"
+            "/v1beta/interactions" -> "system_instruction"
+            else -> "instructions"
+        })
     }
 
     private fun cleaner(provider: CleanupModels.Provider, client: OkHttpClient, around: Around? = null): Cleaner =
         when (provider) {
             CleanupModels.Provider.ANTHROPIC -> ClaudeCleaner("test", "claude-test", client, around = { around })
             CleanupModels.Provider.OPENAI -> OpenAICleaner("test", "gpt-test", client, around = { around })
+            CleanupModels.Provider.GOOGLE -> GeminiCleaner("test", "gemini-test", client, around = { around })
         }
 
     @Test fun cloudCleanersGuardFinalAndPausedReplies() {
@@ -71,7 +79,11 @@ class DictationQuestionCleanupTest {
             assertEquals(reply, cleaner.clean("are you ready"))
             reply = "Yes, that works."
             assertEquals(reply, cleaner.clean("um yes that works"))
-            val path = if (provider == CleanupModels.Provider.ANTHROPIC) "/v1/messages" else "/v1/responses"
+            val path = when (provider) {
+                CleanupModels.Provider.ANTHROPIC -> "/v1/messages"
+                CleanupModels.Provider.OPENAI -> "/v1/responses"
+                CleanupModels.Provider.GOOGLE -> "/v1beta/interactions"
+            }
             assertEquals(List(5) { path }, routes)
         }
     }

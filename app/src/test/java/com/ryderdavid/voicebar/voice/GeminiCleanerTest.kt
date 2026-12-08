@@ -1,0 +1,73 @@
+package com.ryderdavid.voicebar.voice
+
+import com.ryderdavid.voicebar.CleanupModels
+import okhttp3.OkHttpClient
+import okhttp3.mockwebserver.MockResponse
+import okhttp3.mockwebserver.MockWebServer
+import org.json.JSONObject
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
+import kotlin.test.Test
+import kotlin.test.assertEquals
+import kotlin.test.assertFalse
+import kotlin.test.assertNull
+import kotlin.test.assertTrue
+
+@RunWith(RobolectricTestRunner::class)
+class GeminiCleanerTest {
+    private fun server(vararg replies: MockResponse) = MockWebServer().apply { replies.forEach { enqueue(it) }; start() }
+
+    @Test fun hydrogenGetsLunasInstructionsWithLowThinkingAndOnlyTheModelOutputIsTyped() {
+        val s = server(MockResponse().setBody("""{"status":"completed","steps":[{"type":"thought","content":[{"type":"text","text":"thinking"}]},{"type":"model_output","content":[{"type":"text","text":"<text>Why is Podcasts the only option for Create?</text>"}]}],"usage":{"total_input_tokens":900,"total_output_tokens":40,"total_thought_tokens":60}}"""))
+        var billed: Triple<String, Long, Long>? = null
+        val c = GeminiCleaner("k", GeminiRequest.HYDROGEN, OkHttpClient(), s.url("/v1beta/interactions").toString()) { m, i, o -> billed = Triple(m, i, o) }
+        val out = c.clean("why is create the only option for or sorry why is podcasts the only option for create")
+        val req = s.takeRequest(); s.shutdown()
+        assertEquals("/v1beta/interactions", req.path)
+        assertEquals("k", req.getHeader("x-goog-api-key"))
+        val body = JSONObject(req.body.readUtf8())
+        assertEquals("gemini-4-hydrogen", body.getString("model"))
+        assertTrue(body.getString("system_instruction").contains("Apply the speaker's spoken corrections"))
+        assertTrue(body.getString("input").contains("<transcript>"))
+        assertEquals("low", body.getJSONObject("generation_config").getString("thinking_level"))
+        assertTrue(body.getJSONObject("generation_config").getInt("max_output_tokens") > 2048)
+        assertFalse(body.getBoolean("store"))
+        assertFalse(body.has("temperature") || body.has("reasoning") || body.has("instructions"))
+        assertEquals("Why is Podcasts the only option for Create?", out)
+        // thinking is billed as output
+        assertEquals(Triple("gemini-4-hydrogen", 900L, 100L), billed)
+    }
+
+    @Test fun anIncompleteReplyIsNeverTyped() {
+        val s = server(MockResponse().setBody("""{"status":"incomplete","steps":[{"type":"model_output","content":[{"type":"text","text":"<text>Half a sen"}]}]}"""))
+        val c = GeminiCleaner("k", GeminiRequest.HYDROGEN, OkHttpClient(), s.url("/v1beta/interactions").toString())
+        assertNull(c.clean("half a sentence that runs on"))
+        s.shutdown()
+        assertTrue(c.problem!!.contains("cut short"))
+    }
+
+    @Test fun googlesErrorMessageIsShown() {
+        val s = server(MockResponse().setResponseCode(401).setBody("""{"error":{"code":"authentication","message":"API key not valid."}}"""))
+        val c = GeminiCleaner("bad", GeminiRequest.HYDROGEN, OkHttpClient(), s.url("/v1beta/interactions").toString())
+        assertNull(c.clean("hello there"))
+        s.shutdown()
+        assertEquals("Gemini answered 401: API key not valid.", c.problem)
+    }
+
+    @Test fun theSendFinderBodyKeepsItsTextAndDropsTheScreenshot() {
+        val openAI = """{"model":"gpt-6-luna","instructions":"Pick Send.","input":[{"role":"user","content":[{"type":"input_image","image_url":"data:image/jpeg;base64,AAAA"},{"type":"input_text","text":"1. Send\n2. Attach"}]}],"max_output_tokens":30}"""
+        val body = JSONObject(GeminiRequest.fromOpenAI(openAI, GeminiRequest.HYDROGEN))
+        assertEquals("Pick Send.", body.getString("system_instruction"))
+        assertEquals("1. Send\n2. Attach", body.getString("input"))
+        assertEquals(30 + GeminiRequest.THINKING_ROOM, body.getJSONObject("generation_config").getInt("max_output_tokens"))
+    }
+
+    @Test fun hydrogenIsAThirdCleanupModelOnItsOwnKey() {
+        assertTrue(CleanupModels.HYDROGEN in CleanupModels.IDS)
+        assertEquals(CleanupModels.Provider.GOOGLE, CleanupModels.provider(CleanupModels.HYDROGEN))
+        assertEquals(Secrets.GEMINI, CleanupModels.keyName(CleanupModels.HYDROGEN))
+        assertEquals(CleanupModels.Provider.OPENAI, CleanupModels.provider(CleanupModels.LUNA))
+        assertEquals(CleanupModels.Provider.ANTHROPIC, CleanupModels.provider(CleanupModels.HAIKU))
+        assertEquals(1.50 * 1000 / 1_000_000 + 7.50 * 100 / 1_000_000, Pricing.claudeCost("gemini-4-hydrogen", 1000, 100)!!, 1e-12)
+    }
+}

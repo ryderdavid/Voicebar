@@ -490,6 +490,7 @@
     <string name="assemblyai_dictation_summary">When you finish, sends the recording (the audio itself) to AssemblyAI for a fresh transcript and cleanup. Only in an empty box.</string>
     <string name="assemblyai_needs_key">Add an AssemblyAI key first</string>
     <string name="voice_assemblyai_help">Paste an AssemblyAI API key (assemblyai.com › Dashboard › API keys). It\'s used only when Finish with AssemblyAI is on, and stored encrypted on this phone.</string>
+    <string name="voice_gemini_help">Paste a Gemini API key (aistudio.google.com › Get API key). It\'s used for cleanup with Gemini 4 Hydrogen (choose it under Model), and stored encrypted on this phone.</string>
     <string name="voice_openai_help">Paste an OpenAI API key (platform.openai.com › API keys). It\'s used for keyboard corrections (GPT-6.1 Terra) and for cleanup with GPT-6 Luna (choose it under Model), and stored encrypted on this phone.</string>
     <string name="dictations_as_said">As said</string>
     <string name="dictations_clean_up">Clean up</string>
@@ -543,6 +544,9 @@
     <string name="send_check_summary">%1$s gives the message one last read before it sends, fixing only what pauses left behind. It never rewords.</string>
     <string name="send_finder_needs_key">Needs a Claude or OpenAI key, above.</string>
     <string name="model_luna_detail">OpenAI</string>
+    <string name="model_hydrogen">Gemini 4 Hydrogen</string>
+    <string name="model_hydrogen_detail">Google, low thinking</string>
+    <string name="model_needs_gemini">Add a Gemini key to use this</string>
     <string name="model_needs_openai">Add an OpenAI key to use this</string>
     <string name="model_needs_claude">Add a Claude key to use this</string>
     <string name="model_price">$%1$.2f input / $%2$.2f output per million tokens</string>
@@ -551,9 +555,11 @@
     <string name="page_keys_summary">%1$d of %2$d saved</string>
     <string name="keys_anthropic">Claude (Anthropic)</string>
     <string name="keys_openai">OpenAI</string>
+    <string name="keys_gemini">Gemini (Google)</string>
     <string name="keys_elevenlabs">ElevenLabs</string>
     <string name="keys_assemblyai">AssemblyAI</string>
     <string name="keys_anthropic_uses">Dictation cleanup with Claude; keyboard corrections when there\'s no OpenAI key</string>
+    <string name="keys_gemini_uses">Dictation cleanup when Gemini 4 Hydrogen is the model</string>
     <string name="keys_openai_uses">Keyboard corrections (GPT-6.1 Terra) whenever it\'s set; dictation cleanup when GPT-6 Luna is the model</string>
     <string name="keys_elevenlabs_uses">Live speech recognition while you dictate</string>
     <string name="keys_assemblyai_uses">Finish with AssemblyAI (Cleanup page), when it\'s on</string>

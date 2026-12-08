@@ -126,6 +126,7 @@ object SendFinder {
     /** The reply's words, from either API. */
     fun replyText(response: String, provider: CleanupModels.Provider): String? = when (provider) {
         CleanupModels.Provider.OPENAI -> com.ryderdavid.voicebar.voice.OpenAICleanupRequest.text(response)
+        CleanupModels.Provider.GOOGLE -> com.ryderdavid.voicebar.voice.GeminiRequest.text(response)
         CleanupModels.Provider.ANTHROPIC -> runCatching {
             val blocks = JSONObject(response).getJSONArray("content")
             (0 until blocks.length()).mapNotNull { blocks.optJSONObject(it) }
@@ -153,7 +154,11 @@ object SendFinder {
      */
     fun call(choice: CleanupModels.Choice, claude: () -> String, openAI: () -> String, client: OkHttpClient, onUsage: (String, Long, Long) -> Unit, what: String, tag: String = "send"): String? {
         val isOpenAI = choice.provider == CleanupModels.Provider.OPENAI
-        val request = Request.Builder().apply {
+        val isGemini = choice.provider == CleanupModels.Provider.GOOGLE
+        // Gemini gets the OpenAI body, translated (text only)
+        val request = if (isGemini) com.ryderdavid.voicebar.voice.GeminiRequest.request(choice.key,
+            com.ryderdavid.voicebar.voice.GeminiRequest.fromOpenAI(openAI(), choice.model))
+        else Request.Builder().apply {
             if (isOpenAI) url("https://api.openai.com/v1/responses").header("Authorization", "Bearer ${choice.key}")
             else url("https://api.anthropic.com/v1/messages").header("x-api-key", choice.key).header("anthropic-version", "2023-06-01")
         }
@@ -162,7 +167,7 @@ object SendFinder {
         return runCatching {
             client.newCall(request).execute().use { r ->
                 val body = r.body?.string() ?: return@use null
-                usage(body)?.let { (i, o) -> onUsage(choice.model, i, o) }
+                (if (isGemini) com.ryderdavid.voicebar.voice.GeminiRequest.usage(body) else usage(body))?.let { (i, o) -> onUsage(choice.model, i, o) }
                 if (!r.isSuccessful) { AppLog.log(tag, "$what request failed: ${r.code}"); return@use null }
                 replyText(body, choice.provider)
             }

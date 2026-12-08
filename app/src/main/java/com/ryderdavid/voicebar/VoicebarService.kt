@@ -3970,7 +3970,7 @@ class VoicebarService : InputMethodService(), Bar.Listener {
     private var forcePolish = false
 
     /**
-     * Claude Haiku or GPT-6 Luna (the one chosen, or whichever has a key), or Gemma on this phone when
+     * Claude Haiku, GPT-6 Luna or Gemini 4 Hydrogen (the one chosen, or whichever has a key), or Gemma on this phone when
      * there's no connection or key (or always, if chosen; see [OfflineCleanup]); with both, the online
      * model first and Gemma if it gives nothing back. Null when cleanup is off (unless [polish] forces
      * it) or there's nothing to clean with. [forField]: it's for the field being typed in, so it gets
@@ -3989,7 +3989,17 @@ class VoicebarService : InputMethodService(), Bar.Listener {
         // read when the last cleanup is asked for: by then a swipe to send has been seen
         val sending = { forField && sendAfterTalk.also { if (it) cleanupKnewSend = true } }
         val online = choice?.let { c ->
-            if (c.provider == CleanupModels.Provider.OPENAI) com.ryderdavid.voicebar.voice.OpenAICleaner(
+            if (c.provider == CleanupModels.Provider.GOOGLE) com.ryderdavid.voicebar.voice.GeminiCleaner(
+                // thinking (low) takes a moment more: Luna's room
+                c.key, c.model, http.newBuilder().callTimeout(12, TimeUnit.SECONDS).build(),
+                dictionary = dictionary,
+                screen = screen,
+                children = children,
+                around = around,
+                sending = sending,
+                onUsage = usage::addClaude,
+            )
+            else if (c.provider == CleanupModels.Provider.OPENAI) com.ryderdavid.voicebar.voice.OpenAICleaner(
                 // a little more room than Claude gets: a slow first reply shouldn't lose the cleanup
                 c.key, c.model, http.newBuilder().callTimeout(12, TimeUnit.SECONDS).build(),
                 dictionary = dictionary,

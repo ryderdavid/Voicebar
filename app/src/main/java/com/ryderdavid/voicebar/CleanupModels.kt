@@ -2,25 +2,35 @@ package com.ryderdavid.voicebar
 
 import android.content.Context
 import com.ryderdavid.voicebar.voice.ClaudeCleanupRequest
+import com.ryderdavid.voicebar.voice.GeminiRequest
 import com.ryderdavid.voicebar.voice.OpenAICleanupRequest
 import com.ryderdavid.voicebar.voice.Secrets
 
 /**
- * The two cleanup models: Claude Haiku 5.5 (with a Claude key) and GPT-6 Luna (with an OpenAI key).
- * With one key, that key's model is used; with both, the one chosen (Haiku unless changed).
+ * The cleanup models: Claude Haiku 5.5 (Claude key), GPT-6 Luna (OpenAI key) and Gemini 4 Hydrogen
+ * (Gemini key). The one chosen (Haiku unless changed) when its key is saved, else the first with a key.
  */
 object CleanupModels {
     const val HAIKU = ClaudeCleanupRequest.DEFAULT_MODEL
     const val LUNA = OpenAICleanupRequest.LUNA
-    val IDS = listOf(HAIKU, LUNA)
+    const val HYDROGEN = GeminiRequest.HYDROGEN
+    val IDS = listOf(HAIKU, LUNA, HYDROGEN)
 
-    enum class Provider { ANTHROPIC, OPENAI }
+    enum class Provider { ANTHROPIC, OPENAI, GOOGLE }
 
     data class Choice(val model: String, val provider: Provider, val key: String)
 
-    fun provider(model: String) = if (model.startsWith("gpt-")) Provider.OPENAI else Provider.ANTHROPIC
+    fun provider(model: String) = when {
+        model.startsWith("gpt-") -> Provider.OPENAI
+        model.startsWith("gemini-") -> Provider.GOOGLE
+        else -> Provider.ANTHROPIC
+    }
 
-    fun keyName(model: String) = if (provider(model) == Provider.OPENAI) Secrets.OPENAI else Secrets.ANTHROPIC
+    fun keyName(model: String) = when (provider(model)) {
+        Provider.OPENAI -> Secrets.OPENAI
+        Provider.GOOGLE -> Secrets.GEMINI
+        Provider.ANTHROPIC -> Secrets.ANTHROPIC
+    }
 
     /** The model the user picked (one of [IDS]; anything older counts as Haiku). */
     fun chosen(context: Context): String =
@@ -38,8 +48,22 @@ object CleanupModels {
 
     fun available(context: Context, model: String) = Secrets.has(context, keyName(model))
 
-    fun label(context: Context, id: String): String = context.getString(if (id == LUNA) R.string.model_luna else R.string.model_haiku)
+    fun label(context: Context, id: String): String = context.getString(when (id) {
+        LUNA -> R.string.model_luna
+        HYDROGEN -> R.string.model_hydrogen
+        else -> R.string.model_haiku
+    })
 
-    fun detail(context: Context, id: String): String =
-        context.getString(if (id == LUNA) R.string.model_luna_detail else R.string.model_haiku_detail)
+    fun detail(context: Context, id: String): String = context.getString(when (id) {
+        LUNA -> R.string.model_luna_detail
+        HYDROGEN -> R.string.model_hydrogen_detail
+        else -> R.string.model_haiku_detail
+    })
+
+    /** What the dropdown says under a model whose key isn't saved. */
+    fun needsKey(id: String): Int = when (provider(id)) {
+        Provider.OPENAI -> R.string.model_needs_openai
+        Provider.GOOGLE -> R.string.model_needs_gemini
+        Provider.ANTHROPIC -> R.string.model_needs_claude
+    }
 }

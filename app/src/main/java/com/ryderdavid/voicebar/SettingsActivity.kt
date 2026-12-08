@@ -807,14 +807,13 @@ private fun CleanupPage(onBack: () -> Unit, openKeys: () -> Unit = {}, openLogs:
     val (cleanup, setCleanup) = boolPref(Prefs.CLEANUP, Prefs.DEFAULT_CLEANUP)
     var model by remember { mutableStateOf(CleanupModels.chosen(context)) }
     var problem by remember { mutableStateOf(CleanupProblem.last(context)) }
-    val hasClaude = Secrets.has(context, Secrets.ANTHROPIC)
-    val hasOpenAI = Secrets.has(context, Secrets.OPENAI)
+    val hasModelKey = CleanupModels.IDS.any { CleanupModels.available(context, it) }
     val localRows = LocalCleanupRows(enabled = cleanup)
 
     SettingsPage(stringResource(R.string.page_cleanup), onBack) {
         group(null, listOf<@Composable () -> Unit>(
             { SwitchRow(stringResource(R.string.voice_cleanup), stringResource(R.string.voice_cleanup_summary), cleanup, onChange = setCleanup) },
-            { KeysLinkRow(stringResource(if (hasClaude || hasOpenAI) R.string.keys_link_cleanup_saved else R.string.keys_link_cleanup_missing), openKeys) },
+            { KeysLinkRow(stringResource(if (hasModelKey) R.string.keys_link_cleanup_saved else R.string.keys_link_cleanup_missing), openKeys) },
             {
                 ModelDropdownRow(model, enabled = cleanup) { id ->
                     model = id
@@ -838,7 +837,7 @@ private fun CleanupPage(onBack: () -> Unit, openKeys: () -> Unit = {}, openLogs:
     }
 }
 
-/** The cleanup model, a dropdown of the two: Claude Haiku (Claude key) and GPT-6 Luna (OpenAI key). */
+/** The cleanup model, a dropdown: Claude Haiku (Claude key), GPT-6 Luna (OpenAI key), Gemini 4 Hydrogen (Gemini key). */
 @OptIn(androidx.compose.material3.ExperimentalMaterial3Api::class)
 @Composable
 private fun ModelDropdownRow(current: String, enabled: Boolean, onPick: (String) -> Unit) {
@@ -863,7 +862,7 @@ private fun ModelDropdownRow(current: String, enabled: Boolean, onPick: (String)
                     text = {
                         Column {
                             Text(CleanupModels.label(context, id), style = MaterialTheme.typography.bodyLarge)
-                            Text(if (ok) CleanupModels.detail(context, id) else stringResource(if (id == CleanupModels.LUNA) R.string.model_needs_openai else R.string.model_needs_claude),
+                            Text(if (ok) CleanupModels.detail(context, id) else stringResource(CleanupModels.needsKey(id)),
                                 style = MaterialTheme.typography.bodySmall, color = cs.onSurfaceVariant)
                         }
                     },
@@ -876,7 +875,7 @@ private fun ModelDropdownRow(current: String, enabled: Boolean, onPick: (String)
 }
 
 /** The API keys the app uses, in one place (voicebar-aat). */
-private val KEYS = listOf(Secrets.ANTHROPIC, Secrets.OPENAI, Secrets.ELEVENLABS, Secrets.ASSEMBLYAI)
+private val KEYS = listOf(Secrets.ANTHROPIC, Secrets.OPENAI, Secrets.GEMINI, Secrets.ELEVENLABS, Secrets.ASSEMBLYAI)
 
 /** A saved key as the keys page shows it: hidden but for its last six characters, to tell keys apart. */
 internal fun maskedKey(key: String): String {
@@ -912,12 +911,14 @@ private fun KeysPage(onBack: () -> Unit) {
     fun title(name: String) = when (name) {
         Secrets.ANTHROPIC -> R.string.keys_anthropic
         Secrets.OPENAI -> R.string.keys_openai
+        Secrets.GEMINI -> R.string.keys_gemini
         Secrets.ELEVENLABS -> R.string.keys_elevenlabs
         else -> R.string.keys_assemblyai
     }
     fun uses(name: String) = when (name) {
         Secrets.ANTHROPIC -> R.string.keys_anthropic_uses
         Secrets.OPENAI -> R.string.keys_openai_uses
+        Secrets.GEMINI -> R.string.keys_gemini_uses
         Secrets.ELEVENLABS -> R.string.keys_elevenlabs_uses
         else -> R.string.keys_assemblyai_uses
     }
@@ -942,6 +943,7 @@ private fun KeysPage(onBack: () -> Unit) {
             help = stringResource(when (name) {
                 Secrets.ELEVENLABS -> R.string.voice_elevenlabs_help
                 Secrets.OPENAI -> R.string.voice_openai_help
+                Secrets.GEMINI -> R.string.voice_gemini_help
                 Secrets.ASSEMBLYAI -> R.string.voice_assemblyai_help
                 else -> R.string.voice_anthropic_help
             }),

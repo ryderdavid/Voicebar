@@ -21,6 +21,8 @@ object Pricing {
     private val claude = listOf(
         // OpenAI, for cleanup with GPT-6 Luna
         "gpt-6-luna" to TokenPrice(0.10, 0.50),
+        // Google, for cleanup with Gemini 4 Hydrogen (output includes its thinking)
+        "gemini-4-hydrogen" to TokenPrice(1.50, 7.50),
         "claude-fable-5-1" to TokenPrice(10.0, 50.0),
         "claude-mythos-5-1" to TokenPrice(10.0, 50.0),
         "claude-fable-5" to TokenPrice(10.0, 50.0),
