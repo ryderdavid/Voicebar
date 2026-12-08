@@ -214,6 +214,16 @@ class PopKeys(private val host: Host) {
     var swipeEnabled = true
 
     /**
+     * voicebar-abm: Gboard's number row, 1 to 0 over the letters ([Prefs.NUMBER_ROW]). The panel is a
+     * band taller on every page ([numberRowExtraDp]); the letters page puts the row in it, and the
+     * other pages' upper rows share it. The top letter row's holds then lose their digits.
+     */
+    var numberRow = false
+        set(v) { if (field == v) return; field = v; build(); host.invalidate() }
+    /** The number row is up: on, and on the letters. */
+    private val numberRowShown get() = numberRow && page == Page.LETTERS
+
+    /**
      * A word is entered and the strip has others it could be: ⋮ shows a cycle arrow, and a tap puts
      * in the next one (then the next, and round again); held, it opens the menu.
      */
@@ -329,8 +339,9 @@ class PopKeys(private val host: Host) {
         val space = Key(Kind.SPACE, " ", flex = 4f)
         val menu = Key(Kind.MENU, "menu", flex = 1.2f)
         rows = when (page) {
-            Page.LETTERS -> listOf(
-                chars("qwertyuiop", "1234567890"),
+            Page.LETTERS -> (if (numberRow) listOf(chars(NUMBER_ROW)) else emptyList()) + listOf(
+                // with the number row up, the digits are a tap away: the top letters' holds drop them
+                if (numberRow) chars("qwertyuiop") else chars("qwertyuiop", NUMBER_ROW),
                 // Gboard's held symbols (its "long press for symbols"), hinted in each key's corner
                 listOf(Key(Kind.SPACER, "", flex = 0.5f)) + chars("asdfghjkl", "@#\$_&-+()") + Key(Kind.SPACER, "", flex = 0.5f),
                 listOf(Key(Kind.SHIFT, "⇧", flex = 1.5f)) + chars("zxcvbnm", "*\"':;!?") + back,
@@ -404,14 +415,20 @@ class PopKeys(private val host: Host) {
         strip.set(keysLeft, handle.bottom, if (cleanShown) cleanDead.left else voiceButton.left, voiceButton.bottom)
         val sw = strip.width() / 3
         for (i in 0..2) slots[i].set(strip.left + i * sw, strip.top, strip.left + (i + 1) * sw, strip.bottom)
-        val top = strip.bottom + host.dp(4f)
-        val bottom = card.bottom - host.dp(8f)
-        val kh = (bottom - top - (rows.size - 1) * rowGap) / rows.size
+        val top = strip.bottom + host.dp(KEYS_TOP_DP)
+        val bottom = card.bottom - host.dp(KEYS_BOTTOM_DP)
         // The letters page has a little more room under its last letter row, so z–m and Space are
         // easier to tell apart. The bottom row keeps the size and place it has on every page (paging
         // never moves Space or ?123); the letter rows above give up the room between them.
         // every page with Space under three rows (all but the number pad) gets the same room over it
         val extra = if (page != Page.PAD && rows.size > 1) host.dp(LETTER_ROW_EXTRA_GAP_DP) else 0f
+        // voicebar-abm: with the number row on, the panel has its band on top of the usual room. The
+        // bottom row is sized from the room without it, so it stays put on every page; on the letters
+        // the band is exactly one letter row and its gap, so the letters keep their size.
+        val area = bottom - top
+        val band = if (numberRow && extra != 0f) area - roomWithoutNumberRow(area, rowGap, extra) else 0f
+        val baseRows = if (numberRowShown) rows.size - 1 else rows.size
+        val kh = (area - band - (baseRows - 1) * rowGap) / baseRows
         val lastTop = bottom - kh
         val upperH = if (extra == 0f) kh else (lastTop - rowGap - extra - top - (rows.size - 2) * rowGap) / (rows.size - 1)
         for ((r, row) in rows.withIndex()) {
@@ -452,8 +469,10 @@ class PopKeys(private val host: Host) {
             val bw = min(room - 2 * gap, host.dp(HAND_KEY_DP))
             val m = min((room - bw) / 2, host.dp(HAND_KEY_GAP_DP))
             val bx = if (hand == Hand.RIGHT) keysLeft - m - bw else keysRight + m
+            // the two letter rows over the bottom one (under the number row when it's up)
+            val first = rows.size - 3
             for ((i, k) in handKeys.withIndex()) {
-                val y = top + (1 + i) * (upperH + rowGap)
+                val y = top + (first + i) * (upperH + rowGap)
                 k.rect.set(bx, y, bx + bw, y + upperH)
             }
         }
@@ -570,12 +589,12 @@ class PopKeys(private val host: Host) {
         if (page != Page.LETTERS && page != Page.NUMBERS && page != Page.SYMBOLS) return null
         val space = rows.lastOrNull()?.firstOrNull { it.kind == Kind.SPACE } ?: return null
         val guard = min(host.dp(SPACE_TOP_GUARD_DP), space.rect.height() * 0.15f)
-        val letterBottom = rows.getOrNull(2)?.firstOrNull { it.aboveSpace() }?.rect?.bottom ?: return null
+        val letterBottom = rows.getOrNull(rows.size - 2)?.firstOrNull { it.aboveSpace() }?.rect?.bottom ?: return null
         val reach = min(space.rect.top + guard, letterBottom + host.dp(ROW_GAP_DP) + guard)
         if (x < space.rect.left || x >= space.rect.right || y >= reach) return null
         var nearest: Key? = null
         var distance = Float.POSITIVE_INFINITY
-        for (key in rows.getOrNull(2) ?: return null) if (key.aboveSpace()) {
+        for (key in rows.getOrNull(rows.size - 2) ?: return null) if (key.aboveSpace()) {
             val d = abs(key.rect.centerX() - x)
             if (d < distance) { nearest = key; distance = d }
         }
@@ -672,7 +691,7 @@ class PopKeys(private val host: Host) {
         val space = rows.lastOrNull()?.firstOrNull { it.kind == Kind.SPACE } ?: return null
         val sr = space.rect
         if (x < sr.left || x >= sr.right) return null
-        val letters = rows.getOrNull(2)?.filter { it.isLetter() }?.takeIf { it.isNotEmpty() } ?: return null
+        val letters = rows.getOrNull(rows.size - 2)?.filter { it.isLetter() }?.takeIf { it.isNotEmpty() } ?: return null
         val lr = letters[0].rect
         if (y <= lr.centerY() + lr.height() * TAP_CORE || y >= sr.centerY() - sr.height() * SPACE_CORE) return null
         val reach = lr.width() * TAP_REACH_KEYS
@@ -1007,7 +1026,9 @@ class PopKeys(private val host: Host) {
 
     /** The grip at [screenY]: up is taller; a small catch, with a tick, at the default height. */
     private fun resizeTo(t: Touch, screenY: Float, done: Boolean) {
-        val h = gripHeight(t.h0, (t.ry0 - screenY) / host.dp(1f), host.heightRange())
+        // with the number row on, the panel grows faster than the height it's set by: keep it under the finger
+        val dy = (t.ry0 - screenY) / host.dp(1f) / (if (numberRow) NUMBER_ROW_GROWTH else 1f)
+        val h = gripHeight(t.h0, dy, host.heightRange())
         if (h != lastShownHeight && (h == DEFAULT_HEIGHT_DP || h == host.heightRange().start || h == host.heightRange().endInclusive))
             host.haptic(HapticFeedbackConstants.CLOCK_TICK)
         lastShownHeight = h
@@ -1046,7 +1067,7 @@ class PopKeys(private val host: Host) {
     /** The letter rows' frame (the swipe models' [0, 1] square), and a swipe sent in it. */
     private fun sendSwipe(t: Touch) {
         if (searching) return // the swipe models write words into the field, not a search
-        val letters = rows.take(3).flatten().filter { it.kind == Kind.CHAR && it.label[0] in 'a'..'z' }
+        val letters = rows.dropLast(1).flatten().filter { it.isLetter() }
         if (letters.size != 26) return
         val l = letters.minOf { it.rect.left }; val r = letters.maxOf { it.rect.right }
         val top = letters.minOf { it.rect.top }; val bottom = letters.maxOf { it.rect.bottom }
@@ -1596,7 +1617,8 @@ class PopKeys(private val host: Host) {
     private fun choicesFor(k: Key): List<String> {
         if (k.kind != Kind.CHAR) return emptyList()
         val base = k.label.lowercase()
-        val s = k.sub + (if (page == Page.LETTERS) CORNER_SUBS[base] ?: "" else "") + (ACCENTS[base] ?: "")
+        val s = k.sub + (if (page == Page.LETTERS) CORNER_SUBS[base] ?: "" else "") + (ACCENTS[base] ?: "") +
+            (if (page != Page.PAD) DIGIT_HOLDS[base] ?: "" else "")
         return (if (upper) s.uppercase() else s).map { it.toString() }
     }
 
@@ -2124,16 +2146,22 @@ class PopKeys(private val host: Host) {
                     label.color = alpha(hint, al)
                     canvas.drawText("…", r.right - host.dp(HINT_IN_DP) - host.dp(1f), r.top + host.dp(HINT_DOWN_DP), label)
                 }
-                if (k.sub.isNotEmpty() && hintsFit(r, rowLetters(k))) {
+                // the hold's second thing (/ ~ ` on q r t; a vowel's accents)
+                val base = k.label.lowercase()
+                val corner = if (page != Page.LETTERS) null else CORNER_SUBS[base] ?: ACCENT_HINTS[base]?.let { if (upper) it.uppercase() else it }
+                if ((k.sub.isNotEmpty() || corner != null) && hintsFit(r, rowLetters(k))) {
                     label.textSize = host.dp(HINT_TEXT_DP)
                     label.color = alpha(hint, al)
-                    canvas.drawText(k.sub, r.right - host.dp(HINT_IN_DP), r.top + host.dp(HINT_DOWN_DP), label)
-                    // fainter, in the other corner: the hold's second thing (/ ~ ` on q r t; a vowel's accents)
-                    val base = k.label.lowercase()
-                    val corner = if (page != Page.LETTERS) null else CORNER_SUBS[base] ?: ACCENT_HINTS[base]?.let { if (upper) it.uppercase() else it }
-                    if (corner != null) {
-                        label.color = alpha(hint, al * CORNER_HINT_ALPHA)
-                        canvas.drawText(corner, r.left + host.dp(HINT_IN_DP), r.top + host.dp(HINT_DOWN_DP), label)
+                    if (k.sub.isNotEmpty()) {
+                        canvas.drawText(k.sub, r.right - host.dp(HINT_IN_DP), r.top + host.dp(HINT_DOWN_DP), label)
+                        // fainter, in the other corner
+                        if (corner != null) {
+                            label.color = alpha(hint, al * CORNER_HINT_ALPHA)
+                            canvas.drawText(corner, r.left + host.dp(HINT_IN_DP), r.top + host.dp(HINT_DOWN_DP), label)
+                        }
+                    } else if (corner != null) {
+                        // no digit (the number row is up): the second thing takes the hint's corner
+                        canvas.drawText(corner, r.right - host.dp(HINT_IN_DP), r.top + host.dp(HINT_DOWN_DP), label)
                     }
                 }
             }
@@ -2345,6 +2373,7 @@ class PopKeys(private val host: Host) {
 
     @androidx.annotation.VisibleForTesting internal fun testKey(label: String): RectF? =
         rows.flatten().firstOrNull { it.label == label && it.kind != Kind.SPACER }?.rect
+    @androidx.annotation.VisibleForTesting internal fun testRowLabels(): List<String> = rows.map { r -> r.filter { it.kind == Kind.CHAR }.joinToString("") { it.label } }
     @androidx.annotation.VisibleForTesting internal fun testKind(kind: Kind): RectF? = rows.flatten().firstOrNull { it.kind == kind }?.rect
     @androidx.annotation.VisibleForTesting internal val testVoiceButton get() = RectF(voiceButton)
     @androidx.annotation.VisibleForTesting internal val testCleanButton get() = RectF(cleanButton)
@@ -2444,6 +2473,42 @@ class PopKeys(private val host: Host) {
         const val ROW_GAP_DP = 8f
         /** The letters page's extra room under its last letter row (z–m), over Space. */
         const val LETTER_ROW_EXTRA_GAP_DP = 6f
+        /** The room between the strip and the top row, and under the bottom row. */
+        const val KEYS_TOP_DP = 4f
+        const val KEYS_BOTTOM_DP = 8f
+
+        /** voicebar-abm: the number row's keys, as Gboard's (1 to 9, then 0). */
+        const val NUMBER_ROW = "1234567890"
+        /** A digit held (the number row, or ?123's): Gboard's superscript, then the fractions it starts. */
+        val DIGIT_HOLDS = mapOf(
+            "1" to "¹½⅓¼⅛", "2" to "²⅔", "3" to "³¾⅜", "4" to "⁴⅘", "5" to "⁵⅝",
+            "6" to "⁶", "7" to "⁷⅞", "8" to "⁸", "9" to "⁹", "0" to "⁰ⁿ∅",
+        )
+        /**
+         * How much faster the panel grows than its set height with the number row on: the band is a
+         * quarter of the letters' room plus a constant ([numberRowBand]).
+         */
+        const val NUMBER_ROW_GROWTH = 1.25f
+
+        /**
+         * The number row's band (one letter row and the gap under it) for four rows that fill [room]
+         * (from under the strip to over the panel's bottom margin) without it, given the gap between
+         * rows and the extra room over the bottom row. Laid out as [layout] does: the bottom row an
+         * even share, the three over it the rest.
+         */
+        fun numberRowBand(room: Float, gap: Float, extra: Float): Float {
+            val bottomRow = (room - 3 * gap) / 4
+            return (room - bottomRow - 3 * gap - extra) / 3 + gap
+        }
+        /** The room four rows had, from [room] with [numberRowBand] added on (its inverse). */
+        fun roomWithoutNumberRow(room: Float, gap: Float, extra: Float): Float =
+            (room - gap / 4 + extra / 3) / NUMBER_ROW_GROWTH
+        /**
+         * How much taller (dp) the panel gets with the number row on, for a panel [cardDp] tall
+         * without it: the band, so the letters keep the size they had.
+         */
+        fun numberRowExtraDp(cardDp: Float): Float = numberRowBand(
+            cardDp - HANDLE_DP - STRIP_DP - KEYS_TOP_DP - KEYS_BOTTOM_DP, ROW_GAP_DP, LETTER_ROW_EXTRA_GAP_DP).coerceAtLeast(0f)
         /** The suggestion strip's rules between its cells: 1 dp, this far in from its top and bottom. */
         const val STRIP_RULE_INSET_DP = 10f
         /** A held suggestion cell's light: inset from the cell, its corners, and its strength. */

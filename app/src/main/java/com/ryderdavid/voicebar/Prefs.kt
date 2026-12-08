@@ -144,6 +144,9 @@ object Prefs {
     /** Sliding across the keyboard's letters types a word (FUTO Swipe). */
     const val SWIPE_TYPING = "swipe_typing"
     const val DEFAULT_SWIPE_TYPING = true
+    /** voicebar-abm: Voicebar's keyboard shows Gboard's number row, 1 to 0, over the letters. */
+    const val NUMBER_ROW = "number_row"
+    const val DEFAULT_NUMBER_ROW = false
     /** Voicebar's keyboard puts a word right on space when it was clearly a slip (⌫ puts it back). */
     const val AUTOCORRECT = "autocorrect"
     const val DEFAULT_AUTOCORRECT = true

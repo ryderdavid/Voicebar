@@ -490,6 +490,7 @@ private fun TypingPage(onBack: () -> Unit) {
     var abcTap by remember { mutableStateOf(prefs.getString(Prefs.ABC_TAP, Prefs.DEFAULT_ABC_TAP) ?: Prefs.DEFAULT_ABC_TAP) }
     val setAbcTap = { v: String -> abcTap = v; prefs.edit { putString(Prefs.ABC_TAP, v) } }
     val (swipe, setSwipe) = boolPref(Prefs.SWIPE_TYPING, Prefs.DEFAULT_SWIPE_TYPING)
+    val (numberRow, setNumberRow) = boolPref(Prefs.NUMBER_ROW, Prefs.DEFAULT_NUMBER_ROW)
     val (autocorrect, setAutocorrect) = boolPref(Prefs.AUTOCORRECT, Prefs.DEFAULT_AUTOCORRECT)
     var correction by remember { mutableStateOf(Prefs.correction(prefs)) }
     val setCorrection = { c: Prefs.Correction -> correction = c; Prefs.setCorrection(prefs, c) }
@@ -507,6 +508,8 @@ private fun TypingPage(onBack: () -> Unit) {
         group(R.string.typing_group, listOf(
             // FUTO's model license asks for "Powered by FUTO Swipe" where people can see it: here, and in the notices
             { SwitchRow(stringResource(R.string.swipe_typing), stringResource(R.string.swipe_typing_summary), swipe, onChange = setSwipe) },
+            // voicebar-abm: Gboard's 1–0 row above the letters
+            { SwitchRow(stringResource(R.string.number_row), stringResource(R.string.number_row_summary), numberRow, onChange = setNumberRow) },
             { SwitchRow(stringResource(R.string.autocorrect), stringResource(R.string.autocorrect_summary), autocorrect, onChange = setAutocorrect) },
         ))
         // one choice where there were two switches that turned each other off

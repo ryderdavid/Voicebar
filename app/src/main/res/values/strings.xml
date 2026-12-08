@@ -136,6 +136,7 @@
     <string name="swipe_crashed">Swipe typing crashed the keyboard, so it\'s off (Look › Swipe to type)</string>
     <string name="swipe_unavailable">Swipe typing couldn\'t start (see Settings › Logs)</string>
     <string name="swipe_typing">Swipe to type</string>
+    <string name="number_row">Number row</string>
     <string name="autocorrect">Autocorrect</string>
     <string name="autocorrect_summary">Space fixes a clear slip. ⌫ straight after puts back what you typed.</string>
     <string name="word_model_group">Autocorrect and swipe: the words around</string>
@@ -155,6 +156,7 @@
     <string name="word_model_smol_remove">Remove SmolLM2 (free %1$d MB)</string>
     <string name="word_model_footnote">SmolLM2 once it\'s downloaded, FUTO\'s small built-in model until then (Powered by FUTO Swipe).</string>
     <string name="swipe_typing_summary">Slide across the letters of a word without lifting. Powered by FUTO Swipe.</string>
+    <string name="number_row_summary">Show 1 to 0 above the letters. Hold a number for its superscript and fractions.</string>
     <string name="abc_tap_keys">Tap for Voicebar\'s keyboard</string>
     <string name="abc_tap_keys_summary">Voicebar\'s keyboard pops up over the bar; pull its handle down to go back. Hold ABC for Gboard.</string>
     <string name="abc_tap_gboard">Tap for Gboard</string>
@@ -716,7 +718,7 @@
     <string name="gboard_status_todo">To type with Gboard</string>
     <string name="data_group">Your data</string>
     <string name="about_group">About</string>
-    <string name="typing_group">Swipe and autocorrect</string>
+    <string name="typing_group">Keys and autocorrect</string>
     <string name="correction_group">Corrections</string>
     <string name="correction_as_you_type">As you type</string>
     <string name="correction_as_you_type_summary">Space fixes a slip; a word never changes once you\'ve moved past it</string>
