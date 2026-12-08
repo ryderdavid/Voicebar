@@ -60,10 +60,6 @@ enum class QuickKey(val pref: String, val glyph: Icons.Glyph, val label: Int) {
                         canvas.drawLine(cx - 8 * d, cy + 8 * d, cx + 8 * d, cy - 8 * d, stroke)
                     }
                 }
-                SELECT_ALL -> {
-                    Icons.draw(canvas, Icons.Glyph.SELECT_ALL, cx, cy, size, fill)
-                    if (!selection) Icons.draw(canvas, Icons.Glyph.COPY, cx + 8 * d, cy + 7 * d, size * 11f / 20f, fill)
-                }
                 else -> Icons.draw(canvas, key.glyph, cx, cy, size, fill)
             }
         }
