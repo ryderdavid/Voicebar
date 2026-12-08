@@ -2630,7 +2630,7 @@ class PopKeys(private val host: Host) {
         /** The corner hints against the digit's. */
         const val CORNER_HINT_ALPHA = 0.6f
         /** The period key's ‽ against its dot (the period itself, at full strength). */
-        const val INTERROBANG_FADE = 0.35f
+        const val INTERROBANG_FADE = 0.2f
         val ACCENTS = mapOf(
             "a" to "àáâäæãåā", "c" to "çćč", "e" to "èéêëēęė", "i" to "îïíīįì", "n" to "ñń", "o" to "ôöòóœøōõ",
             "s" to "ßśš", "u" to "ûüùúū", "y" to "ÿý", "z" to "žźż", "l" to "ł", "d" to "ð", "g" to "ğ",
