@@ -1345,7 +1345,7 @@ class VoicebarService : InputMethodService(), Bar.Listener {
         val key = appColorFor ?: return
         val line = bar?.appColorLine() ?: return
         if (--appColorReads > 0) (bar as? View)?.postDelayed(appColorRead, APP_COLOR_AGAIN_MS)
-        svc.sampleAppColor(line.first, line.second, line.third) { c ->
+        svc.sampleAppColor(line.first, line.second, line.third, Prefs.get(this).getInt(Prefs.APP_COLOR_MODE, 0)) { c ->
             if (key != appColorFor || !inputShown) return@sampleAppColor
             // pure black is what an app that blocks screenshots shows: its colors aren't known
             val color = c?.takeIf { it != 0xFF000000.toInt() }

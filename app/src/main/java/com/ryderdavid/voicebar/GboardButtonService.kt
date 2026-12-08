@@ -859,12 +859,17 @@ class GboardButtonService : AccessibilityService() {
      * coordinates), so a chat bubble or an icon there doesn't win. [done] gets null when the screen
      * can't be read (an app that blocks screenshots, or too old an Android).
      */
-    fun sampleAppColor(y: Int, x0: Int, x1: Int, done: (Int?) -> Unit) {
+    private fun statusBarPx(): Int {
+        val id = resources.getIdentifier("status_bar_height", "dimen", "android")
+        return if (id > 0) resources.getDimensionPixelSize(id) else 0
+    }
+
+    fun sampleAppColor(y: Int, x0: Int, x1: Int, mode: Int = 0, done: (Int?) -> Unit) {
         if (Build.VERSION.SDK_INT < 30) { done(null); return }
         val now = SystemClock.uptimeMillis()
         // the platform allows about three screenshots a second, shared with Gboard's color
         val wait = 400 - (now - lastSample)
-        if (wait > 0) { main.postDelayed({ sampleAppColor(y, x0, x1, done) }, wait + 20); return }
+        if (wait > 0) { main.postDelayed({ sampleAppColor(y, x0, x1, mode, done) }, wait + 20); return }
         lastSample = now
         val ok = runCatching {
             takeScreenshot(Display.DEFAULT_DISPLAY, mainExecutor, object : TakeScreenshotCallback {
@@ -875,6 +880,26 @@ class GboardButtonService : AccessibilityService() {
                     hw?.recycle()
                     buffer.close()
                     if (bmp == null) { done(null); return }
+                    if (mode in 1..3) {
+                        // experiment: the whole screen above the keyboard (not the bar or keyboard itself)
+                        val bottom = y.coerceIn(1, bmp.height)
+                        val top = (statusBarPx()).coerceAtMost(bottom - 1)
+                        val cols = 24; val rows = 36
+                        val px = ArrayList<Int>(cols * rows)
+                        for (r in 0 until rows) for (c in 0 until cols)
+                            px += bmp.getPixel(((c + 0.5f) * bmp.width / cols).toInt().coerceIn(0, bmp.width - 1),
+                                (top + (r + 0.5f) * (bottom - top) / rows).toInt().coerceIn(0, bmp.height - 1)) or 0xFF000000.toInt()
+                        bmp.recycle()
+                        done(when (mode) {
+                            1 -> { fun m(s: Int) = px.sumOf { (it shr s) and 0xFF } / px.size
+                                0xFF000000.toInt() or (m(16) shl 16) or (m(8) shl 8) or m(0) }
+                            2 -> { fun m(s: Int) = px.map { (it shr s) and 0xFF }.sorted()[px.size / 2]
+                                0xFF000000.toInt() or (m(16) shl 16) or (m(8) shl 8) or m(0) }
+                            else -> { val k = px.groupingBy { it and 0xFFF8F8F8.toInt() }.eachCount().maxByOrNull { it.value }!!.key
+                                px.first { (it and 0xFFF8F8F8.toInt()) == k } }
+                        })
+                        return
+                    }
                     val left = x0.coerceIn(0, bmp.width - 1)
                     val right = x1.coerceIn(left + 1, bmp.width)
                     val span = right - left

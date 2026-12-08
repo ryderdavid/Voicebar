@@ -48,7 +48,16 @@ fun VoiceExperimentRows(): List<@Composable () -> Unit> {
         com.ryderdavid.voicebar.voice.ModelPack.State.Checking -> stringResource(R.string.voxlock_checking)
         else -> null
     }
+    var colorMode by remember { mutableStateOf(prefs.getInt(Prefs.APP_COLOR_MODE, 0)) }
     return listOf(
+        {
+            ChoiceRow(stringResource(R.string.color_mode_title), listOf(
+                stringResource(R.string.color_mode_edge) to stringResource(R.string.color_mode_edge_d),
+                stringResource(R.string.color_mode_average) to stringResource(R.string.color_mode_average_d),
+                stringResource(R.string.color_mode_median) to stringResource(R.string.color_mode_median_d),
+                stringResource(R.string.color_mode_mode) to stringResource(R.string.color_mode_mode_d),
+            ), colorMode) { colorMode = it; prefs.edit { putInt(Prefs.APP_COLOR_MODE, it) } }
+        },
         {
             SwitchRow(stringResource(R.string.voxlock),
                 (voxState?.let { "$it. " } ?: "") + stringResource(if (sample) R.string.voxlock_summary else R.string.voxlock_summary_no_sample), vox) { v ->

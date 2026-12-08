@@ -43,6 +43,8 @@ object Prefs {
     const val DEFAULT_GOOGLE_FONT = false
     const val MATCH_APP_COLOR = "match_app_color"
     const val DEFAULT_MATCH_APP_COLOR = true
+    /** Experiment: how the app's color is picked: 0 the line above the bar, 1 average, 2 median, 3 most common (of the whole screen above the keyboard). */
+    const val APP_COLOR_MODE = "app_color_mode"
     const val DEFAULT_SEND_CHECK = true
     const val DEFAULT_SEND_FINDER = true
     /** The Send button the finder found for an app, by package ([SendFinder.spot]); dropped when it stops sending. */
