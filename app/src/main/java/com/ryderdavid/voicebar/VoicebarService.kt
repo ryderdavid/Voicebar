@@ -851,14 +851,15 @@ class VoicebarService : InputMethodService(), Bar.Listener {
 
     private fun typingPolicy(allowPartialLast: Boolean = false): TypingPolicy.Decision {
         val info = currentInputEditorInfo
-        val contents = if (!TypingPolicy.needsQuery(info?.inputType ?: 0, info?.imeOptions ?: 0)) "" else
+        val type = TypingPolicy.fieldType(info?.inputType ?: 0, info?.packageName)
+        val contents = if (!TypingPolicy.needsQuery(type, info?.imeOptions ?: 0)) "" else
             snapshot()?.let { it.before + it.after } ?: "\u0000"
-        return TypingPolicy.decide(info?.inputType ?: 0, info?.imeOptions ?: 0, contents,
+        return TypingPolicy.decide(type, info?.imeOptions ?: 0, contents,
             Prefs.get(this).getBoolean(Prefs.AUTOCORRECT, Prefs.DEFAULT_AUTOCORRECT), allowPartialLast,
             trailing = !Prefs.get(this).getBoolean(Prefs.INSTANT_ONLY, Prefs.DEFAULT_INSTANT_ONLY)) { suggester.known(it) }
     }
 
-    private fun mayLearnTyping(): Boolean = currentInputEditorInfo?.let { TypingPolicy.mayLearn(it.inputType, it.imeOptions) } == true
+    private fun mayLearnTyping(): Boolean = currentInputEditorInfo?.let { TypingPolicy.mayLearn(TypingPolicy.fieldType(it.inputType, it.packageName), it.imeOptions) } == true
 
     private fun learnTyped(word: String) { if (lexiconReady && mayLearnTyping()) suggester.learn(word) }
 

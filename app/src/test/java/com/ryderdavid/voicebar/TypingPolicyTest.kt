@@ -54,6 +54,26 @@ class TypingPolicyTest {
         assertTrue(plain.suggestions && plain.learn && plain.smartPunctuation)
     }
 
+    /** voicebar-u77: Gemini's composer is a chat box, so its NO_SUGGESTIONS is ignored there and only there. */
+    @Test fun geminiTypesLikeAnyOtherTextBox() {
+        val gemini = text or InputType.TYPE_TEXT_FLAG_CAP_SENTENCES or InputType.TYPE_TEXT_FLAG_MULTI_LINE or
+            InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS or 0x200000
+        val p = policy("were going", TypingPolicy.fieldType(gemini, "com.google.android.apps.bard"), 0)
+        assertTrue(p.suggestions)
+        assertEquals(TypingPolicy.Automatic.FULL, p.automatic)
+        assertTrue(p.learn)
+        assertTrue(p.smartPunctuation)
+        // other apps keep the flag's meaning
+        val other = policy("were going", TypingPolicy.fieldType(gemini, "com.example.forms"), 0)
+        assertEquals(TypingPolicy.Automatic.NONE, other.automatic)
+        assertFalse(other.learn)
+        // a password in Gemini stays a password
+        val pw = text or InputType.TYPE_TEXT_VARIATION_PASSWORD or InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS
+        assertFalse(policy("were going", TypingPolicy.fieldType(pw, "com.google.android.apps.bard"), 0).suggestions)
+        // Gemini's incognito-style "don't learn" request is still honoured
+        assertFalse(TypingPolicy.mayLearn(TypingPolicy.fieldType(gemini, "com.google.android.apps.bard"), EditorInfo.IME_FLAG_NO_PERSONALIZED_LEARNING))
+    }
+
     @Test fun literalAndUncertainQueriesAreNeverRewritten() {
         for (s in listOf("", "were", "were ", "store milk", "were frobnicate", "were going frobnicate", "were going to the sto", "were going Nacre", "were going JSON",
             "\"were going\"", "'were going'", "“were going”", "were going site:example.com", "were going -store",

@@ -15,6 +15,17 @@ import android.view.inputmethod.EditorInfo
  */
 object TypingPolicy {
     const val MAX_QUERY_CHARS = 256
+
+    /**
+     * voicebar-u77: chat apps whose message box says NO_SUGGESTIONS although it takes ordinary
+     * sentences. There the flag is ignored and typing works as in any other text box: words are
+     * corrected, learned, and two spaces make a period. Gemini's composer is the known case.
+     */
+    val CHAT_APPS = setOf("com.google.android.apps.bard")
+
+    /** The field's input type with a chat app's mistaken NO_SUGGESTIONS taken off. */
+    fun fieldType(type: Int, pkg: String?): Int =
+        if (pkg in CHAT_APPS) type and InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS.inv() else type
     enum class Automatic { NONE, FULL, SEMANTIC_SEARCH }
     data class Decision(
         /** The strip offers words (completions, predictions, swipe alternatives); nothing is applied without a tap. */
