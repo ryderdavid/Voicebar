@@ -33,6 +33,7 @@ import androidx.compose.material3.IconButtonDefaults
 import androidx.compose.material3.LargeTopAppBar
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
+import androidx.compose.material3.SegmentedButton
 import androidx.compose.material3.Slider
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
@@ -281,6 +282,35 @@ fun SliderRow(
             steps = if (stepped) (range.last - range.first - 1).coerceAtLeast(0) else 0,
             enabled = enabled,
         )
+    }
+}
+
+/**
+ * voicebar-cjht: a short choice as a connected button group (Material 3's segmented buttons), the
+ * chosen one's description under it. For two to four options with short names; longer ones keep radio rows.
+ */
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+fun ChoiceRow(title: String?, options: List<Pair<String, String>>, selected: Int, enabled: Boolean = true, onSelect: (Int) -> Unit) {
+    Column(Modifier.fillMaxWidth().padding(16.dp).alpha(if (enabled) 1f else 0.45f)) {
+        if (title != null) {
+            Text(title, style = MaterialTheme.typography.bodyLarge, color = MaterialTheme.colorScheme.onSurface)
+            Spacer(Modifier.height(12.dp))
+        }
+        androidx.compose.material3.SingleChoiceSegmentedButtonRow(Modifier.fillMaxWidth()) {
+            options.forEachIndexed { i, option ->
+                SegmentedButton(
+                    selected = i == selected,
+                    onClick = { onSelect(i) },
+                    shape = androidx.compose.material3.SegmentedButtonDefaults.itemShape(i, options.size),
+                    enabled = enabled,
+                ) { Text(option.first, maxLines = 1, overflow = TextOverflow.Ellipsis) }
+            }
+        }
+        options.getOrNull(selected)?.second?.takeIf { it.isNotEmpty() }?.let {
+            Spacer(Modifier.height(10.dp))
+            Text(it, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        }
     }
 }
 

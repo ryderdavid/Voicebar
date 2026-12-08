@@ -643,9 +643,7 @@
     <string name="quick_group">Shortcut row</string>
     <string name="quick_row">Show the shortcut row</string>
     <string name="quick_row_summary">A thin row of edit buttons above the voice bar</string>
-    <string name="quick_move_left">Move %1$s left</string>
     <string name="quick_keys_title">Shortcuts, left to right</string>
-    <string name="quick_keys_summary">%1$d of %2$d. Tap one to add or remove it; the arrow moves it left. The voice filter always sits at the right end, next to ⋯</string>
 
     <!-- voicebar-332: voice isolation experiments -->
     <string name="corpus_switch">Save my dictation audio</string>
@@ -731,4 +729,20 @@
     <string name="page_experiments">Experiments</string>
     <string name="page_experiments_summary">Voice isolation tests: VoxLock, saved audio, speaker check</string>
     <string name="experiments_footnote">Works in progress for isolating your voice. They may change or go away.</string>
+    <string name="quick_keys_count">%1$d of %2$d</string>
+    <string name="quick_move_up">Move %1$s up</string>
+    <string name="quick_move_down">Move %1$s down</string>
+    <string name="quick_remove">Take %1$s off the row</string>
+    <string name="quick_add">Add a key</string>
+    <string name="quick_add_full">The row is full: take a key off to add another</string>
+    <string name="abc_choice_title">Tapping ABC opens</string>
+    <string name="abc_choice_keys">Voicebar\'s keyboard</string>
+    <string name="abc_choice_gboard">Gboard</string>
+    <string name="gboard_return_bar_short">Bar</string>
+    <string name="gboard_return_mic_key_short">Voice key</string>
+    <string name="gboard_return_bubble_short">Bubble</string>
+    <string name="instant_listen_off_short">Off</string>
+    <string name="instant_listen_tap_short">On tap</string>
+    <string name="instant_listen_focus_short">On focus</string>
+    <string name="quick_footnote">The voice filter always sits at the right end, next to ⋯.</string>
 </resources>

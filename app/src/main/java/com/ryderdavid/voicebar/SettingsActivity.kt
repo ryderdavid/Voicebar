@@ -473,7 +473,7 @@ private fun BarPage(onBack: () -> Unit) {
             { OwnKeyRow(stringResource(R.string.bar_key_slot_enter), Bar.ExtraKey.of(barKeyEnter, Bar.ExtraKey.ENTER)) { barKeyEnter = it; save(Prefs.BAR_KEY_ENTER, it) } },
             { OwnKeyRow(stringResource(R.string.bar_key_slot_float), Bar.ExtraKey.of(barKeyFloat, Bar.ExtraKey.BACKSPACE)) { barKeyFloat = it; save(Prefs.BAR_KEY_FLOAT, it) } },
         ), footnote = R.string.bar_key_right_footnote)
-        group(R.string.quick_group, quickRows)
+        group(R.string.quick_group, quickRows, footnote = R.string.quick_footnote)
         group(R.string.bar_side_group, listOf({ BarSideRow() }))
     }
 }
@@ -496,10 +496,12 @@ private fun TypingPage(onBack: () -> Unit) {
     val wordModelRows = WordModelRows()
     SettingsPage(stringResource(R.string.page_typing), onBack) {
         // ABC: Voicebar's own pop-up keyboard, or Gboard; a hold gives the other
-        group(R.string.abc_group, listOf(
-            { StyleRow(stringResource(R.string.abc_tap_keys), stringResource(R.string.abc_tap_keys_summary), abcTap != Prefs.ABC_TAP_GBOARD) { setAbcTap(Prefs.ABC_TAP_KEYS) } },
-            { StyleRow(stringResource(R.string.abc_tap_gboard), stringResource(R.string.abc_tap_gboard_summary), abcTap == Prefs.ABC_TAP_GBOARD) { setAbcTap(Prefs.ABC_TAP_GBOARD) } },
-        ))
+        group(R.string.abc_group, listOf({
+            ChoiceRow(stringResource(R.string.abc_choice_title), listOf(
+                stringResource(R.string.abc_choice_keys) to stringResource(R.string.abc_tap_keys_summary),
+                stringResource(R.string.abc_choice_gboard) to stringResource(R.string.abc_tap_gboard_summary),
+            ), if (abcTap == Prefs.ABC_TAP_GBOARD) 1 else 0) { setAbcTap(if (it == 1) Prefs.ABC_TAP_GBOARD else Prefs.ABC_TAP_KEYS) }
+        }))
         group(R.string.typing_group, listOf(
             // FUTO's model license asks for "Powered by FUTO Swipe" where people can see it: here, and in the notices
             { SwitchRow(stringResource(R.string.swipe_typing), stringResource(R.string.swipe_typing_summary), swipe, onChange = setSwipe) },
@@ -541,11 +543,14 @@ private fun GboardPage(setup: SettingsActivity.Setup, onBack: () -> Unit) {
             ))
             Spacer(Modifier.height(24.dp))
         }
-        group(R.string.gboard_return_group, listOf(
-            { StyleRow(stringResource(R.string.gboard_return_bar), stringResource(R.string.gboard_return_bar_summary), gboardReturn == Prefs.GBOARD_RETURN_BAR) { setGboardReturn(Prefs.GBOARD_RETURN_BAR) } },
-            { StyleRow(stringResource(R.string.gboard_return_mic_key), stringResource(R.string.gboard_return_mic_key_summary), gboardReturn == Prefs.GBOARD_RETURN_MIC_KEY) { setGboardReturn(Prefs.GBOARD_RETURN_MIC_KEY) } },
-            { StyleRow(stringResource(R.string.gboard_return_bubble), stringResource(R.string.gboard_return_bubble_summary), gboardReturn == Prefs.GBOARD_RETURN_BUBBLE) { setGboardReturn(Prefs.GBOARD_RETURN_BUBBLE) } },
-        ))
+        val returns = listOf(Prefs.GBOARD_RETURN_BAR, Prefs.GBOARD_RETURN_MIC_KEY, Prefs.GBOARD_RETURN_BUBBLE)
+        group(R.string.gboard_return_group, listOf({
+            ChoiceRow(null, listOf(
+                stringResource(R.string.gboard_return_bar_short) to stringResource(R.string.gboard_return_bar_summary),
+                stringResource(R.string.gboard_return_mic_key_short) to stringResource(R.string.gboard_return_mic_key_summary),
+                stringResource(R.string.gboard_return_bubble_short) to stringResource(R.string.gboard_return_bubble_summary),
+            ), returns.indexOf(gboardReturn).coerceAtLeast(0)) { setGboardReturn(returns[it]) }
+        }))
     }
 }
 
@@ -659,38 +664,15 @@ private fun StyleRow(title: String, summary: String, selected: Boolean, onSelect
         role = androidx.compose.ui.semantics.Role.RadioButton,
     )
 
-@OptIn(androidx.compose.material3.ExperimentalMaterial3Api::class)
+/** Auto-listen: off, when a text field is tapped, or whenever one gets focus. */
 @Composable
 private fun InstantListenRow(current: Prefs.InstantListen, onPick: (Prefs.InstantListen) -> Unit) {
-    val cs = MaterialTheme.colorScheme
-    var open by remember { mutableStateOf(false) }
-    val choices = listOf(
-        Prefs.InstantListen.OFF to (R.string.instant_listen_off to R.string.instant_listen_off_summary),
-        Prefs.InstantListen.TAP to (R.string.instant_listen_tap to R.string.instant_listen_tap_summary),
-        Prefs.InstantListen.FOCUS to (R.string.instant_listen_focus to R.string.instant_listen_focus_summary),
-    )
-    androidx.compose.material3.ExposedDropdownMenuBox(expanded = open, onExpandedChange = { open = it }) {
-        Box(Modifier.menuAnchor(androidx.compose.material3.ExposedDropdownMenuAnchorType.PrimaryNotEditable)) {
-            SettingRow(
-                stringResource(R.string.instant_listen), stringResource(choices.first { it.first == current }.second.first),
-                trailing = { androidx.compose.material3.ExposedDropdownMenuDefaults.TrailingIcon(expanded = open) },
-            )
-        }
-        ExposedDropdownMenu(expanded = open, onDismissRequest = { open = false }) {
-            for ((mode, labels) in choices) {
-                androidx.compose.material3.DropdownMenuItem(
-                    text = {
-                        Column {
-                            Text(stringResource(labels.first), style = MaterialTheme.typography.bodyLarge)
-                            Text(stringResource(labels.second), style = MaterialTheme.typography.bodySmall, color = cs.onSurfaceVariant)
-                        }
-                    },
-                    trailingIcon = { if (mode == current) Icon(Icons.Rounded.CheckCircle, null, tint = cs.primary) },
-                    onClick = { open = false; onPick(mode) },
-                )
-            }
-        }
-    }
+    val modes = listOf(Prefs.InstantListen.OFF, Prefs.InstantListen.TAP, Prefs.InstantListen.FOCUS)
+    ChoiceRow(stringResource(R.string.instant_listen), listOf(
+        stringResource(R.string.instant_listen_off_short) to stringResource(R.string.instant_listen_off_summary),
+        stringResource(R.string.instant_listen_tap_short) to stringResource(R.string.instant_listen_tap_summary),
+        stringResource(R.string.instant_listen_focus_short) to stringResource(R.string.instant_listen_focus_summary),
+    ), modes.indexOf(current).coerceAtLeast(0)) { onPick(modes[it]) }
 }
 
 /* ---------------------------------------------------------------- voice */
