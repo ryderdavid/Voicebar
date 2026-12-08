@@ -48,6 +48,7 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.LifecycleResumeEffect
+import com.ryderdavid.voicebar.voice.PerfLog
 import com.ryderdavid.voicebar.voice.Pricing
 import com.ryderdavid.voicebar.voice.UsageLog
 import java.time.ZoneId
@@ -66,6 +67,13 @@ internal fun CostTrackingPage(onBack: () -> Unit) {
         history = log.recent(UsageLog.KEEP_HOURS)
         onPauseOrDispose { }
     }
+    val perfLog = remember(context) { PerfLog.of(context) }
+    var perfStats by remember(perfLog) { mutableStateOf(perfLog.stats()) }
+    LifecycleResumeEffect(perfLog) {
+        perfStats = perfLog.stats()
+        onPauseOrDispose { }
+    }
+    var confirmClearPerf by rememberSaveable { mutableStateOf(false) }
     var range by rememberSaveable { mutableStateOf(SpendRange.WEEK) }
     var confirmClear by rememberSaveable { mutableStateOf(false) }
     val zone = ZoneId.systemDefault()
@@ -150,6 +158,26 @@ internal fun CostTrackingPage(onBack: () -> Unit) {
             }
             row
         }, footnote = R.string.usage_footnote)
+        group(R.string.perf_title, if (perfStats.isEmpty()) listOf<@Composable () -> Unit>({
+            SettingRow(stringResource(R.string.perf_none))
+        }) else perfStats.map { p ->
+            val row: @Composable () -> Unit = {
+                val errors = String.format(java.util.Locale.US, if (p.errorRate in 0.0001..0.0999) "%.1f%%" else "%.0f%%", p.errorRate * 100)
+                SettingRow(
+                    if (p.model in CleanupModels.IDS) CleanupModels.label(context, p.model) else p.model,
+                    if (p.medianMs == 0L) stringResource(R.string.perf_row_no_good, errors, p.errors, p.calls)
+                    else stringResource(R.string.perf_row, PerfLog.formatSeconds(p.medianMs), PerfLog.formatSeconds(p.slowMs),
+                        PerfLog.formatSeconds(p.msPer100Chars), errors, p.errors, p.calls),
+                )
+            }
+            row
+        } + listOf<@Composable () -> Unit>({
+            SettingRow(
+                stringResource(R.string.perf_clear),
+                leading = { RowIcon(Icons.Rounded.DeleteSweep, cs.surfaceContainerHighest, cs.onSurfaceVariant) },
+                onClick = { confirmClearPerf = true },
+            )
+        }), footnote = R.string.perf_footnote)
         group(rows = listOf({
             SettingRow(
                 stringResource(R.string.usage_clear),
@@ -157,6 +185,22 @@ internal fun CostTrackingPage(onBack: () -> Unit) {
                 onClick = { confirmClear = true },
             )
         }))
+    }
+
+    if (confirmClearPerf) {
+        AlertDialog(
+            onDismissRequest = { confirmClearPerf = false },
+            title = { Text(stringResource(R.string.perf_clear)) },
+            text = { Text(stringResource(R.string.perf_clear_message)) },
+            dismissButton = { TextButton(onClick = { confirmClearPerf = false }) { Text(stringResource(R.string.cancel)) } },
+            confirmButton = {
+                TextButton(onClick = {
+                    perfLog.clear()
+                    perfStats = perfLog.stats()
+                    confirmClearPerf = false
+                }) { Text(stringResource(R.string.usage_clear_confirm)) }
+            },
+        )
     }
 
     if (confirmClear) {

@@ -112,6 +112,24 @@ class ContactDetailsTest {
         assertEquals(listOf("me@example.com"), field(setOf(FieldKind.EMAIL), a = chrome).map { it.text })
     }
 
+    @Test fun aSiteInABrowserGetsItsOwnAddressBeforeTheContactCard() {
+        ext.setEnabled(id, true)
+        ext.fillFromCard(id, mapOf("email" to "me@example.com"))
+        ext.setEnabled("reverse-domain-email", true)
+        ext.setSetting("reverse-domain-email", "domain", "ryderdavid.com")
+        val offers = Offers(ext, Lookups(ext, { _, _ -> null }, onAnswer = {}))
+        val site = AppFacts.site("www.theverge.com")!!
+        assertEquals("com.theverge", site.id)
+        // the company lookup has its answer (it comes asynchronously the first time, kept per site after)
+        ext.putAnswer("reverse-domain-email", "company", site.id, Extensions.Answer("theverge.com", Lookups.FALLBACK, locked = true))
+        assertEquals(
+            listOf("com.theverge@ryderdavid.com", "me@example.com"),
+            offers.of(Offers.Field(site, setOf(FieldKind.EMAIL, FieldKind.ANY), "", "")).map { it.text },
+        )
+        assertEquals("shop.example.co.uk".let { AppFacts.site(it)!!.name }, "example.co.uk")
+        assertEquals(null, AppFacts.site("localhost"))
+    }
+
     @Test fun aBadFromIsRefused() {
         val bad = """{"format":1,"id":"x-card","name":"x","settings":[{"key":"nick","from":"nickname"}],"suggestions":[{"fields":["name"],"text":"{setting.nick}"}]}"""
         val problems = assertFailsWith<Manifest.Invalid> { Manifest.parse(bad) }.problems

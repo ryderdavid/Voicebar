@@ -3494,6 +3494,19 @@ class DockView(context: Context, attrs: AttributeSet?) : View(context, attrs), K
     private val stroke = Paint(Paint.ANTI_ALIAS_FLAG).apply {
         style = Paint.Style.STROKE; strokeCap = Paint.Cap.ROUND; strokeJoin = Paint.Join.ROUND
     }
+    /** The polishing pill's icon: whose model is cleaning ([ProviderIcons.current]), kept until that changes; null for none. */
+    private var polishDrawable: android.graphics.drawable.Drawable? = null
+    private var polishDrawableRes = 0
+    private fun polishIcon(): android.graphics.drawable.Drawable? {
+        val res = ProviderIcons.current
+        if (res == 0) return null
+        if (res != polishDrawableRes) {
+            polishDrawable = androidx.core.content.ContextCompat.getDrawable(context, res)?.mutate()
+            polishDrawableRes = res
+        }
+        return polishDrawable
+    }
+
     private val text = Paint(Paint.ANTI_ALIAS_FLAG).apply {
         textAlign = Paint.Align.CENTER
         typeface = Typeface.create("sans-serif-medium", Typeface.NORMAL)
@@ -4281,7 +4294,19 @@ class DockView(context: Context, attrs: AttributeSet?) : View(context, attrs), K
                     intArrayOf(glow and 0x00ffffff, glow, glow and 0x00ffffff), null, android.graphics.Shader.TileMode.CLAMP)
                 canvas.drawRect(sx, r.top, sx + sw, r.bottom, pulsePaint)
                 canvas.restore()
-                canvas.drawText(context.getString(R.string.dock_polishing), cx, base, text)
+                val label = context.getString(R.string.dock_polishing)
+                val icon = polishIcon()
+                if (icon == null) canvas.drawText(label, cx, base, text)
+                else {
+                    // the model's maker, then the label: the two centered together
+                    val size = dp(18f).toInt()
+                    val gap = dp(6f)
+                    val left = cx - (size + gap + text.measureText(label)) / 2f
+                    icon.setTint(alpha(fg, al))
+                    icon.setBounds(left.toInt(), (cy - size / 2f).toInt(), left.toInt() + size, (cy + size / 2f).toInt())
+                    icon.draw(canvas)
+                    canvas.drawText(label, left + size + gap + text.measureText(label) / 2f, base, text)
+                }
                 postInvalidateOnAnimation()
             }
             message -> {

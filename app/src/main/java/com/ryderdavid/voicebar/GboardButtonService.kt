@@ -446,6 +446,21 @@ class GboardButtonService : AccessibilityService() {
     }.getOrNull()
 
     /**
+     * The site open in the browser being typed into, from its address bar (Chrome and the browsers
+     * built on it, Firefox, Samsung Internet): just the host, or null when it can't be read (an
+     * editing bar, a browser that hides it). Blocking IPC: call it off the main thread.
+     */
+    fun siteHost(pkg: String): String? = runCatching {
+        val root = windows.filter { it.type == AccessibilityWindowInfo.TYPE_APPLICATION }
+            .mapNotNull { it.root }.firstOrNull { it.packageName?.toString() == pkg } ?: return null
+        for (id in URL_BAR_IDS) {
+            val text = root.findAccessibilityNodeInfosByViewId("$pkg:id/$id").firstOrNull()?.text?.toString()
+            hostOf(text)?.let { return it }
+        }
+        null
+    }.getOrNull()
+
+    /**
      * The text on screen in the app being typed into (every app window: split screen counts), in
      * reading order, for dictation context. Never the keyboards, the status bar or overlays, and
      * never password fields. Blocking IPC: call it off the main thread.
@@ -1182,6 +1197,14 @@ class GboardButtonService : AccessibilityService() {
     }
 
     companion object {
+        private val URL_BAR_IDS = listOf("url_bar", "mozac_browser_toolbar_url_view", "location_bar_edit_text", "url_edit_text")
+
+        /** "https://www.theverge.com/auth/login" or "theverge.com/x" → theverge.com; null for text that isn't an address. */
+        internal fun hostOf(text: String?): String? {
+            val t = text?.trim()?.lowercase()?.takeIf { it.isNotEmpty() && ' ' !in it } ?: return null
+            val host = t.removePrefix("https://").removePrefix("http://").removePrefix("www.").substringBefore('/').substringBefore('?').substringBefore(':')
+            return host.takeIf { Regex("[a-z0-9-]+(\\.[a-z0-9-]+)+").matches(it) }
+        }
         private const val MIC_HOLD_MS = 500L
         private const val MIC_STABLE_MS = 100L
         private const val MIC_MOVE_SETTLE_MS = 350L

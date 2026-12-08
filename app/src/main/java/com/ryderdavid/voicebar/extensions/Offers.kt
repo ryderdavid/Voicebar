@@ -6,7 +6,7 @@ package com.ryderdavid.voicebar.extensions
  */
 class Offers(private val extensions: Extensions, private val lookups: Lookups) {
     /** One suggestion, with the lookup values it used (locked when it goes in). */
-    data class Offer(val text: String, val extension: Manifest, val app: AppFacts, val used: Map<String, String>, val copy: Boolean = false)
+    data class Offer(val text: String, val extension: Manifest, val app: AppFacts, val used: Map<String, String>, val copy: Boolean = false, val specific: Boolean = false)
 
     data class Field(val app: AppFacts, val kinds: Set<FieldKind>, val before: String, val after: String)
 
@@ -32,10 +32,11 @@ class Offers(private val extensions: Extensions, private val lookups: Lookups) {
                     }
                 } ?: continue
                 if (!text.startsWith(field.before, ignoreCase = true) || text.length == field.before.length) continue
-                offers += Offer(text, ext, field.app, used, s.copy)
+                offers += Offer(text, ext, field.app, used, s.copy, specific = Template.names(s.text).any { !it.startsWith("setting.") })
             }
         }
-        return offers.distinctBy { it.text }.take(3)
+        // what is made for this app or site comes before the plain contact card
+        return offers.distinctBy { it.text }.sortedBy { if (it.specific) 0 else 1 }.take(3)
     }
 
     private fun plain(ext: Manifest, name: String, app: AppFacts): String? =

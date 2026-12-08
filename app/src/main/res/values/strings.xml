@@ -558,6 +558,13 @@
     <string name="model_needs_gemini">Add a Gemini key to use this</string>
     <string name="model_needs_openai">Add an OpenAI key to use this</string>
     <string name="model_needs_claude">Add a Claude key to use this</string>
+    <string name="perf_title">Speed and errors</string>
+    <string name="perf_none">No cleanups timed yet. They show here as you dictate.</string>
+    <string name="perf_row">%1$s typical, %2$s for the slowest tenth\n%3$s per 100 characters of reply\n%4$s errors (%5$d of %6$d)</string>
+    <string name="perf_row_no_good">No good replies yet\n%1$s errors (%2$d of %3$d)</string>
+    <string name="perf_footnote">Timed from asking for a cleanup to getting the text, a second try included. The per-100-characters time is the median, so long dictations aren\'t held against a model. An error is a cleanup that gave no usable text. Only counts and times are kept, never any text.</string>
+    <string name="perf_clear">Clear speed stats</string>
+    <string name="perf_clear_message">This forgets every model\'s timings and error counts on this phone.</string>
     <string name="model_price">$%1$.2f input / $%2$.2f output per million tokens</string>
     <string name="page_logs">Logs</string>
     <string name="page_keys">API keys</string>

@@ -92,6 +92,7 @@ class VoicebarService : InputMethodService(), Bar.Listener {
     }
 
     private val usage by lazy { UsageLog.of(this) }
+    private val perf by lazy { com.ryderdavid.voicebar.voice.PerfLog.of(this) }
 
     // ---------------------------------------------------------------- extensions (openspec/changes/extensions)
 
@@ -112,11 +113,34 @@ class VoicebarService : InputMethodService(), Bar.Listener {
         if (state.selected || state.start < 0 || pkg == packageName || extensions.active().isEmpty()) return emptyList()
         val kinds = FieldKind.of(info.inputType, info.hintText?.toString(), info.fieldName)
         if (kinds.isEmpty()) return emptyList()
-        val offers = extensionOffers.of(Offers.Field(AppFacts.of(this, pkg), kinds, state.before, state.after))
+        var facts = AppFacts.of(this, pkg)
+        if (facts.browser) {
+            // the site, not the browser, is who the box is for: read from the address bar, off the main thread
+            val site = siteHosts[pkg]
+            if (site != null) AppFacts.site(site)?.let { facts = it } else findSite(pkg)
+        }
+        val offers = extensionOffers.of(Offers.Field(facts, kinds, state.before, state.after))
         shownOffers = offers.associateBy { it.text }
         return offers.map {
             StripChoice(it.text, state.before, state.start - state.before.length, state.start, typingSession, editorRevision, suggester.revision, StripChoice.Role.EXTENSION)
         }
+    }
+
+    /** The site last seen in each browser's address bar; dropped when the box changes so a new page is read again. */
+    private val siteHosts = HashMap<String, String>()
+    private var siteLooking = false
+
+    private fun findSite(pkg: String) {
+        val svc = GboardButtonService.running ?: return
+        if (siteLooking) return
+        siteLooking = true
+        Thread {
+            val host = svc.siteHost(pkg)
+            android.os.Handler(android.os.Looper.getMainLooper()).post {
+                siteLooking = false
+                if (host != null) { siteHosts[pkg] = host; AppLog.log("ext", "site in $pkg: $host"); lastKeyState = null; updateKeys() }
+            }
+        }.start()
     }
 
     private fun insertExtensionOffer(choice: StripChoice) {
@@ -3103,6 +3127,7 @@ class VoicebarService : InputMethodService(), Bar.Listener {
      * without finishing the input view: a dictation still finishing must not land in the new field.
      */
     override fun onStartInput(attribute: EditorInfo?, restarting: Boolean) {
+        if (!restarting) siteHosts.clear()
         super.onStartInput(attribute, restarting)
         // a new box: the last box's chips aren't for it (its own come in their own response)
         if (!restarting) { inlineGeneration++; inlineStrip?.clear() }
@@ -3889,6 +3914,7 @@ class VoicebarService : InputMethodService(), Bar.Listener {
         val inBox = fixTarget ?: return
         val choice = CleanupModels.resolve(this) ?: run { fixTarget = null; bar?.showMessage(getString(R.string.dictation_reclean_no_key)); return }
         fixRunning = true
+        ProviderIcons.current = ProviderIcons.of(choice)
         bar?.showCleaning(inBox)
         AppLog.log("fix", "with ${choice.model}: " + if (instructions.isBlank()) "no instructions, look again" else "“" + AppLog.excerpt(instructions) + "”")
         val dictionary = Dictionary.of(this).promptSection()
@@ -3982,6 +4008,8 @@ class VoicebarService : InputMethodService(), Bar.Listener {
         val plan = com.ryderdavid.voicebar.voice.OfflineCleanup.plan(this)
         AppLog.log("cleanup", "model ${choice?.model ?: "none (no key)"} plan=$plan cleanupOn=${prefs.getBoolean(Prefs.CLEANUP, Prefs.DEFAULT_CLEANUP)} forced=$polish")
         if ((!polish && !prefs.getBoolean(Prefs.CLEANUP, Prefs.DEFAULT_CLEANUP)) || plan == com.ryderdavid.voicebar.voice.OfflineCleanup.Plan.NONE) return null
+        // the polishing pill shows whose model is cleaning
+        ProviderIcons.current = ProviderIcons.of(choice, local = plan == com.ryderdavid.voicebar.voice.OfflineCleanup.Plan.LOCAL)
         val screen = { if (!forField) "" else runCatching { screenNow?.get(SCREEN_WAIT_MS, TimeUnit.MILLISECONDS) }.getOrNull()?.prompt ?: "" }
         val around = { if (forField) aroundCursor else null }
         val dictionary = { Dictionary.of(this).promptSection() }
@@ -4030,10 +4058,12 @@ class VoicebarService : InputMethodService(), Bar.Listener {
             )
         }
         val local = { com.ryderdavid.voicebar.voice.LocalCleaner(this, dictionary, screen, children, sending) }
+        // each online cleanup is timed, for the speed and error stats (Usage page)
+        val timed = online?.let { com.ryderdavid.voicebar.voice.TimedCleaner(it, choice?.model ?: "", perf::record) }
         val cleaner = when (plan) {
             com.ryderdavid.voicebar.voice.OfflineCleanup.Plan.LOCAL -> local()
-            com.ryderdavid.voicebar.voice.OfflineCleanup.Plan.ONLINE_THEN_LOCAL -> com.ryderdavid.voicebar.voice.FallbackCleaner(online ?: return null, local())
-            else -> online ?: return null
+            com.ryderdavid.voicebar.voice.OfflineCleanup.Plan.ONLINE_THEN_LOCAL -> com.ryderdavid.voicebar.voice.FallbackCleaner(timed ?: return null, local())
+            else -> timed ?: return null
         }
         if (forField) fieldCleaner = cleaner
         return cleaner

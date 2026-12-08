@@ -47,6 +47,15 @@ data class AppFacts(val id: String, val name: String, val links: List<String>, v
             return (domains.filter(::matches) + domains.filterNot(::matches)).take(8)
         }
 
+        /**
+         * A website stands in for the app when the box is in a browser: its ID is the domain turned around
+         * (theverge.com → com.theverge), so the answers asked and kept for it are the site's own.
+         */
+        fun site(host: String): AppFacts? {
+            val domain = registrable(host) ?: return null
+            return AppFacts(domain.split('.').reversed().joinToString("."), domain, listOf(domain), browser = false)
+        }
+
         fun of(context: Context, id: String): AppFacts = synchronized(cache) { cache[id] } ?: load(context, id).also { synchronized(cache) { cache[id] = it } }
 
         private fun load(context: Context, id: String): AppFacts {
