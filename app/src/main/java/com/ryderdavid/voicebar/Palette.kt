@@ -131,9 +131,13 @@ class Palette private constructor(
             val tert = h + Math.toRadians(60.0)
             fun tone(l: Double, c: Double, hue: Double = s.h) = Lab.color(l.coerceIn(0.0, 100.0), c, hue)
             val sc = s.c
+            // the menus' surface (cardinal): a gray app would leave it plain gray beside tinted keys,
+            // so it takes a light tint of the accent hue
+            val menuHue = if (sc < MIN_CHROMA) h else s.h
+            val menuChroma = if (sc < MIN_CHROMA) maxOf(sc * 1.05, minOf(ac * 0.3, 9.0)) else sc * 1.05
             return if (!dark) Palette(
                 disc = surface,
-                cardinal = tone(s.l - 7, sc * 1.05),
+                cardinal = tone(s.l - 7, menuChroma, menuHue),
                 onCardinal = tone(30.0, minOf(sc, 10.0)),
                 diagonal = tone(minOf(86.0, s.l - 12).coerceAtLeast(74.0), maxOf(ac * 0.6, 14.0), h),
                 onDiagonal = tone(12.0, minOf(maxOf(ac * 0.5, 10.0), 24.0), h),
@@ -152,7 +156,7 @@ class Palette private constructor(
                 dark = false,
             ) else Palette(
                 disc = surface,
-                cardinal = tone(s.l + 6, sc * 1.05),
+                cardinal = tone(s.l + 6, menuChroma, menuHue),
                 onCardinal = tone(80.0, minOf(sc, 10.0)),
                 diagonal = tone((s.l + 22).coerceIn(28.0, 40.0), maxOf(ac * 0.6, 14.0), h),
                 onDiagonal = tone(90.0, minOf(maxOf(ac * 0.4, 8.0), 18.0), h),
