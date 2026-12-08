@@ -121,9 +121,36 @@ class VoicebarService : InputMethodService(), Bar.Listener {
         }
         val offers = extensionOffers.of(Offers.Field(facts, kinds, state.before, state.after))
         shownOffers = offers.associateBy { it.text }
-        return offers.map {
-            StripChoice(it.text, state.before, state.start - state.before.length, state.start, typingSession, editorRevision, suggester.revision, StripChoice.Role.EXTENSION)
+        fun choice(text: String, label: String? = null, glyph: Icons.Glyph? = null, passwords: Boolean = false) =
+            StripChoice(text, state.before, state.start - state.before.length, state.start, typingSession, editorRevision, suggester.revision,
+                StripChoice.Role.EXTENSION, label, glyph, passwords)
+        // email and username boxes get the labeled login strip: Main, Site, and the password manager's key
+        val login = kinds.any { it == FieldKind.EMAIL || it == FieldKind.USERNAME }
+        backChip?.visibility = if (login && offers.isNotEmpty()) View.VISIBLE else View.GONE
+        if (!login || offers.isEmpty()) return offers.map { choice(it.text) }
+        val chips = offers.sortedBy { if (it.extension.id == "contact-details") 0 else if (it.extension.id == "reverse-domain-email") 1 else 2 }.map {
+            when (it.extension.id) {
+                "contact-details" -> choice(it.text, getString(R.string.login_main), Icons.Glyph.AT)
+                "reverse-domain-email" -> choice(it.text, getString(R.string.login_site), Icons.Glyph.GLOBE)
+                else -> choice(it.text, it.extension.name)
+            }
         }
+        val passwords = inlineAutofillOn() && (inlineStrip?.chips ?: 0) > 0
+        return if (passwords) chips + choice("1password", getString(R.string.login_passwords), Icons.Glyph.KEY, passwords = true) else chips
+    }
+
+    /** The way back from the password manager's chips to the login strip. */
+    private var backChip: View? = null
+
+    private fun makeBackChip(): View = android.widget.TextView(this).apply {
+        text = getString(R.string.login_back)
+        textSize = 15f
+        gravity = android.view.Gravity.CENTER
+        val d = resources.displayMetrics.density
+        setPadding((16 * d).toInt(), (8 * d).toInt(), (16 * d).toInt(), (8 * d).toInt())
+        setTextColor(0xFF1F1F1F.toInt())
+        background = android.graphics.drawable.GradientDrawable().apply { cornerRadius = 14 * d; setColor(0x33808080) }
+        setOnClickListener { bar?.passwordsOpen = false; lastKeyState = null; updateKeys() }
     }
 
     /** The site last seen in each browser's address bar; dropped when the box changes so a new page is read again. */
@@ -2548,6 +2575,7 @@ class VoicebarService : InputMethodService(), Bar.Listener {
             return
         }
         // an extension's suggestion: wherever it showed (email boxes too, where word suggestions are off)
+        if (choice.passwords) { bar?.passwordsOpen = true; return }
         if (choice.role == StripChoice.Role.EXTENSION) {
             if (bar?.keyOffer == null && choice in bar?.keyStripChoices.orEmpty() && currentChoice(choice, state)) insertExtensionOffer(choice)
             return
@@ -3059,7 +3087,7 @@ class VoicebarService : InputMethodService(), Bar.Listener {
         val suggestions = response.inlineSuggestions
         val generation = ++inlineGeneration
         AppLog.log("autofill", "${suggestions.size} inline suggestion(s)")
-        if (suggestions.isEmpty() || !inlineAutofillOn()) { strip.clear(); (bar as? View)?.invalidate(); return suggestions.isNotEmpty() }
+        if (suggestions.isEmpty() || !inlineAutofillOn()) { strip.clear(); bar?.passwordsOpen = false; lastKeyState = null; updateKeys(); (bar as? View)?.invalidate(); return suggestions.isNotEmpty() }
         val views = arrayOfNulls<View>(suggestions.size)
         var left = suggestions.size
         val size = android.util.Size(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT)
@@ -3069,7 +3097,8 @@ class VoicebarService : InputMethodService(), Bar.Listener {
                 if (--left == 0 && generation == inlineGeneration) {
                     // pinned ones (the service's own button, say) go last, as Gboard has them
                     val ordered = suggestions.indices.sortedBy { if (suggestions[it].info.isPinned) 1 else 0 }.mapNotNull { views[it] }
-                    strip.show(ordered)
+                    strip.show(listOf(backChip ?: makeBackChip().also { backChip = it }) + ordered)
+                    lastKeyState = null; updateKeys()
                     (bar as? View)?.invalidate()
                 }
             }
@@ -3127,7 +3156,7 @@ class VoicebarService : InputMethodService(), Bar.Listener {
      * without finishing the input view: a dictation still finishing must not land in the new field.
      */
     override fun onStartInput(attribute: EditorInfo?, restarting: Boolean) {
-        if (!restarting) siteHosts.clear()
+        if (!restarting) { siteHosts.clear(); bar?.passwordsOpen = false }
         super.onStartInput(attribute, restarting)
         // a new box: the last box's chips aren't for it (its own come in their own response)
         if (!restarting) { inlineGeneration++; inlineStrip?.clear() }

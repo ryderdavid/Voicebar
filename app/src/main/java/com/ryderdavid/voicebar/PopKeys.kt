@@ -150,21 +150,45 @@ class PopKeys(private val host: Host) {
         private set
 
     /** One extension suggestion alone: it takes the whole strip, and a tap anywhere on it takes it. */
-    private val wideChoice get() = structuredSuggestions && stripChoices.size == 1 && stripChoices[0].role == StripChoice.Role.EXTENSION
+    private val wideChoice get() = structuredSuggestions && stripChoices.size == 1 && stripChoices[0].role == StripChoice.Role.EXTENSION && stripChoices[0].label == null
+
+    /** The login strip: labeled chips (Main, Site) and the password manager's button, in a taller strip. */
+    val labeledStrip get() = structuredSuggestions && stripChoices.any { it.label != null }
+    private val stripDp get() = if (labeledStrip) LABELED_STRIP_DP else STRIP_DP
 
     /** An empty field's shortcut row keys (voicebar-vnp1): the strip parted into one equal cell per key, in order. */
     private val quickStrip get() = structuredSuggestions && stripChoices.isNotEmpty() && stripChoices.all { it.role == StripChoice.Role.QUICK }
 
     /** Strip cell [i]: one of the three word cells, or the [i]th shortcut key's cell. */
-    private fun slotRect(i: Int): RectF = if (quickStrip) quickCell(i) else slots.getOrNull(i) ?: EMPTY_RECT
+    private fun slotRect(i: Int): RectF = if (quickStrip || labeledStrip) quickCell(i) else slots.getOrNull(i) ?: EMPTY_RECT
+
+    /** How far the login strip is slid sideways, in px (0 = the first chip at the left edge). */
+    private var stripScroll = 0f
+
+    /** A labeled chip's width, which is never more than it needs (the room is shared only when there's plenty), and how far the row can slide. */
+    private fun labeledWidths(): Pair<Float, Float> {
+        val button = host.dp(PASSWORDS_BUTTON_DP)
+        val buttons = stripChoices.count { it.passwords }
+        val chips = stripChoices.count { !it.passwords }.coerceAtLeast(1)
+        val chipW = max(host.dp(LABELED_CHIP_DP), (strip.width() - buttons * button) / chips).coerceAtMost(host.dp(LABELED_CHIP_MAX_DP))
+        val total = chipW * stripChoices.count { !it.passwords } + buttons * button
+        return chipW to max(0f, total - strip.width())
+    }
 
     private fun quickCell(i: Int): RectF {
+        if (labeledStrip) {
+            val (chipW, _) = labeledWidths()
+            var x = strip.left - stripScroll
+            for (k in 0 until i) x += if (stripChoices[k].passwords) host.dp(PASSWORDS_BUTTON_DP) else chipW
+            return RectF(x, strip.top, x + if (stripChoices[i].passwords) host.dp(PASSWORDS_BUTTON_DP) else chipW, strip.bottom)
+        }
         val w = strip.width() / stripChoices.size.coerceAtLeast(1)
         return RectF(strip.left + i * w, strip.top, strip.left + (i + 1) * w, strip.bottom)
     }
 
     fun showStripChoices(choices: List<StripChoice>) {
         stripChoices = choices
+        stripScroll = if (labeledStrip) stripScroll.coerceIn(0f, labeledWidths().second) else 0f
         suggestionLabels = choices.map { it.text }
         structuredSuggestions = true
         host.invalidate()
@@ -406,7 +430,7 @@ class PopKeys(private val host: Host) {
         keyRadius = host.dp(keyRadiusDp(kw / host.dp(1f)))
         // the handle takes touches all the way across; the suggestions stay over the keys
         handle.set(card.left, card.top, card.right, card.top + host.dp(HANDLE_DP))
-        voiceButton.set(keysRight - host.dp(48f), handle.bottom, keysRight, handle.bottom + host.dp(STRIP_DP))
+        voiceButton.set(keysRight - host.dp(48f), handle.bottom, keysRight, handle.bottom + host.dp(stripDp))
         if (cleanShown) {
             val right = voiceButton.left - host.dp(CLEAN_GAP_DP)
             cleanButton.set(right - host.dp(CLEAN_DP), voiceButton.top, right, voiceButton.bottom)
@@ -526,6 +550,9 @@ class PopKeys(private val host: Host) {
         var speed = 0f
         var onVoice = false
         var slot = -1
+        /** The login strip being slid sideways: it doesn't tap, and where it started. */
+        var stripDragged = false
+        var scroll0 = 0f
         var useCapturedChoice = false
         var stripChoice: StripChoice? = null
         /** On a suggestion with a word in it, and still over its cell: the cell shows the press. */
@@ -789,12 +816,14 @@ class PopKeys(private val host: Host) {
                 val stripX = stripX(x)
                 t.slot = if (offer != null) {
                     if (stripX < strip.left + host.dp(OFFER_NO_DP)) OFFER_NO else OFFER_YES
-                } else if (quickStrip) stripChoices.indices.firstOrNull { quickCell(it).contains(stripX, y) } ?: -1
+                } else if (quickStrip || labeledStrip) stripChoices.indices.firstOrNull { quickCell(it).contains(stripX, y) } ?: -1
                 else slots.indexOfFirst { it.contains(stripX, y) }
+                t.scroll0 = stripScroll
                 if (t.slot >= 0 && structuredSuggestions) {
                     t.useCapturedChoice = true
                     t.stripChoice = when {
                         wideChoice -> stripChoices[0]
+                        labeledStrip -> stripChoices.getOrNull(t.slot)
                         quickStrip -> stripChoices.getOrNull(t.slot)?.takeIf { c -> c.quickKey?.let(host::quickEnabled) == true }
                         else -> stripChoices.getOrNull(slotWord(t.slot))
                     }
@@ -864,6 +893,13 @@ class PopKeys(private val host: Host) {
                 if (now != null) host.haptic(HapticFeedbackConstants.CLOCK_TICK)
                 host.invalidate()
             }
+            return
+        }
+        if (t.slot >= 0 && labeledStrip && (t.stripDragged || abs(x - t.x0) > host.dp(8f))) {
+            t.stripDragged = true
+            if (t.slotLit) t.slotLit = false
+            stripScroll = (t.scroll0 - (x - t.x0)).coerceIn(0f, labeledWidths().second)
+            host.invalidate()
             return
         }
         if (t.slot >= 0) {
@@ -943,7 +979,7 @@ class PopKeys(private val host: Host) {
                 if (pull > host.dp(PULL_CLOSE_DP) || flicked) host.close() else host.post(settle, 16L)
             }
             t.slot == OFFER_YES || t.slot == OFFER_NO -> if (strip.contains(stripX(x), y)) host.offer(t.slot == OFFER_YES)
-            t.slot >= 0 -> if (offer == null && slotRect(t.slot).contains(stripX(x), y)) {
+            t.slot >= 0 -> if (offer == null && !t.stripDragged && slotRect(t.slot).contains(stripX(x), y)) {
                 // one tap of feel, only when a word actually goes in (not for an empty cell)
                 if (t.useCapturedChoice) t.stripChoice?.let { host.haptic(HapticFeedbackConstants.KEYBOARD_TAP); host.suggest(it) }
                 else suggestions.getOrNull(slotWord(t.slot))?.let { host.haptic(HapticFeedbackConstants.KEYBOARD_TAP); host.suggest(it) }
@@ -1881,7 +1917,8 @@ class PopKeys(private val host: Host) {
         // Gboard's strip: three equal cells, each wholly the word's target, parted by thin rules
         // (not boxed); no resting pill. A held cell lights for as long as the finger is on it.
         val wide = wideChoice
-        val quick = quickStrip
+        val labeled = labeledStrip
+        val quick = quickStrip || labeled
         for (t in touches.values) if (t.slotLit && t.slot in (if (quick) stripChoices.indices else 0..2)) {
             val r = if (wide) strip else slotRect(t.slot)
             val inset = host.dp(STRIP_PRESS_INSET_DP)
@@ -1890,6 +1927,7 @@ class PopKeys(private val host: Host) {
             canvas.drawRoundRect(r.left + inset, r.top + inset, r.right - inset, r.bottom - inset, radius, radius, fill)
         }
         if (wide) { drawShortcut(canvas, pal, al, strip, stripChoices[0]); return }
+        if (labeled) { drawLabeledStrip(canvas, pal, al); return }
         if (quick) { drawQuickStrip(canvas, pal, al); return }
         fill.color = alpha(pal.outline, al)
         val rule = max(1f, host.dp(1f))
@@ -1913,6 +1951,47 @@ class PopKeys(private val host: Host) {
             canvas.drawText(shown, r.centerX(), r.centerY() - (label.ascent() + label.descent()) / 2, label)
         }
         label.typeface = Typeface.DEFAULT
+    }
+
+    /** The login strip: each chip a soft rounded tile with its glyph and name over its text; the password manager's button a glyph over its name. */
+    private fun drawLabeledStrip(canvas: Canvas, pal: Palette, al: Float) {
+        canvas.save()
+        canvas.clipRect(strip)
+        val inset = host.dp(3f)
+        for ((i, choice) in stripChoices.withIndex()) {
+            val r = RectF(quickCell(i)).apply { inset(inset, host.dp(4f)) }
+            fill.color = alpha(pal.onCardinal, al * 0.09f)
+            canvas.drawRoundRect(r, host.dp(14f), host.dp(14f), fill)
+            val ink = alpha(pal.onCardinal, al)
+            val icon = host.dp(18f)
+            val name = choice.label.orEmpty()
+            if (choice.passwords) {
+                fill.color = ink
+                Icons.draw(canvas, choice.glyph ?: Icons.Glyph.KEY, r.centerX(), r.top + host.dp(15f), host.dp(22f), fill)
+                label.textSize = host.dp(12f)
+                label.typeface = Typeface.DEFAULT_BOLD
+                label.color = ink
+                canvas.drawText(name, r.centerX(), r.bottom - host.dp(9f), label)
+                label.typeface = Typeface.DEFAULT
+                continue
+            }
+            val pad = host.dp(10f)
+            // glyph and name on the top line, the text under them
+            fill.color = alpha(pal.onCardinal, al * 0.75f)
+            choice.glyph?.let { Icons.draw(canvas, it, r.left + pad + icon / 2, r.top + host.dp(15f), icon, fill) }
+            label.textSize = host.dp(12f)
+            label.typeface = Typeface.DEFAULT_BOLD
+            label.color = alpha(pal.onCardinal, al * 0.75f)
+            label.textAlign = Paint.Align.LEFT
+            canvas.drawText(name, r.left + pad + (if (choice.glyph != null) icon + host.dp(5f) else 0f), r.top + host.dp(19f), label)
+            label.textSize = host.dp(15f)
+            label.typeface = Typeface.DEFAULT
+            label.color = ink
+            val shown = android.text.TextUtils.ellipsize(choice.text, android.text.TextPaint(label), r.width() - 2 * pad, android.text.TextUtils.TruncateAt.MIDDLE).toString()
+            canvas.drawText(shown, r.left + pad, r.bottom - host.dp(10f), label)
+            label.textAlign = Paint.Align.CENTER
+        }
+        canvas.restore()
     }
 
     /** The shortcut row's keys across the strip, as the voice bar draws them; one that can't act now is dimmed where it is. */
@@ -2474,6 +2553,10 @@ class PopKeys(private val host: Host) {
         const val PULL_FLICK_MIN_DP = 16f
         const val PULL_FLICK_DP_PER_MS = 0.5f
         const val STRIP_DP = 40f
+        const val LABELED_STRIP_DP = 58f
+        const val LABELED_CHIP_DP = 156f
+        const val LABELED_CHIP_MAX_DP = 200f
+        const val PASSWORDS_BUTTON_DP = 76f
         const val KEY_GAP_DP = 5f
         const val ROW_GAP_DP = 8f
         /** The letters page's extra room under its last letter row (z–m), over Space. */

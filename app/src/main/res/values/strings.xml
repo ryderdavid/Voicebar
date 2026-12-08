@@ -771,4 +771,8 @@
     <string name="instant_listen_tap_short">On tap</string>
     <string name="instant_listen_focus_short">On focus</string>
     <string name="quick_footnote">The voice filter always sits at the right end, next to ⋯.</string>
+    <string name="login_main">Main</string>
+    <string name="login_site">Site</string>
+    <string name="login_passwords">1Password</string>
+    <string name="login_back">Back</string>
 </resources>

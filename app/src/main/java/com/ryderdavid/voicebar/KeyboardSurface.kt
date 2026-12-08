@@ -10,6 +10,10 @@ data class StripChoice(
     val revision: Long,
     val lexicalRevision: Long,
     val role: Role,
+    /** A labeled chip (the login strip): its name, its glyph, and whether it is the password manager's button. */
+    val label: String? = null,
+    val glyph: Icons.Glyph? = null,
+    val passwords: Boolean = false,
 ) {
     /**
      * [SPELLING]: a fix for the underlined word the cursor is in ([start] to [end], voicebar-bw3).
@@ -55,6 +59,8 @@ interface KeyboardSurface {
     var keyCorrectionPending: Boolean
     /** Over Voicebar's keyboard, in the suggestions' place: something to accept with a tap ("Always “words”?"), or null. */
     var keyOffer: String?
+    /** The login strip's key was tapped: the password manager's chips are showing instead of the strip. */
+    var passwordsOpen: Boolean get() = false; set(_) {}
     /** Over Voicebar's keyboard: how likely each letter, a to z, is next in the word; null when unknown. */
     var keyOdds: FloatArray?
     /** How likely the word being typed ends here (space against the letters above it); null with none. */

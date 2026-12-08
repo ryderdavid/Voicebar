@@ -1513,6 +1513,8 @@ class DockView(context: Context, attrs: AttributeSet?) : View(context, attrs), K
     override var keySuggestions: List<String>
         get() = keys.suggestions
         set(v) { keys.suggestions = v }
+    override var passwordsOpen: Boolean = false
+        set(v) { if (field != v) { field = v; invalidate() } }
     override var keyStripChoices: List<StripChoice>
         get() = keys.stripChoices
         set(v) { keys.showStripChoices(v) }
@@ -3565,6 +3567,8 @@ class DockView(context: Context, attrs: AttributeSet?) : View(context, attrs), K
     @VisibleForTesting internal fun inlineRect(): RectF? {
         val s = inlineStrip ?: return null
         if (s.chips == 0 || drawer != Drawer.KEYS || morphing || keys.pull != 0f || keys.offer != null) return null
+        // the login strip keeps the strip until its key is tapped
+        if (keys.labeledStrip && !passwordsOpen) return null
         if (keys.page != PopKeys.Page.LETTERS && keys.page != PopKeys.Page.NUMBERS && keys.page != PopKeys.Page.SYMBOLS) return null
         return keys.stripBounds.apply { offset(0f, barTop) }
     }
