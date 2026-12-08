@@ -42,7 +42,7 @@ object Prefs {
     const val MATCH_APP_COLOR = "match_app_color"
     const val DEFAULT_MATCH_APP_COLOR = true
     const val DEFAULT_SEND_CHECK = true
-    const val DEFAULT_SEND_FINDER = false
+    const val DEFAULT_SEND_FINDER = true
     /** The Send button the finder found for an app, by package ([SendFinder.spot]); dropped when it stops sending. */
     const val SEND_SPOT_PREFIX = "send_spot."
     /** The old on/off switch for millennial mode; read once to carry it over to [MILLENNIAL_WHERE]. */
@@ -260,6 +260,33 @@ object Prefs {
 
     fun setMillennial(context: Context, m: MillennialPlaces) = get(context).edit()
         .putBoolean(MILLENNIAL_IN_SEARCH, m.search).putBoolean(MILLENNIAL_IN_CHATS, m.chats).putBoolean(MILLENNIAL_IN_ALL, m.everywhere).apply()
+
+    /**
+     * voicebar-cjht: how the keyboard corrects what's typed, one choice in place of two switches.
+     * [AS_YOU_TYPE]: a word is settled once you move past it. [SENTENCE]: words can still be fixed once the
+     * sentence makes their meaning clear, on the phone. [CLOUD]: the same, checked by the cloud model too.
+     */
+    enum class Correction { AS_YOU_TYPE, SENTENCE, CLOUD }
+
+    fun correction(p: SharedPreferences): Correction = when {
+        p.getBoolean(INSTANT_ONLY, DEFAULT_INSTANT_ONLY) -> Correction.AS_YOU_TYPE
+        p.getBoolean(CLOUD_TYPING, DEFAULT_CLOUD_TYPING) -> Correction.CLOUD
+        else -> Correction.SENTENCE
+    }
+
+    fun setCorrection(p: SharedPreferences, c: Correction) = p.edit()
+        .putBoolean(INSTANT_ONLY, c == Correction.AS_YOU_TYPE).putBoolean(CLOUD_TYPING, c == Correction.CLOUD).apply()
+
+    /** Settings that left the settings screen (voicebar-cjht): always their default now, so a stored "off" can't strand them. */
+    private val RETIRED = listOf(SPEECH_FALLBACK, SCREEN_CONTEXT, LEARN, DICT_KEYTERMS, CHILD_FILTER_STRENGTH, VOICEPRINT_STRENGTH, SEND_FINDER)
+    private const val RETIRED_DONE = "retired_settings_1"
+
+    /** Once: forgets what was stored for the [RETIRED] settings, so their defaults apply. */
+    fun retireSettings(context: Context) {
+        val p = get(context)
+        if (p.getBoolean(RETIRED_DONE, false)) return
+        p.edit().apply { RETIRED.forEach { remove(it) } }.putBoolean(RETIRED_DONE, true).apply()
+    }
 
     fun get(context: Context): SharedPreferences = context.getSharedPreferences(FILE, Context.MODE_PRIVATE)
 }

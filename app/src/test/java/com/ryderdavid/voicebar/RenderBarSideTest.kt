@@ -68,7 +68,7 @@ class RenderBarSideTest {
     @Test fun lookPage() {
         val ctx = ApplicationProvider.getApplicationContext<android.content.Context>()
         Prefs.get(ctx).edit { clear(); putBoolean(Prefs.SETUP_DONE, true); putString(Prefs.BAR_SIDE, Prefs.BAR_SIDE_RIGHT) }
-        val intent = Intent(ctx, SettingsActivity::class.java).putExtra(SettingsActivity.EXTRA_PAGE, Page.LOOK.name)
+        val intent = Intent(ctx, SettingsActivity::class.java).putExtra(SettingsActivity.EXTRA_PAGE, Page.BAR.name)
         val controller = Robolectric.buildActivity(SettingsActivity::class.java, intent).setup()
         repeat(10) { shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMillis(100)) }
         val root = controller.get().window.decorView

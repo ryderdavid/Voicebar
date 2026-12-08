@@ -68,34 +68,19 @@ fun rememberPack(pack: ModelPack): ModelPack.State {
     return s
 }
 
-@Composable
-fun strengthName(n: Int) = stringResource(when (n) {
-    1 -> R.string.vp_strength_1; 2 -> R.string.vp_strength_2; 4 -> R.string.vp_strength_4; 5 -> R.string.vp_strength_5
-    else -> R.string.vp_strength_3
-})
-
 /** The "Only my voice" group on the Voice page: the switch, the voiceprint, and its strength. */
 @Composable
 fun VoiceprintRows(openPage: () -> Unit): List<@Composable () -> Unit> {
     val context = LocalContext.current
     val prefs = remember { Prefs.get(context) }
     var on by remember { mutableStateOf(Voiceprint.enabled(context)) }
-    var strength by remember { mutableStateOf(Voiceprint.strength(context)) }
     val has = remember(on) { Voiceprint.has(context) }
     val cs = MaterialTheme.colorScheme
-    val names = Voiceprint.STRENGTH_RANGE.map { strengthName(it) }
     var kids by remember { mutableStateOf(com.ryderdavid.voicebar.voice.ChildVoices.enabled(context)) }
-    var kidStrength by remember { mutableStateOf(com.ryderdavid.voicebar.voice.ChildVoices.strength(context)) }
     return listOf(
         {
             SwitchRow(stringResource(R.string.kids_switch), stringResource(R.string.kids_switch_summary), kids) { v ->
                 kids = v; prefs.edit { putBoolean(Prefs.CHILD_FILTER, v) }
-            }
-        },
-        {
-            SliderRow(stringResource(R.string.kids_strength), stringResource(R.string.kids_strength_summary), kidStrength,
-                com.ryderdavid.voicebar.voice.ChildFilter.STRENGTH_RANGE, { names[it - 1] }, enabled = kids, stepped = true) { n ->
-                kidStrength = n; prefs.edit { putInt(Prefs.CHILD_FILTER_STRENGTH, n) }
             }
         },
         {
@@ -109,10 +94,6 @@ fun VoiceprintRows(openPage: () -> Unit): List<@Composable () -> Unit> {
         {
             NavRow(stringResource(R.string.vp_print), stringResource(if (has) R.string.vp_print_saved else R.string.vp_print_none),
                 Icons.Rounded.Fingerprint, cs.secondaryContainer, cs.onSecondaryContainer, openPage)
-        },
-        {
-            SliderRow(stringResource(R.string.vp_strength), stringResource(R.string.vp_strength_summary), strength, Voiceprint.STRENGTH_RANGE,
-                { names[it - Voiceprint.STRENGTH_RANGE.first] }, enabled = on, stepped = true) { n -> strength = n; prefs.edit { putInt(Prefs.VOICEPRINT_STRENGTH, n) } }
         },
     )
 }

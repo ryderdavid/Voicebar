@@ -486,6 +486,7 @@ class VoicebarService : InputMethodService(), Bar.Listener {
     override fun onCreate() {
         super.onCreate()
         NativeHeapLog.event("ime.create")
+        Prefs.retireSettings(this)
         learnedFixes.load(Prefs.get(this).getString(Prefs.LEARNED_FIXES, null))
         typingDiagnostics.enabled = Prefs.get(this).getBoolean("typing_diagnostics", false)
         tapDecodingEnabled = Prefs.get(this).getBoolean("tap_accuracy_decoding", true)

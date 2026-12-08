@@ -1,12 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <string name="instant_only">Correct only as you type</string>
-    <string name="instant_only_summary">A word is settled once you move past it: space fixes a slip, and nothing changes behind you afterwards. When you pause, the wand at the right end of the space bar cleans up what you typed, and words not in the dictionary get a red underline. Dictation cleanup isn\'t affected.</string>
-    <string name="cloud_typing_summary_off">Off while “Correct only as you type” is on. Turning this on turns that off.</string>
-    <string name="cloud_typing">Clean up typing</string>
     <string name="clean_key_failed">Cleanup didn\'t answer. Tap the wand to try again.</string>
     <string name="clean_key_nothing">Nothing to clean up</string>
-    <string name="cloud_typing_summary">Check likely phrase slips after a brief pause and sentences at punctuation or after two seconds. Uses Terra with an OpenAI key, or Claude Haiku with only an Anthropic key. Backspace undoes. Private and sensitive fields stay local.</string>
     <string name="app_name">Voicebar</string>
     <string name="ime_name">Voicebar</string>
     <string name="subtype_en_us">English (US)</string>
@@ -16,8 +11,6 @@
     <string name="voice_summary">Speech goes to ElevenLabs and text to Claude, under your own API keys, stored encrypted on this phone.</string>
     <string name="voice_mic_done">Microphone allowed</string>
     <string name="voice_need_mic">Allow the microphone in Voicebar settings</string>
-    <string name="voice_elevenlabs_key">ElevenLabs API key</string>
-    <string name="voice_anthropic_key">Claude API key</string>
     <string name="voice_cleanup">Clean up what you say</string>
     <string name="voice_cleanup_summary">Removes filler, fixes punctuation and applies spoken corrections (“Tuesday, no, Wednesday”).</string>
     <string name="voice_model">Cleanup model</string>
@@ -38,8 +31,6 @@
     <string name="millennial_chats_summary">Messages, WhatsApp, Signal, Slack, and any box whose Enter key sends.</string>
     <string name="millennial_everywhere">Everywhere</string>
     <string name="millennial_everywhere_summary">No final period in any field. Covers the two above.</string>
-    <string name="millennial_off">Nowhere</string>
-    <string name="millennial_off_summary">Always proper punctuation. Clears the others.</string>
     <string name="group_commands">Voice bar commands</string>
     <string name="voice_commands">Spoken commands</string>
     <string name="voice_commands_summary">While dictating, say “voice bar” and a command as the last thing, then pause. The command runs and isn\'t typed.</string>
@@ -50,16 +41,10 @@
     <string name="back">Back</string>
     <string name="cancel">Cancel</string>
     <string name="version">Version %1$s</string>
-    <string name="page_look">Bar and Gboard</string>
-    <string name="page_look_summary">Layout, typing with Gboard, the way back</string>
     <string name="page_voice">Voice typing</string>
-    <string name="page_language">Text and language</string>
     <string name="page_dictionary">Dictionary</string>
     <string name="page_dictionary_summary">Names and terms it has learned · %1$d</string>
     <string name="dict_learn">Learn from my corrections</string>
-    <string name="dict_learn_summary">When you fix a name or term in what Voicebar typed (here or in Gboard), Claude checks whether it\'s worth remembering, and it\'s added here with a note you can tap to undo. Rewording and ordinary edits are ignored; password fields are never read.</string>
-    <string name="dict_keyterms">Help speech recognition with it</string>
-    <string name="dict_keyterms_summary">Sends your 50 most used words to ElevenLabs with each dictation so they\'re heard right the first time (ElevenLabs charges a little extra for this). The cleanup always gets the whole dictionary.</string>
     <string name="dict_words">Words and names</string>
     <string name="dict_add">Add a word or name</string>
     <string name="dict_add_term">How it\'s written</string>
@@ -70,21 +55,19 @@
     <string name="dict_added">added by you</string>
     <string name="dict_remove">Remove</string>
     <string name="dict_footnote">Kept on this phone only. Words you add, or that are misheard twice, are always fixed. Fix a word\'s capitals twice, or add it in its own capitals, and it\'s always written that way.</string>
-    <string name="page_language_summary">Millennial mode: no final period in searches, chats or everywhere</string>
-    <string name="page_help">How to use it</string>
-    <string name="page_help_summary">Talking, typing, the cursor pad</string>
+    <string name="page_help">Help and about</string>
+    <string name="page_help_summary">How to use it, try it, logs and licenses</string>
     <string name="page_try">Try it</string>
     <string name="page_try_summary">A text box to practice in</string>
     <string name="home_voice_need_mic">Allow the microphone to start</string>
     <string name="home_voice_need_key">Add an ElevenLabs key to start</string>
     <string name="home_voice_ready">ElevenLabs speech, Claude cleanup</string>
     <string name="setup_title">Finish setting up</string>
-    <string name="setup_body">A few quick steps: Voicebar for talking, Gboard for typing, and a button on Gboard that brings you back.</string>
+    <string name="setup_body">Two quick steps and you can start talking. Typing with Gboard is optional, under Gboard.</string>
     <string name="setup_enable_button">Turn on</string>
     <string name="setup_switch_button">Switch</string>
     <string name="hero_title">You\'re all set</string>
     <string name="hero_body">Tap Voice and talk. Tap ABC to type on Voicebar\'s keyboard, or hold it to hand over to Gboard.</string>
-    <string name="group_speech">Speech to text · ElevenLabs Scribe</string>
     <string name="dock_voice">Voice</string>
     <string name="dock_paused">Paused</string>
     <string name="dock_title_case">Title Case</string>
@@ -173,14 +156,9 @@
     <string name="word_model_footnote">SmolLM2 once it\'s downloaded, FUTO\'s small built-in model until then (Powered by FUTO Swipe).</string>
     <string name="swipe_typing_summary">Slide across the letters of a word without lifting. Powered by FUTO Swipe.</string>
     <string name="abc_tap_keys">Tap for Voicebar\'s keyboard</string>
-    <string name="abc_tap_keys_summary">VoiceBar\'s keyboard pops up over the bar; pull its handle down to go back. Hold ABC for Gboard.</string>
+    <string name="abc_tap_keys_summary">Voicebar\'s keyboard pops up over the bar; pull its handle down to go back. Hold ABC for Gboard.</string>
     <string name="abc_tap_gboard">Tap for Gboard</string>
     <string name="abc_tap_gboard_summary">Gboard takes over for typing. Hold ABC for Voicebar\'s keyboard.</string>
-    <string name="keys_height_portrait">Keyboard height, upright</string>
-    <string name="keys_height_landscape">Keyboard height, sideways</string>
-    <string name="keys_height_summary">Or hold the handle at the top of the keyboard until it ticks, then drag it up or down.</string>
-    <string name="keys_height_reset">Reset keyboard height</string>
-    <string name="keys_height_reset_summary">Both back to the default</string>
     <string name="bar_style">Bar style</string>
     <string name="bar_style_docked">Docked</string>
     <string name="bar_style_docked_summary">Across the bottom of the screen</string>
@@ -218,12 +196,8 @@
     <string name="bar_key_backspace_summary">Tap to delete. Hold to keep deleting.</string>
     <string name="bar_key_right_footnote">☰ opens the main menu. Flick up on an extra key to change it.</string>
     <string name="bar_key_last_summary">Types your most recent dictation again, as it was typed: handy when it went into the wrong box or got sent too soon</string>
-    <string name="gboard_group">Typing with Gboard</string>
     <string name="gboard_bubble_row">Way back from Gboard</string>
-    <string name="gboard_bubble_on">On</string>
-    <string name="gboard_bubble_off">Off. Tap to turn it on in Accessibility (if Android says it\'s restricted, allow restricted settings in App info first).</string>
     <string name="gboard_bubble_old_android">Needs Android 11 or later</string>
-    <string name="gboard_missing">Gboard isn\'t turned on as a keyboard. Tap to open keyboard settings.</string>
     <string name="gboard_not_enabled">Turn on Gboard in Android\'s keyboard settings first</string>
     <string name="gboard_bubble_service_label">Voicebar: way back from Gboard</string>
     <string name="gboard_bubble_service_description">Voicebar\'s companion. Over Gboard it shows a button that switches back to Voicebar. While you dictate it reads the text on screen once, so names come out spelled as they appear, and it notices when you fix a word Voicebar typed, to learn it. It never reads password fields. What it reads goes only to Claude, with your own key, and only while you\'re dictating.</string>
@@ -235,7 +209,6 @@
     <string name="gboard_return_mic_key_summary">Sits on Gboard\'s voice key and stays there.</string>
     <string name="gboard_return_bubble">Floating mic bubble</string>
     <string name="gboard_return_bubble_summary">A mic bubble above Gboard; drag it anywhere</string>
-    <string name="gboard_ready">Turned on. Hold ABC to switch to it for typing.</string>
     <string name="gboard_row">Gboard</string>
     <string name="help_cursor">Tap Cursor for a trackpad: drag to move the cursor, hold still then drag to select, and keep one finger down while another drags to go further. Cut, copy, paste and delete sit above it. Tap Done to fold it away.</string>
     <string name="help_cursor_title">Cursor pad</string>
@@ -245,13 +218,9 @@
     <string name="help_type_title">Type</string>
     <string name="help_format_title">Say the formatting</string>
     <string name="help_format">Say \"title case\", the words, then \"end title case\": The Lord of the Rings. Say \"quote\" … \"end quote\" for quotation marks and \"open paren\" … \"close paren\" for parentheses. Quotes and parentheses need both ends (so \"get me a quote\" stays words); title case ends by itself when you finish. Say \"literal quote\" for the word.</string>
-    <string name="setup_gboard">Turn on Gboard, for typing</string>
-    <string name="setup_way_back">Turn on the way back from Gboard</string>
     <string name="usage_day">24 hours</string>
     <string name="usage_week">7 days</string>
     <string name="usage_month">30 days</string>
-    <string name="screen_context">Use what\'s on screen</string>
-    <string name="screen_context_summary">When you start talking, the app\'s name and its latest text (the chat you\'re replying to, say) go to Claude\'s final cleanup, so names are spelled as they appear there and sound-alikes are read in context. Speech recognition never sees it, and the text doesn\'t change while you talk. The whole screen needs the Gboard button (accessibility) on; without it, only the text box is used. Password fields are never read.</string>
     <string name="instant_listen">Instant listen</string>
     <string name="instant_listen_off">Off</string>
     <string name="instant_listen_off_summary">Start with the Voice button or an app\'s Listen immediately setting.</string>
@@ -267,7 +236,6 @@
     <string name="dock_swipe_cancel">Cancel</string>
     <string name="dock_let_go_send">Let go to send</string>
     <string name="dock_let_go_cancel">Let go to cancel</string>
-    <string name="match_app_color_group">Colors</string>
     <string name="match_app_color">Match the app’s color</string>
     <string name="match_app_color_summary">The bar and keyboard take the app\'s colors. Apps that block screenshots keep the usual ones.</string>
     <string name="match_app_color_needs_service">Needs the way-back service, under Gboard. Until then the bar keeps the usual colors.</string>
@@ -416,8 +384,6 @@
     <string name="tip_ask">They\'ll pick up where you left off next time the bar opens. You can also find them in Settings › Help.</string>
     <string name="tip_later">Later</string>
     <string name="tip_never">No thanks</string>
-    <string name="tips_show">Show tips on the bar</string>
-    <string name="tips_show_summary">A short tour of the bar when it first opens, with Back and Next</string>
     <string name="tips_again">Show all tips again</string>
     <string name="tips_again_summary">Start over from the first tip</string>
     <string name="tips_again_done">Done · the tour starts next time the bar opens</string>
@@ -449,10 +415,6 @@
     <string name="engine_download">Download</string>
     <string name="engine_retry">Retry</string>
     <string name="engine_pause">Pause</string>
-    <string name="engine_fallback">Parakeet when the connection is slow</string>
-    <string name="engine_fallback_summary">If ElevenLabs can’t be reached, is slow to connect, or drops partway, Parakeet on this phone carries on from where it left off</string>
-    <string name="engine_fallback_needs_download">Download Parakeet above to keep dictating when the connection is slow or gone</string>
-    <string name="engine_fallback_parakeet_chosen">Parakeet is doing all the listening already</string>
     <string name="engine_remove">Remove Parakeet (free %1$d MB)</string>
     <string name="group_voiceprint">Other voices</string>
     <string name="vp_switch">Only my voice</string>
@@ -460,13 +422,6 @@
     <string name="vp_print">Your voiceprint</string>
     <string name="vp_print_none">Optional · without one, the first voice at the phone is kept</string>
     <string name="vp_print_saved">Recorded · kept on this phone</string>
-    <string name="vp_strength">Strength</string>
-    <string name="vp_strength_summary">Stronger silences more of other voices, but may drop some of yours, in noise or when you whisper</string>
-    <string name="vp_strength_1">Gentle</string>
-    <string name="vp_strength_2">Light</string>
-    <string name="vp_strength_3">Balanced</string>
-    <string name="vp_strength_4">Firm</string>
-    <string name="vp_strength_5">Strict</string>
     <string name="vp_first_voice">No voiceprint: the first voice talking at the phone is kept. Record one to make it always yours</string>
     <string name="vp_page">Your voice</string>
     <string name="vp_model">Speaker model</string>
@@ -511,8 +466,6 @@
     <string name="welcome_row_summary">A minute, narrated: talking, tidying, finishing, Gboard, the cursor, commands and hands-free</string>
     <string name="kids_switch">Ignore children\'s voices</string>
     <string name="kids_switch_summary">Silences a child talking between your words. Runs on the phone, nothing to set up</string>
-    <string name="kids_strength">How high counts as a child</string>
-    <string name="kids_strength_summary">Stronger catches older children with lower voices, but may silence adults with high voices</string>
     <string name="move_title">Bring your setup over</string>
     <string name="move_body">The old Voicebar is still installed. Android treats this one as a new app, so move your settings, dictionary and voiceprint across, then remove the old one.</string>
     <string name="move_export">In the old Voicebar, tap Export settings</string>
@@ -521,7 +474,6 @@
     <string name="move_import_button">Import</string>
     <string name="move_uninstall">Uninstall the old Voicebar</string>
     <string name="move_uninstall_button">Uninstall</string>
-    <string name="backup_group">Back up and move</string>
     <string name="backup_export">Export settings</string>
     <string name="backup_export_summary">Saves your settings, dictionary (with what it learned), voiceprint and usage to a file. Not your API keys.</string>
     <string name="backup_import">Import settings</string>
@@ -532,12 +484,9 @@
     <string name="backup_with_voiceprint">your voiceprint</string>
     <string name="backup_no_voiceprint">no voiceprint</string>
     <string name="backup_import_failed">Couldn\'t read that file</string>
-    <string name="voice_openai_key">OpenAI key (optional)</string>
-    <string name="assemblyai_group">AssemblyAI Dictation (experimental)</string>
     <string name="assemblyai_dictation">Finish with AssemblyAI</string>
     <string name="assemblyai_dictation_summary">When you finish, sends the recording (the audio itself) to AssemblyAI for a fresh transcript and cleanup. Only in an empty box.</string>
     <string name="assemblyai_needs_key">Add an AssemblyAI key first</string>
-    <string name="voice_assemblyai_key">AssemblyAI key (optional)</string>
     <string name="voice_assemblyai_help">Paste an AssemblyAI API key (assemblyai.com › Dashboard › API keys). It\'s used only when Finish with AssemblyAI is on, and stored encrypted on this phone.</string>
     <string name="voice_openai_help">Paste an OpenAI API key (platform.openai.com › API keys). It\'s used for keyboard corrections (GPT-6.1 Terra) and for cleanup with GPT-6 Luna (choose it under Model), and stored encrypted on this phone.</string>
     <string name="dictations_as_said">As said</string>
@@ -590,7 +539,6 @@
     <string name="send_finder">Find unlabeled Send buttons</string>
     <string name="send_check">Check the message before sending</string>
     <string name="send_check_summary">%1$s gives the message one last read before it sends, fixing only what pauses left behind. It never rewords.</string>
-    <string name="send_finder_summary">When you swipe to send and the app\'s Send button has no label, %1$s picks it from a picture of the buttons beside the message box (which shows your message). If that sends it, the button is remembered for that app; if a remembered button stops working, it\'s forgotten.</string>
     <string name="send_finder_needs_key">Needs a Claude or OpenAI key, above.</string>
     <string name="model_luna_detail">OpenAI</string>
     <string name="model_needs_openai">Add an OpenAI key to use this</string>
@@ -646,14 +594,11 @@
     <string name="wiz_co_bg_done">Allowed · Android won\'t stop it to save battery</string>
     <string name="wiz_co_bg_allow">Allow</string>
     <string name="bg_row">Keep running in the background</string>
-    <string name="bg_on">Allowed (battery optimization off), so Android won\'t stop it or switch off the Gboard button</string>
-    <string name="bg_off">Battery optimization is on: Android may stop Voicebar and switch off the Gboard button. Tap to allow</string>
     <string name="keys_offer_learn">Always “%1$s” for “%2$s”?</string>
     <string name="keys_offer_learned">Learned: “%1$s” instead of “%2$s” from now on</string>
     <!-- Settings › Apps: per-app opening mode -->
     <string name="page_apps">Apps</string>
     <string name="page_apps_summary">Which apps open the keyboard, and which open listening</string>
-    <string name="voice_apps_summary">Open the keyboard or listening mode app by app, and listen immediately in some</string>
     <string name="apps_intro">When you tap into a text box, choose what Voicebar opens in each app. Apps with a suggestion are sorted already: search on the home screen and in Settings opens the keyboard; messaging, email, notes and AI assistants open listening mode. Tap an app to change it; tick Listen now to have a listening app start listening as soon as its box opens.</string>
     <string name="apps_search">Search apps</string>
     <string name="apps_search_clear">Clear</string>
@@ -703,7 +648,6 @@
     <string name="quick_keys_summary">%1$d of %2$d. Tap one to add or remove it; the arrow moves it left. The voice filter always sits at the right end, next to ⋯</string>
 
     <!-- voicebar-332: voice isolation experiments -->
-    <string name="group_experiments">Voice experiments</string>
     <string name="corpus_switch">Save my dictation audio</string>
     <string name="corpus_switch_summary">Keeps each dictation\'s audio on the phone to test voice isolation. %1$s saved; stops at %2$d hours</string>
     <string name="corpus_delete">Delete saved audio</string>
@@ -761,4 +705,30 @@
     <string name="ext_remove_confirm">Remove %1$s and everything it kept?</string>
     <string name="ext_install_failed">Couldn\'t add that extension</string>
     <string name="ext_installed_toast">Added %1$s. Switch it on to use it.</string>
+    <!-- voicebar-cjht: the settings split -->
+    <string name="page_bar">Bar</string>
+    <string name="page_bar_summary">Docked or floating, its keys and the shortcut row</string>
+    <string name="page_typing">Typing</string>
+    <string name="page_typing_summary">Voicebar\'s keyboard, autocorrect and millennial mode</string>
+    <string name="page_gboard">Gboard</string>
+    <string name="gboard_summary_ready">Ready to type with, and the way back is on</string>
+    <string name="gboard_summary_no_way_back">Turn on the way back from Gboard</string>
+    <string name="gboard_summary_missing">Optional: turn on Gboard to type with it</string>
+    <string name="gboard_status_ready">Typing with Gboard is ready</string>
+    <string name="gboard_status_todo">To type with Gboard</string>
+    <string name="data_group">Your data</string>
+    <string name="about_group">About</string>
+    <string name="typing_group">Swipe and autocorrect</string>
+    <string name="correction_group">Corrections</string>
+    <string name="correction_as_you_type">As you type</string>
+    <string name="correction_as_you_type_summary">Space fixes a slip; a word never changes once you\'ve moved past it</string>
+    <string name="correction_sentence">As you type, then with the sentence</string>
+    <string name="correction_sentence_summary">A word can still be fixed once the sentence shows what you meant. On this phone</string>
+    <string name="correction_cloud">With the sentence, checked by the cloud</string>
+    <string name="correction_cloud_summary">The same, with GPT-6.1 Terra or Claude Haiku checking after a pause. Private fields stay on the phone</string>
+    <string name="group_listening">Listening</string>
+    <string name="voice_commands_list_folded">Tap to see what you can say</string>
+    <string name="page_experiments">Experiments</string>
+    <string name="page_experiments_summary">Voice isolation tests: VoxLock, saved audio, speaker check</string>
+    <string name="experiments_footnote">Works in progress for isolating your voice. They may change or go away.</string>
 </resources>

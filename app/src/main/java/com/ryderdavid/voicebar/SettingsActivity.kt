@@ -68,6 +68,9 @@ import androidx.compose.material.icons.rounded.Palette
 import androidx.compose.material.icons.rounded.PlayCircle
 import androidx.compose.material.icons.rounded.PushPin
 import androidx.compose.material.icons.rounded.SwapHoriz
+import androidx.compose.material.icons.rounded.ExpandLess
+import androidx.compose.material.icons.rounded.ExpandMore
+import androidx.compose.material.icons.rounded.Science
 import androidx.compose.material.icons.rounded.TextFields
 import androidx.compose.material.icons.rounded.TouchApp
 import androidx.compose.material.icons.rounded.Upload
@@ -130,8 +133,9 @@ class SettingsActivity : ComponentActivity() {
         enableEdgeToEdge()
         super.onCreate(savedInstanceState)
         if (android.os.Build.VERSION.SDK_INT >= 29) window.isNavigationBarContrastEnforced = false
+        Prefs.retireSettings(this)
         refreshSetup()
-        val start = intent.getStringExtra(EXTRA_PAGE)?.let { runCatching { Page.valueOf(it) }.getOrNull() } ?: Page.HOME
+        val start = intent.getStringExtra(EXTRA_PAGE)?.let(Page::named) ?: Page.HOME
         // first launch: the setup wizard, unless everything it does is done already (an update)
         val prefs = Prefs.get(this)
         val readyAlready = setup.enabled && setup.current && setup.mic && Secrets.has(this, Secrets.ELEVENLABS)
@@ -170,7 +174,27 @@ class SettingsActivity : ComponentActivity() {
     }
 }
 
-enum class Page { HOME, LOOK, VOICE, APPS, CLEANUP, KEYS, LANGUAGE, DICTIONARY, HELP, TRY, VOICEPRINT, LOGS, NOTICES, COST_TRACKING, EXTENSIONS, EXTENSION }
+enum class Page {
+    HOME, BAR, TYPING, GBOARD, VOICE, EXPERIMENTS, APPS, CLEANUP, KEYS, DICTIONARY, HELP, TRY, VOICEPRINT, LOGS, NOTICES, COST_TRACKING, EXTENSIONS, EXTENSION;
+
+    /** Where back goes: the page this one is opened from. */
+    val parent: Page get() = when (this) {
+        HOME -> HOME
+        VOICEPRINT, EXPERIMENTS -> VOICE
+        EXTENSION -> EXTENSIONS
+        TRY, LOGS, NOTICES -> HELP
+        else -> HOME
+    }
+
+    companion object {
+        /** A page by name, including the names pages had before the settings were split (voicebar-cjht). */
+        fun named(name: String): Page? = when (name) {
+            "LOOK" -> BAR
+            "LANGUAGE" -> TYPING
+            else -> entries.firstOrNull { it.name == name }
+        }
+    }
+}
 
 @Composable
 fun SettingsApp(setup: SettingsActivity.Setup, refresh: () -> Unit, start: Page = Page.HOME, wizardFirst: Boolean = false) {
@@ -181,22 +205,25 @@ fun SettingsApp(setup: SettingsActivity.Setup, refresh: () -> Unit, start: Page 
         return
     }
     var extensionId by rememberSaveable { mutableStateOf<String?>(null) }
-    BackHandler(enabled = page != Page.HOME) { page = when (page) { Page.VOICEPRINT -> Page.VOICE; Page.EXTENSION -> Page.EXTENSIONS; else -> Page.HOME } }
+    BackHandler(enabled = page != Page.HOME) { page = page.parent }
     AnimatedContent(
         targetState = page,
         transitionSpec = {
-            val forward = targetState != Page.HOME && !(initialState == Page.VOICEPRINT && targetState == Page.VOICE) &&
-                !(initialState == Page.EXTENSION && targetState == Page.EXTENSIONS)
+            // deeper is forward; back to a page's parent is backward
+            val forward = initialState.parent != targetState
             (slideInHorizontally(tween(300)) { w -> if (forward) w / 5 else -w / 5 } + fadeIn(tween(300))) togetherWith
                 (slideOutHorizontally(tween(300)) { w -> if (forward) -w / 5 else w / 5 } + fadeOut(tween(200)))
         },
         label = "page",
     ) { p ->
-        val back = { page = Page.HOME }
+        val back = { page = p.parent }
         when (p) {
             Page.HOME -> HomePage(setup) { page = it }
-            Page.LOOK -> LookPage(setup, back)
-            Page.VOICE -> VoicePage(setup, refresh, back, openApps = { page = Page.APPS }, openKeys = { page = Page.KEYS }) { page = Page.VOICEPRINT }
+            Page.BAR -> BarPage(back)
+            Page.TYPING -> TypingPage(back)
+            Page.GBOARD -> GboardPage(setup, back)
+            Page.VOICE -> VoicePage(setup, refresh, back, openKeys = { page = Page.KEYS }, openExperiments = { page = Page.EXPERIMENTS }) { page = Page.VOICEPRINT }
+            Page.EXPERIMENTS -> ExperimentsPage(back)
             Page.APPS -> AppsPage(back)
             Page.VOICEPRINT -> VoiceprintPage { page = Page.VOICE }
             Page.CLEANUP -> CleanupPage(back, openKeys = { page = Page.KEYS }) { page = Page.LOGS }
@@ -204,9 +231,8 @@ fun SettingsApp(setup: SettingsActivity.Setup, refresh: () -> Unit, start: Page 
             Page.COST_TRACKING -> CostTrackingPage(back)
             Page.LOGS -> LogsPage(back)
             Page.NOTICES -> NoticesPage(back)
-            Page.LANGUAGE -> LanguagePage(back)
             Page.DICTIONARY -> DictionaryPage(back)
-            Page.HELP -> HelpPage(back) { wizard = true }
+            Page.HELP -> HelpPage(back, open = { page = it }) { wizard = true }
             Page.TRY -> TryPage(back)
             Page.EXTENSIONS -> ExtensionsPage(back) { extensionId = it; page = Page.EXTENSION }
             Page.EXTENSION -> extensionId?.let { ExtensionPage(it) { page = Page.EXTENSIONS } }
@@ -267,43 +293,41 @@ private fun HomePage(setup: SettingsActivity.Setup, open: (Page) -> Unit) {
             Spacer(Modifier.height(16.dp))
         }
         item {
-            if (!setup.enabled || !setup.current || !setup.gboard || (!setup.gboardBubble && android.os.Build.VERSION.SDK_INT >= 30)) SetupCard(setup) else HeroCard(onTry = { open(Page.TRY) })
+            // Gboard and its way back are optional: they're on the Gboard page, not in the way of the hero
+            if (!setup.enabled || !setup.current) SetupCard(setup) else HeroCard(onTry = { open(Page.TRY) })
             Spacer(Modifier.height(24.dp))
         }
         group(rows = listOf(
-            { NavRow(stringResource(R.string.page_look), stringResource(R.string.page_look_summary), Icons.Rounded.Palette, cs.primaryContainer, cs.onPrimaryContainer) { open(Page.LOOK) } },
-            { NavRow(stringResource(R.string.page_voice), voiceSummary, Icons.Rounded.Mic, cs.tertiaryContainer, cs.onTertiaryContainer) { open(Page.VOICE) } },
-            { NavRow(stringResource(R.string.page_apps), stringResource(R.string.page_apps_summary), Icons.Rounded.Apps, cs.tertiaryContainer, cs.onTertiaryContainer) { open(Page.APPS) } },
-            { NavRow(stringResource(R.string.page_cleanup), cleanupSummary(context), Icons.Rounded.AutoAwesome, cs.primaryContainer, cs.onPrimaryContainer) { open(Page.CLEANUP) } },
-            { NavRow(stringResource(R.string.page_keys), keysSummary(context), Icons.Rounded.Key, cs.secondaryContainer, cs.onSecondaryContainer) { open(Page.KEYS) } },
-            { NavRow(stringResource(R.string.page_language), stringResource(R.string.page_language_summary), Icons.Rounded.TextFields, cs.primaryContainer, cs.onPrimaryContainer) { open(Page.LANGUAGE) } },
-            { NavRow(stringResource(R.string.page_dictionary), stringResource(R.string.page_dictionary_summary, com.ryderdavid.voicebar.voice.Dictionary.of(LocalContext.current).all().size), Icons.Rounded.Spellcheck, cs.secondaryContainer, cs.onSecondaryContainer) { open(Page.DICTIONARY) } },
-            { NavRow(stringResource(R.string.page_extensions), extensionsSummary(context), Icons.Rounded.Extension, cs.tertiaryContainer, cs.onTertiaryContainer) { open(Page.EXTENSIONS) } },
+            { NavRow(stringResource(R.string.page_bar), stringResource(R.string.page_bar_summary), Icons.Rounded.Palette, cs.primaryContainer, cs.onPrimaryContainer) { open(Page.BAR) } },
+            { NavRow(stringResource(R.string.page_typing), stringResource(R.string.page_typing_summary), Icons.Rounded.Keyboard, cs.primaryContainer, cs.onPrimaryContainer) { open(Page.TYPING) } },
+            { NavRow(stringResource(R.string.page_gboard), gboardSummary(setup), Icons.Rounded.SwapHoriz, cs.primaryContainer, cs.onPrimaryContainer) { open(Page.GBOARD) } },
         ))
         group(rows = listOf(
-            { NavRow(stringResource(R.string.page_help), stringResource(R.string.page_help_summary), Icons.Rounded.Lightbulb, cs.surfaceContainerHighest, cs.onSurfaceVariant) { open(Page.HELP) } },
-            { NavRow(stringResource(R.string.page_try), stringResource(R.string.page_try_summary), Icons.Rounded.Keyboard, cs.surfaceContainerHighest, cs.onSurfaceVariant) { open(Page.TRY) } },
-            { NavRow(stringResource(R.string.page_logs), stringResource(R.string.page_logs_summary), Icons.Rounded.Article, cs.surfaceContainerHighest, cs.onSurfaceVariant) { open(Page.LOGS) } },
-            { NavRow(stringResource(R.string.page_notices), stringResource(R.string.page_notices_summary), Icons.Rounded.Info, cs.surfaceContainerHighest, cs.onSurfaceVariant) { open(Page.NOTICES) } },
+            { NavRow(stringResource(R.string.page_voice), voiceSummary, Icons.Rounded.Mic, cs.tertiaryContainer, cs.onTertiaryContainer) { open(Page.VOICE) } },
+            { NavRow(stringResource(R.string.page_cleanup), cleanupSummary(context), Icons.Rounded.AutoAwesome, cs.tertiaryContainer, cs.onTertiaryContainer) { open(Page.CLEANUP) } },
+            { NavRow(stringResource(R.string.page_apps), stringResource(R.string.page_apps_summary), Icons.Rounded.Apps, cs.tertiaryContainer, cs.onTertiaryContainer) { open(Page.APPS) } },
         ))
-        group(R.string.backup_group, listOf(
+        group(rows = listOf(
+            { NavRow(stringResource(R.string.page_keys), keysSummary(context), Icons.Rounded.Key, cs.secondaryContainer, cs.onSecondaryContainer) { open(Page.KEYS) } },
+            { NavRow(stringResource(R.string.page_dictionary), stringResource(R.string.page_dictionary_summary, com.ryderdavid.voicebar.voice.Dictionary.of(LocalContext.current).all().size), Icons.Rounded.Spellcheck, cs.secondaryContainer, cs.onSecondaryContainer) { open(Page.DICTIONARY) } },
+            { NavRow(stringResource(R.string.page_extensions), extensionsSummary(context), Icons.Rounded.Extension, cs.secondaryContainer, cs.onSecondaryContainer) { open(Page.EXTENSIONS) } },
+        ))
+        group(R.string.data_group, listOf(
             {
                 SettingRow(stringResource(R.string.backup_export), stringResource(R.string.backup_export_summary),
-                    leading = { RowIcon(Icons.Rounded.Upload, cs.secondaryContainer, cs.onSecondaryContainer) },
+                    leading = { RowIcon(Icons.Rounded.Upload, cs.surfaceContainerHighest, cs.onSurfaceVariant) },
                     onClick = { exportFile.launch(Backup.fileName()) })
             },
             {
                 SettingRow(stringResource(R.string.backup_import), stringResource(R.string.backup_import_summary),
-                    leading = { RowIcon(Icons.Rounded.Download, cs.secondaryContainer, cs.onSecondaryContainer) },
+                    leading = { RowIcon(Icons.Rounded.Download, cs.surfaceContainerHighest, cs.onSurfaceVariant) },
                     onClick = { importFile.launch(arrayOf("application/json", "text/plain", "application/octet-stream")) })
             },
+            { NavRow(stringResource(R.string.page_cost_tracking), stringResource(R.string.page_cost_tracking_summary), Icons.Rounded.Payments, cs.surfaceContainerHighest, cs.onSurfaceVariant) { open(Page.COST_TRACKING) } },
         ))
-        group(rows = listOf({
-            NavRow(
-                stringResource(R.string.page_cost_tracking), stringResource(R.string.page_cost_tracking_summary),
-                Icons.Rounded.Payments, cs.secondaryContainer, cs.onSecondaryContainer,
-            ) { open(Page.COST_TRACKING) }
-        }))
+        group(rows = listOf(
+            { NavRow(stringResource(R.string.page_help), stringResource(R.string.page_help_summary), Icons.Rounded.Lightbulb, cs.surfaceContainerHighest, cs.onSurfaceVariant) { open(Page.HELP) } },
+        ))
         item {
             Text(
                 stringResource(R.string.version, BuildConfigCompat.versionName(context)),
@@ -315,6 +339,14 @@ private fun HomePage(setup: SettingsActivity.Setup, open: (Page) -> Unit) {
         }
     }
 }
+
+/** One line for the home page: whether typing with Gboard is ready, and what's missing. */
+@Composable
+private fun gboardSummary(setup: SettingsActivity.Setup): String = stringResource(when {
+    !setup.gboard -> R.string.gboard_summary_missing
+    !setup.gboardBubble && android.os.Build.VERSION.SDK_INT >= 30 -> R.string.gboard_summary_no_way_back
+    else -> R.string.gboard_summary_ready
+})
 
 /** Shown until the keyboard is turned on and chosen: two steps, each with its button. */
 @Composable
@@ -330,12 +362,6 @@ private fun SetupCard(setup: SettingsActivity.Setup) {
             }
             SetupStep(2, stringResource(R.string.setup_switch), setup.current, stringResource(R.string.setup_switch_button), enabled = setup.enabled) {
                 context.getSystemService(android.view.inputmethod.InputMethodManager::class.java)?.showInputMethodPicker()
-            }
-            SetupStep(3, stringResource(R.string.setup_gboard), setup.gboard, stringResource(R.string.setup_enable_button)) {
-                context.startActivity(Intent(Settings.ACTION_INPUT_METHOD_SETTINGS))
-            }
-            if (android.os.Build.VERSION.SDK_INT >= 30) SetupStep(4, stringResource(R.string.setup_way_back), setup.gboardBubble, stringResource(R.string.setup_enable_button)) {
-                context.startActivity(Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS))
             }
         }
     }
@@ -401,46 +427,29 @@ private fun HeroCard(onTry: () -> Unit) {
     }
 }
 
-/* ---------------------------------------------------------------- look */
+/* ---------------------------------------------------------------- bar */
 
+/** The bar itself: docked or floating, its colors, its own keys, the shortcut row, and where it sits on wide screens. */
 @Composable
-private fun LookPage(setup: SettingsActivity.Setup, onBack: () -> Unit) {
+private fun BarPage(onBack: () -> Unit) {
     val prefs = rememberPrefs()
-    var barKey by remember { mutableStateOf(prefs.getString(Prefs.BAR_KEY, Prefs.DEFAULT_BAR_KEY) ?: Prefs.DEFAULT_BAR_KEY) }
-    var abcTap by remember { mutableStateOf(prefs.getString(Prefs.ABC_TAP, Prefs.DEFAULT_ABC_TAP) ?: Prefs.DEFAULT_ABC_TAP) }
-    var swipe by remember { mutableStateOf(prefs.getBoolean(Prefs.SWIPE_TYPING, Prefs.DEFAULT_SWIPE_TYPING)) }
-    var autocorrect by remember { mutableStateOf(prefs.getBoolean(Prefs.AUTOCORRECT, Prefs.DEFAULT_AUTOCORRECT)) }
-    var cloudTyping by remember { mutableStateOf(prefs.getBoolean(Prefs.CLOUD_TYPING, Prefs.DEFAULT_CLOUD_TYPING)) }
-    var instantOnly by remember { mutableStateOf(prefs.getBoolean(Prefs.INSTANT_ONLY, Prefs.DEFAULT_INSTANT_ONLY)) }
-    val quickRows = QuickKeyRows()
-    val defaultKeysHeight = PopKeys.DEFAULT_HEIGHT_DP.toInt()
-    var keysUpright by remember { mutableIntStateOf(prefs.getInt(Prefs.KEYS_HEIGHT_PORTRAIT, defaultKeysHeight)) }
-    var keysSideways by remember { mutableIntStateOf(prefs.getInt(Prefs.KEYS_HEIGHT_LANDSCAPE, defaultKeysHeight)) }
-    val keysHeights = PopKeys.MIN_HEIGHT_DP.toInt()..PopKeys.MAX_HEIGHT_DP.toInt()
-    val setAbcTap = { v: String -> abcTap = v; prefs.edit { putString(Prefs.ABC_TAP, v) } }
-    val setBarKey = { v: String -> barKey = v; prefs.edit { putString(Prefs.BAR_KEY, v) } }
-    var barKeyRight by remember { mutableStateOf(prefs.getString(Prefs.BAR_KEY_RIGHT, Prefs.DEFAULT_BAR_KEY_RIGHT) ?: Prefs.DEFAULT_BAR_KEY_RIGHT) }
-    val setBarKeyRight = { v: String -> barKeyRight = v; prefs.edit { putString(Prefs.BAR_KEY_RIGHT, v) } }
-    var barKeyFloat by remember { mutableStateOf(prefs.getString(Prefs.BAR_KEY_FLOAT, Prefs.DEFAULT_BAR_KEY_FLOAT) ?: Prefs.DEFAULT_BAR_KEY_FLOAT) }
-    val setBarKeyFloat = { v: String -> barKeyFloat = v; prefs.edit { putString(Prefs.BAR_KEY_FLOAT, v) } }
-    var barKeyEnter by remember { mutableStateOf(prefs.getString(Prefs.BAR_KEY_ENTER, Prefs.DEFAULT_BAR_KEY_ENTER) ?: Prefs.DEFAULT_BAR_KEY_ENTER) }
-    val setBarKeyEnter = { v: String -> barKeyEnter = v; prefs.edit { putString(Prefs.BAR_KEY_ENTER, v) } }
-    var barStyle by remember { mutableStateOf(prefs.getString(Prefs.BAR_STYLE, Prefs.DEFAULT_BAR_STYLE) ?: Prefs.DEFAULT_BAR_STYLE) }
-    val setBarStyle = { v: String -> barStyle = v; prefs.edit { putString(Prefs.BAR_STYLE, v) } }
-    var matchAppColor by remember { mutableStateOf(prefs.getBoolean(Prefs.MATCH_APP_COLOR, Prefs.DEFAULT_MATCH_APP_COLOR)) }
-    var gboardReturn by remember { mutableStateOf(prefs.getString(Prefs.GBOARD_RETURN, Prefs.DEFAULT_GBOARD_RETURN) ?: Prefs.DEFAULT_GBOARD_RETURN) }
-    val setGboardReturn = { v: String -> gboardReturn = v; prefs.edit { putString(Prefs.GBOARD_RETURN, v) } }
     val context = LocalContext.current
-    val wordModelRows = WordModelRows()
-    SettingsPage(stringResource(R.string.page_look), onBack) {
+    fun str(key: String, default: String) = prefs.getString(key, default) ?: default
+    var barStyle by remember { mutableStateOf(str(Prefs.BAR_STYLE, Prefs.DEFAULT_BAR_STYLE)) }
+    var barKey by remember { mutableStateOf(str(Prefs.BAR_KEY, Prefs.DEFAULT_BAR_KEY)) }
+    var barKeyRight by remember { mutableStateOf(str(Prefs.BAR_KEY_RIGHT, Prefs.DEFAULT_BAR_KEY_RIGHT)) }
+    var barKeyEnter by remember { mutableStateOf(str(Prefs.BAR_KEY_ENTER, Prefs.DEFAULT_BAR_KEY_ENTER)) }
+    var barKeyFloat by remember { mutableStateOf(str(Prefs.BAR_KEY_FLOAT, Prefs.DEFAULT_BAR_KEY_FLOAT)) }
+    var matchAppColor by remember { mutableStateOf(prefs.getBoolean(Prefs.MATCH_APP_COLOR, Prefs.DEFAULT_MATCH_APP_COLOR)) }
+    fun save(key: String, v: String) = prefs.edit { putString(key, v) }
+    val quickRows = QuickKeyRows()
+    SettingsPage(stringResource(R.string.page_bar), onBack) {
         // docked across the bottom, or floating in a pill that collapses to the record button
         group(R.string.bar_style, listOf(
-            { BarStyleOption(stringResource(R.string.bar_style_docked), stringResource(R.string.bar_style_docked_summary), Prefs.BAR_STYLE_DOCKED, barStyle != Prefs.BAR_STYLE_FLOATING) { setBarStyle(Prefs.BAR_STYLE_DOCKED) } },
-            { BarStyleOption(stringResource(R.string.bar_style_floating), stringResource(R.string.bar_style_floating_summary), Prefs.BAR_STYLE_FLOATING, barStyle == Prefs.BAR_STYLE_FLOATING) { setBarStyle(Prefs.BAR_STYLE_FLOATING) } },
-        ))
-        // the bar and keyboard in the app's own color (read off the screen by the way-back service)
-        group(R.string.match_app_color_group, listOf<@Composable () -> Unit>(
+            { BarStyleOption(stringResource(R.string.bar_style_docked), stringResource(R.string.bar_style_docked_summary), Prefs.BAR_STYLE_DOCKED, barStyle != Prefs.BAR_STYLE_FLOATING) { barStyle = Prefs.BAR_STYLE_DOCKED; save(Prefs.BAR_STYLE, barStyle) } },
+            { BarStyleOption(stringResource(R.string.bar_style_floating), stringResource(R.string.bar_style_floating_summary), Prefs.BAR_STYLE_FLOATING, barStyle == Prefs.BAR_STYLE_FLOATING) { barStyle = Prefs.BAR_STYLE_FLOATING; save(Prefs.BAR_STYLE, barStyle) } },
             {
+                // the bar and keyboard in the app's own color (read off the screen by the way-back service)
                 val canRead = GboardButtonService.isEnabled(context)
                 SwitchRow(stringResource(R.string.match_app_color),
                     stringResource(if (canRead) R.string.match_app_color_summary else R.string.match_app_color_needs_service),
@@ -448,73 +457,90 @@ private fun LookPage(setup: SettingsActivity.Setup, onBack: () -> Unit) {
             },
         ))
         // the bar's four own keys, either side of Cursor · ABC · Voice: each can be anything
-        run {
-            group(R.string.bar_key_group, listOf<@Composable () -> Unit>(
-                {
-                    Surface(shape = RoundedCornerShape(16.dp), color = MaterialTheme.colorScheme.surfaceContainerHigh,
-                        modifier = Modifier.fillMaxWidth().padding(16.dp)) {
-                        androidx.compose.ui.viewinterop.AndroidView(
-                            factory = { ctx -> DockView(ctx, null).apply { showAsPreview(key = barKey, rightKey = barKeyRight, enterKey = barKeyEnter, style = barStyle, floatKey = barKeyFloat) } },
-                            update = { it.showAsPreview(key = barKey, rightKey = barKeyRight, enterKey = barKeyEnter, style = barStyle, floatKey = barKeyFloat) },
-                            modifier = Modifier.fillMaxWidth(),
-                        )
-                    }
-                },
-                { OwnKeyRow(stringResource(R.string.bar_key_slot_left), Bar.ExtraKey.of(barKey), setBarKey) },
-                { OwnKeyRow(stringResource(R.string.bar_key_slot_right), Bar.ExtraKey.of(barKeyRight, Bar.ExtraKey.BACKSPACE), setBarKeyRight) },
-                { OwnKeyRow(stringResource(R.string.bar_key_slot_enter), Bar.ExtraKey.of(barKeyEnter, Bar.ExtraKey.ENTER), setBarKeyEnter) },
-                { OwnKeyRow(stringResource(R.string.bar_key_slot_float), Bar.ExtraKey.of(barKeyFloat, Bar.ExtraKey.BACKSPACE), setBarKeyFloat) },
-            ), footnote = R.string.bar_key_right_footnote)
-        }
+        group(R.string.bar_key_group, listOf<@Composable () -> Unit>(
+            {
+                Surface(shape = RoundedCornerShape(16.dp), color = MaterialTheme.colorScheme.surfaceContainerHigh,
+                    modifier = Modifier.fillMaxWidth().padding(16.dp)) {
+                    androidx.compose.ui.viewinterop.AndroidView(
+                        factory = { ctx -> DockView(ctx, null).apply { showAsPreview(key = barKey, rightKey = barKeyRight, enterKey = barKeyEnter, style = barStyle, floatKey = barKeyFloat) } },
+                        update = { it.showAsPreview(key = barKey, rightKey = barKeyRight, enterKey = barKeyEnter, style = barStyle, floatKey = barKeyFloat) },
+                        modifier = Modifier.fillMaxWidth(),
+                    )
+                }
+            },
+            { OwnKeyRow(stringResource(R.string.bar_key_slot_left), Bar.ExtraKey.of(barKey)) { barKey = it; save(Prefs.BAR_KEY, it) } },
+            { OwnKeyRow(stringResource(R.string.bar_key_slot_right), Bar.ExtraKey.of(barKeyRight, Bar.ExtraKey.BACKSPACE)) { barKeyRight = it; save(Prefs.BAR_KEY_RIGHT, it) } },
+            { OwnKeyRow(stringResource(R.string.bar_key_slot_enter), Bar.ExtraKey.of(barKeyEnter, Bar.ExtraKey.ENTER)) { barKeyEnter = it; save(Prefs.BAR_KEY_ENTER, it) } },
+            { OwnKeyRow(stringResource(R.string.bar_key_slot_float), Bar.ExtraKey.of(barKeyFloat, Bar.ExtraKey.BACKSPACE)) { barKeyFloat = it; save(Prefs.BAR_KEY_FLOAT, it) } },
+        ), footnote = R.string.bar_key_right_footnote)
         group(R.string.quick_group, quickRows)
+        group(R.string.bar_side_group, listOf({ BarSideRow() }))
+    }
+}
+
+/* ---------------------------------------------------------------- typing */
+
+/** Voicebar's own keyboard: ABC, swipe, autocorrect, how corrections happen, the language model, and millennial mode. */
+@Composable
+private fun TypingPage(onBack: () -> Unit) {
+    val context = LocalContext.current
+    val prefs = rememberPrefs()
+    var abcTap by remember { mutableStateOf(prefs.getString(Prefs.ABC_TAP, Prefs.DEFAULT_ABC_TAP) ?: Prefs.DEFAULT_ABC_TAP) }
+    val setAbcTap = { v: String -> abcTap = v; prefs.edit { putString(Prefs.ABC_TAP, v) } }
+    val (swipe, setSwipe) = boolPref(Prefs.SWIPE_TYPING, Prefs.DEFAULT_SWIPE_TYPING)
+    val (autocorrect, setAutocorrect) = boolPref(Prefs.AUTOCORRECT, Prefs.DEFAULT_AUTOCORRECT)
+    var correction by remember { mutableStateOf(Prefs.correction(prefs)) }
+    val setCorrection = { c: Prefs.Correction -> correction = c; Prefs.setCorrection(prefs, c) }
+    var m by remember { mutableStateOf(Prefs.millennial(context)) }
+    val setM = { v: Prefs.MillennialPlaces -> m = v; Prefs.setMillennial(context, v) }
+    val wordModelRows = WordModelRows()
+    SettingsPage(stringResource(R.string.page_typing), onBack) {
         // ABC: Voicebar's own pop-up keyboard, or Gboard; a hold gives the other
         group(R.string.abc_group, listOf(
             { StyleRow(stringResource(R.string.abc_tap_keys), stringResource(R.string.abc_tap_keys_summary), abcTap != Prefs.ABC_TAP_GBOARD) { setAbcTap(Prefs.ABC_TAP_KEYS) } },
             { StyleRow(stringResource(R.string.abc_tap_gboard), stringResource(R.string.abc_tap_gboard_summary), abcTap == Prefs.ABC_TAP_GBOARD) { setAbcTap(Prefs.ABC_TAP_GBOARD) } },
+        ))
+        group(R.string.typing_group, listOf(
             // FUTO's model license asks for "Powered by FUTO Swipe" where people can see it: here, and in the notices
-            { SwitchRow(stringResource(R.string.swipe_typing), stringResource(R.string.swipe_typing_summary), swipe) { swipe = it; prefs.edit { putBoolean(Prefs.SWIPE_TYPING, it) } } },
-            { SwitchRow(stringResource(R.string.autocorrect), stringResource(R.string.autocorrect_summary), autocorrect) { autocorrect = it; prefs.edit { putBoolean(Prefs.AUTOCORRECT, it) } } },
-            { SwitchRow(stringResource(R.string.instant_only), stringResource(R.string.instant_only_summary), instantOnly) { instantOnly = it; prefs.edit { putBoolean(Prefs.INSTANT_ONLY, it) } } },
-            { SwitchRow(stringResource(R.string.cloud_typing), stringResource(if (instantOnly) R.string.cloud_typing_summary_off else R.string.cloud_typing_summary), cloudTyping && !instantOnly) { cloudTyping = it; prefs.edit { putBoolean(Prefs.CLOUD_TYPING, it) }; if (it) { instantOnly = false; prefs.edit { putBoolean(Prefs.INSTANT_ONLY, false) } } } },
-            // the same heights the handle's grip sets, one for each way the phone is held
-            { SliderRow(stringResource(R.string.keys_height_portrait), stringResource(R.string.keys_height_summary), keysUpright, keysHeights, { PopKeys.gripLabel(it.toFloat()) }) { keysUpright = it; prefs.edit { putInt(Prefs.KEYS_HEIGHT_PORTRAIT, it) } } },
-            { SliderRow(stringResource(R.string.keys_height_landscape), null, keysSideways, keysHeights, { PopKeys.gripLabel(it.toFloat()) }) { keysSideways = it; prefs.edit { putInt(Prefs.KEYS_HEIGHT_LANDSCAPE, it) } } },
-            {
-                SettingRow(stringResource(R.string.keys_height_reset), stringResource(R.string.keys_height_reset_summary), enabled = keysUpright != defaultKeysHeight || keysSideways != defaultKeysHeight, onClick = {
-                    keysUpright = defaultKeysHeight; keysSideways = defaultKeysHeight
-                    prefs.edit { remove(Prefs.KEYS_HEIGHT_PORTRAIT); remove(Prefs.KEYS_HEIGHT_LANDSCAPE) }
-                })
-            },
+            { SwitchRow(stringResource(R.string.swipe_typing), stringResource(R.string.swipe_typing_summary), swipe, onChange = setSwipe) },
+            { SwitchRow(stringResource(R.string.autocorrect), stringResource(R.string.autocorrect_summary), autocorrect, onChange = setAutocorrect) },
+        ))
+        // one choice where there were two switches that turned each other off
+        group(R.string.correction_group, listOf(
+            { StyleRow(stringResource(R.string.correction_as_you_type), stringResource(R.string.correction_as_you_type_summary), correction == Prefs.Correction.AS_YOU_TYPE) { setCorrection(Prefs.Correction.AS_YOU_TYPE) } },
+            { StyleRow(stringResource(R.string.correction_sentence), stringResource(R.string.correction_sentence_summary), correction == Prefs.Correction.SENTENCE) { setCorrection(Prefs.Correction.SENTENCE) } },
+            { StyleRow(stringResource(R.string.correction_cloud), stringResource(R.string.correction_cloud_summary), correction == Prefs.Correction.CLOUD) { setCorrection(Prefs.Correction.CLOUD) } },
         ))
         // what autocorrect and swipes weigh the words before with
         group(R.string.word_model_group, wordModelRows, footnote = R.string.word_model_footnote)
-        group(R.string.bar_side_group, listOf({ BarSideRow() }))
-        // typing happens in Gboard: whether it's ready, and the button that brings Voicebar back
-        group(R.string.gboard_group, listOf(
-            {
-                SettingRow(
-                    stringResource(R.string.gboard_row),
-                    stringResource(if (setup.gboard) R.string.gboard_ready else R.string.gboard_missing),
-                    onClick = { context.startActivity(android.content.Intent(Settings.ACTION_INPUT_METHOD_SETTINGS).addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK)) },
-                )
-            },
-            {
-                val old = android.os.Build.VERSION.SDK_INT < 30
-                SettingRow(
-                    stringResource(R.string.gboard_bubble_row),
-                    stringResource(when { old -> R.string.gboard_bubble_old_android; setup.gboardBubble -> R.string.gboard_bubble_on; else -> R.string.gboard_bubble_off }),
-                    enabled = !old,
-                    onClick = { context.startActivity(android.content.Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS).addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK)) },
-                )
-            },
-            {
-                SettingRow(
-                    stringResource(R.string.bg_row),
-                    stringResource(if (setup.unrestricted) R.string.bg_on else R.string.bg_off),
-                    onClick = { Background.ask(context) },
-                )
-            },
-        ))
+        // search boxes and chats each on their own; everywhere covers both (shown on and dimmed underneath it)
+        group(R.string.millennial_mode, listOf(
+            { SwitchRow(stringResource(R.string.millennial_search), stringResource(R.string.millennial_search_summary), m.search || m.everywhere, enabled = !m.everywhere) { setM(m.copy(search = it)) } },
+            { SwitchRow(stringResource(R.string.millennial_chats), stringResource(R.string.millennial_chats_summary), m.chats || m.everywhere, enabled = !m.everywhere) { setM(m.copy(chats = it)) } },
+            { SwitchRow(stringResource(R.string.millennial_everywhere), stringResource(R.string.millennial_everywhere_summary), m.everywhere) { setM(m.copy(everywhere = it)) } },
+        ), footnote = R.string.millennial_mode_summary)
+    }
+}
+
+/* ---------------------------------------------------------------- gboard */
+
+/** Typing with Gboard: whether it's ready (one card), and how the way back from it looks. */
+@Composable
+private fun GboardPage(setup: SettingsActivity.Setup, onBack: () -> Unit) {
+    val context = LocalContext.current
+    val prefs = rememberPrefs()
+    var gboardReturn by remember { mutableStateOf(prefs.getString(Prefs.GBOARD_RETURN, Prefs.DEFAULT_GBOARD_RETURN) ?: Prefs.DEFAULT_GBOARD_RETURN) }
+    val setGboardReturn = { v: String -> gboardReturn = v; prefs.edit { putString(Prefs.GBOARD_RETURN, v) } }
+    val old = android.os.Build.VERSION.SDK_INT < 30
+    SettingsPage(stringResource(R.string.page_gboard), onBack) {
+        item {
+            GboardStatusCard(listOf(
+                Triple(stringResource(R.string.gboard_row), setup.gboard) { context.startActivity(Intent(Settings.ACTION_INPUT_METHOD_SETTINGS).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) },
+                Triple(stringResource(if (old) R.string.gboard_bubble_old_android else R.string.gboard_bubble_row), setup.gboardBubble || old) { context.startActivity(Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) },
+                Triple(stringResource(R.string.bg_row), setup.unrestricted) { Background.ask(context) },
+            ))
+            Spacer(Modifier.height(24.dp))
+        }
         group(R.string.gboard_return_group, listOf(
             { StyleRow(stringResource(R.string.gboard_return_bar), stringResource(R.string.gboard_return_bar_summary), gboardReturn == Prefs.GBOARD_RETURN_BAR) { setGboardReturn(Prefs.GBOARD_RETURN_BAR) } },
             { StyleRow(stringResource(R.string.gboard_return_mic_key), stringResource(R.string.gboard_return_mic_key_summary), gboardReturn == Prefs.GBOARD_RETURN_MIC_KEY) { setGboardReturn(Prefs.GBOARD_RETURN_MIC_KEY) } },
@@ -523,6 +549,19 @@ private fun LookPage(setup: SettingsActivity.Setup, onBack: () -> Unit) {
     }
 }
 
+/** What typing with Gboard needs, as one card: each part ticked when it's done, with a button when it isn't. */
+@Composable
+private fun GboardStatusCard(parts: List<Triple<String, Boolean, () -> Unit>>) {
+    val cs = MaterialTheme.colorScheme
+    val ready = parts.all { it.second }
+    Surface(shape = RoundedCornerShape(28.dp), color = if (ready) rowColor() else cs.primaryContainer,
+        contentColor = if (ready) cs.onSurface else cs.onPrimaryContainer) {
+        Column(Modifier.padding(20.dp), verticalArrangement = Arrangement.spacedBy(16.dp)) {
+            Text(stringResource(if (ready) R.string.gboard_status_ready else R.string.gboard_status_todo), style = MaterialTheme.typography.titleMedium)
+            parts.forEachIndexed { i, (title, done, fix) -> SetupStep(i + 1, title, done, stringResource(R.string.setup_enable_button), onClick = fix) }
+        }
+    }
+}
 
 /** A bar style, and the real bar drawn in it by the keyboard's own view. */
 @Composable
@@ -657,7 +696,7 @@ private fun InstantListenRow(current: Prefs.InstantListen, onPick: (Prefs.Instan
 /* ---------------------------------------------------------------- voice */
 
 @Composable
-private fun VoicePage(setup: SettingsActivity.Setup, refresh: () -> Unit, onBack: () -> Unit, openApps: () -> Unit = {}, openKeys: () -> Unit = {}, openVoiceprint: () -> Unit = {}) {
+private fun VoicePage(setup: SettingsActivity.Setup, refresh: () -> Unit, onBack: () -> Unit, openKeys: () -> Unit = {}, openExperiments: () -> Unit = {}, openVoiceprint: () -> Unit = {}) {
     val context = LocalContext.current
     val activity = context as? ComponentActivity
     val cs = MaterialTheme.colorScheme
@@ -665,7 +704,11 @@ private fun VoicePage(setup: SettingsActivity.Setup, refresh: () -> Unit, onBack
     val prefs = remember { Prefs.get(context) }
     var instantListen by remember(prefs) { mutableStateOf(Prefs.instantListen(prefs)) }
     val (chatCare, setChatCare) = boolPref(Prefs.CHAT_CARE, Prefs.DEFAULT_CHAT_CARE)
-    val (screenContext, setScreenContext) = boolPref(Prefs.SCREEN_CONTEXT, Prefs.DEFAULT_SCREEN_CONTEXT)
+    val (cleanup, _) = boolPref(Prefs.CLEANUP, Prefs.DEFAULT_CLEANUP)
+    val (assembly, setAssembly) = boolPref(Prefs.ASSEMBLYAI_DICTATION, Prefs.DEFAULT_ASSEMBLYAI_DICTATION)
+    val (sendHold, setSendHold) = boolPref(Prefs.SEND_HOLD, Prefs.DEFAULT_SEND_HOLD)
+    val (sendCheck, setSendCheck) = boolPref(Prefs.SEND_CHECK, Prefs.DEFAULT_SEND_CHECK)
+    var commandsOpen by rememberSaveable { mutableStateOf(false) }
     val (commands, setCommands) = boolPref(Prefs.VOICE_COMMANDS, Prefs.DEFAULT_VOICE_COMMANDS)
     val (silence, setSilence) = intPref(Prefs.SILENCE_TIMEOUT, Prefs.DEFAULT_SILENCE_TIMEOUT, Prefs.SILENCE_TIMEOUT_RANGE)
 
@@ -680,7 +723,7 @@ private fun VoicePage(setup: SettingsActivity.Setup, refresh: () -> Unit, onBack
     val hasEleven = Secrets.has(context, Secrets.ELEVENLABS)
     val engineRows = EngineRows()
     val voiceprintRows = VoiceprintRows(openVoiceprint)
-    val experimentRows = VoiceExperimentRows()
+    val hasAssembly = Secrets.has(context, Secrets.ASSEMBLYAI)
 
     SettingsPage(stringResource(R.string.page_voice), onBack) {
         group(rows = listOf({
@@ -694,27 +737,61 @@ private fun VoicePage(setup: SettingsActivity.Setup, refresh: () -> Unit, onBack
                 },
             )
         }))
-        group(R.string.group_engine, engineRows)
-        group(R.string.group_speech, listOf<@Composable () -> Unit>(
+        group(R.string.group_engine, engineRows + listOf<@Composable () -> Unit>(
             { KeysLinkRow(stringResource(if (hasEleven) R.string.keys_link_eleven_saved else R.string.keys_link_eleven_missing), openKeys) },
+            {
+                // opt-in only: the summary says plainly that the audio leaves the phone
+                SwitchRow(
+                    stringResource(R.string.assemblyai_dictation),
+                    stringResource(if (hasAssembly) R.string.assemblyai_dictation_summary else R.string.assemblyai_needs_key),
+                    assembly && hasAssembly, enabled = cleanup && hasAssembly, onChange = setAssembly,
+                )
+            },
+        ))
+        group(R.string.group_listening, listOf<@Composable () -> Unit>(
             { InstantListenRow(instantListen) { mode -> Prefs.setInstantListen(prefs, mode); instantListen = mode } },
             { SwitchRow(stringResource(R.string.chat_care), stringResource(R.string.chat_care_summary), chatCare, enabled = instantListen != Prefs.InstantListen.OFF, onChange = setChatCare) },
-            { NavRow(stringResource(R.string.page_apps), stringResource(R.string.voice_apps_summary), Icons.Rounded.Apps, cs.surfaceContainerHighest, cs.onSurfaceVariant, openApps) },
             { SwitchRow(stringResource(R.string.voice_live), stringResource(R.string.voice_live_summary), live, onChange = setLive) },
-            { SwitchRow(stringResource(R.string.screen_context), stringResource(R.string.screen_context_summary), screenContext, onChange = setScreenContext) },
             { SliderRow(stringResource(R.string.silence_timeout), stringResource(R.string.silence_timeout_summary), silence, Prefs.SILENCE_TIMEOUT_RANGE, { "$it s" }, onCommit = setSilence) },
         ))
         group(R.string.group_voiceprint, voiceprintRows)
-        group(R.string.group_experiments, experimentRows)
+        group(R.string.send_finder_group, listOf<@Composable () -> Unit>(
+            { SwitchRow(stringResource(R.string.send_hold), stringResource(if (sendHold) R.string.send_hold_on else R.string.send_hold_off), sendHold, onChange = setSendHold) },
+            {
+                val running = CleanupModels.resolve(context)?.model
+                SwitchRow(
+                    stringResource(R.string.send_check),
+                    if (running == null) stringResource(R.string.send_finder_needs_key) else stringResource(R.string.send_check_summary, CleanupModels.label(context, running)),
+                    sendCheck && running != null, enabled = running != null, onChange = setSendCheck,
+                )
+            },
+        ))
         group(R.string.group_commands, listOf(
             { SwitchRow(stringResource(R.string.voice_commands), stringResource(R.string.voice_commands_summary), commands, onChange = setCommands) },
             {
+                // the list folds away: nine lines nobody needs every visit
                 SettingRow(
-                    stringResource(R.string.voice_commands_list_title), stringResource(R.string.voice_commands_list), enabled = commands,
+                    stringResource(R.string.voice_commands_list_title),
+                    if (commandsOpen) stringResource(R.string.voice_commands_list) else stringResource(R.string.voice_commands_list_folded),
+                    enabled = commands,
                     leading = { RowIcon(Icons.Rounded.RecordVoiceOver, cs.surfaceContainerHighest, cs.onSurfaceVariant) },
+                    trailing = { Icon(if (commandsOpen) Icons.Rounded.ExpandLess else Icons.Rounded.ExpandMore, null, tint = cs.onSurfaceVariant) },
+                    onClick = { commandsOpen = !commandsOpen },
                 )
             },
-        ), footnote = R.string.voice_summary)
+        ))
+        group(rows = listOf({
+            NavRow(stringResource(R.string.page_experiments), stringResource(R.string.page_experiments_summary), Icons.Rounded.Science, cs.surfaceContainerHighest, cs.onSurfaceVariant, openExperiments)
+        }), footnote = R.string.voice_summary)
+    }
+}
+
+/** voicebar-cjht: the voice isolation experiments, off the Voice page so it stays about everyday dictation. */
+@Composable
+private fun ExperimentsPage(onBack: () -> Unit) {
+    val rows = VoiceExperimentRows()
+    SettingsPage(stringResource(R.string.page_experiments), onBack) {
+        group(rows = rows, footnote = R.string.experiments_footnote)
     }
 }
 
@@ -741,15 +818,10 @@ private fun CleanupPage(onBack: () -> Unit, openKeys: () -> Unit = {}, openLogs:
     val prefs = rememberPrefs()
     val cs = MaterialTheme.colorScheme
     val (cleanup, setCleanup) = boolPref(Prefs.CLEANUP, Prefs.DEFAULT_CLEANUP)
-    val (sendFinder, setSendFinder) = boolPref(Prefs.SEND_FINDER, Prefs.DEFAULT_SEND_FINDER)
-    val (sendCheck, setSendCheck) = boolPref(Prefs.SEND_CHECK, Prefs.DEFAULT_SEND_CHECK)
-    val (sendHold, setSendHold) = boolPref(Prefs.SEND_HOLD, Prefs.DEFAULT_SEND_HOLD)
-    val (assembly, setAssembly) = boolPref(Prefs.ASSEMBLYAI_DICTATION, Prefs.DEFAULT_ASSEMBLYAI_DICTATION)
     var model by remember { mutableStateOf(CleanupModels.chosen(context)) }
     var problem by remember { mutableStateOf(CleanupProblem.last(context)) }
     val hasClaude = Secrets.has(context, Secrets.ANTHROPIC)
     val hasOpenAI = Secrets.has(context, Secrets.OPENAI)
-    val hasAssembly = Secrets.has(context, Secrets.ASSEMBLYAI)
     val localRows = LocalCleanupRows(enabled = cleanup)
 
     SettingsPage(stringResource(R.string.page_cleanup), onBack) {
@@ -764,36 +836,6 @@ private fun CleanupPage(onBack: () -> Unit, openKeys: () -> Unit = {}, openLogs:
             },
         ))
         group(R.string.local_cleanup_group, localRows)
-        group(R.string.assemblyai_group, listOf<@Composable () -> Unit>(
-            {
-                // opt-in only: the summary says plainly that the audio leaves the phone
-                SwitchRow(
-                    stringResource(R.string.assemblyai_dictation),
-                    stringResource(if (hasAssembly) R.string.assemblyai_dictation_summary else R.string.assemblyai_needs_key),
-                    assembly && hasAssembly, enabled = cleanup && hasAssembly, onChange = setAssembly,
-                )
-            },
-        ))
-        group(R.string.send_finder_group, listOf<@Composable () -> Unit>(
-            { SwitchRow(stringResource(R.string.send_hold), stringResource(if (sendHold) R.string.send_hold_on else R.string.send_hold_off), sendHold, onChange = setSendHold) },
-            {
-                val running = CleanupModels.resolve(context)?.model
-                CheckRow(
-                    stringResource(R.string.send_check),
-                    if (running == null) stringResource(R.string.send_finder_needs_key) else stringResource(R.string.send_check_summary, CleanupModels.label(context, running)),
-                    sendCheck && running != null, enabled = running != null,
-                ) { setSendCheck(!sendCheck) }
-            },
-            {
-                // the cleanup's own model does it: Haiku or Luna, whichever key there is
-                val running = CleanupModels.resolve(context)?.model
-                CheckRow(
-                    stringResource(R.string.send_finder),
-                    if (running == null) stringResource(R.string.send_finder_needs_key) else stringResource(R.string.send_finder_summary, CleanupModels.label(context, running)),
-                    sendFinder && running != null, enabled = running != null,
-                ) { setSendFinder(!sendFinder) }
-            },
-        ))
         problem?.let { why ->
             group(R.string.cleanup_problem_group, listOf(
                 {
@@ -976,26 +1018,6 @@ private fun KeyDialog(title: String, help: String, has: Boolean, onSave: (String
     )
 }
 
-/* ---------------------------------------------------------------- language */
-
-@Composable
-private fun LanguagePage(onBack: () -> Unit) {
-    val context = LocalContext.current
-    val prefs = rememberPrefs()
-    var m by remember { mutableStateOf(Prefs.millennial(context)) }
-    val set = { v: Prefs.MillennialPlaces -> m = v; Prefs.setMillennial(context, v) }
-    SettingsPage(stringResource(R.string.page_language), onBack) {
-        // checks, not a choice: search boxes and chats each on their own; everywhere covers both (shown
-        // checked and dimmed underneath it, keeping their own setting for when it's unchecked); nowhere clears all
-        group(R.string.millennial_mode, listOf(
-            { CheckRow(stringResource(R.string.millennial_search), stringResource(R.string.millennial_search_summary), m.search || m.everywhere, enabled = !m.everywhere) { set(m.copy(search = !m.search)) } },
-            { CheckRow(stringResource(R.string.millennial_chats), stringResource(R.string.millennial_chats_summary), m.chats || m.everywhere, enabled = !m.everywhere) { set(m.copy(chats = !m.chats)) } },
-            { CheckRow(stringResource(R.string.millennial_everywhere), stringResource(R.string.millennial_everywhere_summary), m.everywhere) { set(m.copy(everywhere = !m.everywhere)) } },
-            { CheckRow(stringResource(R.string.millennial_off), stringResource(R.string.millennial_off_summary), m.nowhere) { if (!m.nowhere) set(Prefs.MillennialPlaces()) } },
-        ), footnote = R.string.millennial_mode_summary)
-    }
-}
-
 /* ---------------------------------------------------------------- dictionary */
 
 @Composable
@@ -1005,14 +1027,8 @@ private fun DictionaryPage(onBack: () -> Unit) {
     val dict = remember { com.ryderdavid.voicebar.voice.Dictionary.of(context) }
     var version by remember { mutableIntStateOf(0) }
     val entries = remember(version) { dict.all() }
-    val (learn, setLearn) = boolPref(Prefs.LEARN, Prefs.DEFAULT_LEARN)
-    val (keyterms, setKeyterms) = boolPref(Prefs.DICT_KEYTERMS, Prefs.DEFAULT_DICT_KEYTERMS)
     var adding by remember { mutableStateOf(false) }
     SettingsPage(stringResource(R.string.page_dictionary), onBack) {
-        group(rows = listOf(
-            { SwitchRow(stringResource(R.string.dict_learn), stringResource(R.string.dict_learn_summary), learn, onChange = setLearn) },
-            { SwitchRow(stringResource(R.string.dict_keyterms), stringResource(R.string.dict_keyterms_summary), keyterms, onChange = setKeyterms) },
-        ))
         group(R.string.dict_words, listOf<@Composable () -> Unit>({
             SettingRow(
                 stringResource(R.string.dict_add), null,
@@ -1068,10 +1084,9 @@ private fun DictionaryPage(onBack: () -> Unit) {
 /* ---------------------------------------------------------------- help */
 
 @Composable
-private fun HelpPage(onBack: () -> Unit, onSetup: () -> Unit) {
+private fun HelpPage(onBack: () -> Unit, open: (Page) -> Unit = {}, onSetup: () -> Unit) {
     val cs = MaterialTheme.colorScheme
     val context = LocalContext.current
-    val (tipsOn, setTipsOn) = boolPref(Prefs.TIPS, Prefs.DEFAULT_TIPS)
     var tipsReset by remember { mutableStateOf(false) }
     var crash by remember { mutableStateOf(CrashLog.last(context)) }
     val entries = listOf(
@@ -1089,16 +1104,21 @@ private fun HelpPage(onBack: () -> Unit, onSetup: () -> Unit) {
             }
         })
         group(rows = listOf(
+            { NavRow(stringResource(R.string.page_try), stringResource(R.string.page_try_summary), Icons.Rounded.Keyboard, cs.tertiaryContainer, cs.onTertiaryContainer) { open(Page.TRY) } },
             { NavRow(stringResource(R.string.welcome_row), stringResource(R.string.welcome_row_summary), Icons.Rounded.PlayCircle, cs.tertiaryContainer, cs.onTertiaryContainer) { WelcomeActivity.open(context) } },
-            { SwitchRow(stringResource(R.string.tips_show), stringResource(R.string.tips_show_summary), tipsOn, onChange = setTipsOn) },
             {
+                // one row: showing the tips again turns them back on (they turn themselves off when you're through)
                 SettingRow(
                     stringResource(R.string.tips_again), stringResource(if (tipsReset) R.string.tips_again_done else R.string.tips_again_summary),
                     leading = { RowIcon(Icons.Rounded.Lightbulb, cs.tertiaryContainer, cs.onTertiaryContainer) },
-                    onClick = { Tips.reset(context); setTipsOn(true); tipsReset = true },
+                    onClick = { Tips.reset(context); tipsReset = true },
                 )
             },
-            { NavRow(stringResource(R.string.wiz_again), stringResource(R.string.wiz_again_summary), Icons.Rounded.Settings, cs.primaryContainer, cs.onPrimaryContainer, onSetup) },
+            { NavRow(stringResource(R.string.wiz_again), stringResource(R.string.wiz_again_summary), Icons.Rounded.Settings, cs.tertiaryContainer, cs.onTertiaryContainer, onSetup) },
+        ))
+        group(R.string.about_group, listOf(
+            { NavRow(stringResource(R.string.page_logs), stringResource(R.string.page_logs_summary), Icons.Rounded.Article, cs.surfaceContainerHighest, cs.onSurfaceVariant) { open(Page.LOGS) } },
+            { NavRow(stringResource(R.string.page_notices), stringResource(R.string.page_notices_summary), Icons.Rounded.Info, cs.surfaceContainerHighest, cs.onSurfaceVariant) { open(Page.NOTICES) } },
         ))
         crash?.let { report ->
             group(R.string.crash_group, listOf(

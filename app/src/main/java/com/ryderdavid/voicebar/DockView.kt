@@ -1808,7 +1808,7 @@ class DockView(context: Context, attrs: AttributeSet?) : View(context, attrs), K
         menu.setOnMenuItemClickListener { item ->
             when (item.itemId) {
                 2 -> listener?.onToggleFilter()
-                3 -> listener?.onOpenSettingsPage("LOOK")
+                3 -> listener?.onOpenSettingsPage("BAR")
                 4 -> { prefs.edit().putBoolean(Prefs.QUICK_ROW, false).apply(); quickKeys = emptyList(); requestLayout() }
             }
             invalidate()
