@@ -1459,7 +1459,13 @@ class DockView(context: Context, attrs: AttributeSet?) : View(context, attrs), K
         override fun spaceReleased() { listener?.onSpaceReleased() }
         override fun key(key: Bar.Key, repeat: Boolean) { listener?.onKey(key, repeat) }
         override fun suggest(word: String) { listener?.onSuggestion(word) }
-        override fun suggest(choice: StripChoice) { listener?.onStripChoice(choice) }
+        // a shortcut row key in the strip does just what the bar's key does (voicebar-vnp1)
+        override fun suggest(choice: StripChoice) {
+            val quick = choice.quickKey
+            if (quick != null) { if (quickEnabled(quick)) pressQuick(quick) } else listener?.onStripChoice(choice)
+        }
+        override fun quickEnabled(key: QuickKey) = this@DockView.quickEnabled(key)
+        override fun quickLit(key: QuickKey) = key == QuickKey.FILTER && Prefs.get(context).getBoolean(Prefs.VOXLOCK, false)
         override fun voice() { startTalk() }
         override fun close() {
             // let go of where it was pulled to, so it shrinks back into ABC from there
@@ -1711,8 +1717,7 @@ class DockView(context: Context, attrs: AttributeSet?) : View(context, attrs), K
         val side = dp(8f)
         // the edit keys, then the voice filter, then ⋯: spread evenly across the bar, each the
         // middle of an equal share of its width (the whole share is its target)
-        val order: List<QuickKey?> = quickKeys.filter { it != QuickKey.FILTER } +
-            (if (QuickKey.FILTER in quickKeys) listOf(QuickKey.FILTER) else emptyList()) + listOf(null)
+        val order: List<QuickKey?> = QuickKey.rowOrder(quickKeys) + listOf(null)
         val cell = (width - 2 * side) / order.size
         return order.mapIndexed { i, k -> k to RectF(side + i * cell, top, side + (i + 1) * cell, bottom) }
     }
@@ -1771,23 +1776,9 @@ class DockView(context: Context, attrs: AttributeSet?) : View(context, attrs), K
             val ink = if (lit) KeyContrast.inkFor(kp.pressed, kp.disc) else kp.onCardinal
             fill.color = alpha(ink, if (enabled) 0.82f else 0.3f)
             val cx = r.centerX(); val cy = r.centerY()
-            when (k) {
-                null -> for (dx in listOf(-6f, 0f, 6f)) canvas.drawCircle(cx + dx * d, cy, 1.7f * d, fill)
-                QuickKey.FILTER -> {
-                    Icons.draw(canvas, Icons.Glyph.GRAPHIC_EQ, cx, cy, size, fill)
-                    if (!lit) {
-                        // off: struck through
-                        stroke.color = fill.color; stroke.strokeWidth = 1.8f * d
-                        canvas.drawLine(cx - 8 * d, cy + 8 * d, cx + 8 * d, cy - 8 * d, stroke)
-                    }
-                }
-                QuickKey.SELECT_ALL -> {
-                    Icons.draw(canvas, Icons.Glyph.SELECT_ALL, cx, cy, size, fill)
-                    // nothing selected: a tap also copies, shown by a small copy sign
-                    if (!hasSelection) Icons.draw(canvas, Icons.Glyph.COPY, cx + 8 * d, cy + 7 * d, dp(11f), fill)
-                }
-                else -> Icons.draw(canvas, k.glyph, cx, cy, size, fill)
-            }
+            // off, the filter is struck through; nothing selected, Select all also copies (a small copy sign)
+            if (k == null) for (dx in listOf(-6f, 0f, 6f)) canvas.drawCircle(cx + dx * d, cy, 1.7f * d, fill)
+            else QuickKey.draw(canvas, k, cx, cy, size, d, fill, stroke, lit, hasSelection)
         }
     }
 

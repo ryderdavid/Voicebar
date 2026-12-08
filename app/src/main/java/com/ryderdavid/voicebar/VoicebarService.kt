@@ -2095,23 +2095,20 @@ class VoicebarService : InputMethodService(), Bar.Listener {
             else -> emptyList()
         }
         val role = if (word.isEmpty()) StripChoice.Role.PREDICTION else StripChoice.Role.COMPLETION
-        return (shortcuts(state) + repairs + fallback.map { choice(it, word, role) }).distinctBy { it.text }.take(3)
+        // nothing typed: the shortcut keys have the strip to themselves
+        shortcuts(state).takeIf { it.isNotEmpty() && repairs.isEmpty() }?.let { return it }
+        return (repairs + fallback.map { choice(it, word, role) }).distinctBy { it.text }.take(3)
     }
 
     /**
-     * An empty field's shortcuts in the strip: what was copied in the last few minutes (unless the
-     * app that copied it marked it sensitive), then the last dictation of the last half hour. Not
-     * where Voicebar doesn't learn (passwords, incognito). Last, the emoji panel's cell.
+     * An empty field's strip: the voice bar's shortcut row keys (voicebar-vnp1), the ones chosen in
+     * settings in the bar's order. The bar acts on a tap itself.
      */
     private fun shortcuts(state: EditorSnapshot): List<StripChoice> {
-        if (state.before.isNotEmpty() || state.after.isNotEmpty() || state.selected || !typingPolicy().learn) return emptyList()
-        val now = System.currentTimeMillis()
-        fun shortcut(text: String, role: StripChoice.Role) =
-            StripChoice(text, "", state.start, state.start, typingSession, editorRevision, suggester.revision, role)
-        val clip = clipShortcut?.takeIf { (_, at) -> now - at in 0..CLIP_SHORTCUT_MS }?.let { shortcut(it.first, StripChoice.Role.CLIP) }
-        val dictation = bar?.dictations?.firstOrNull()?.takeIf { now - it.time in 0..DICTATION_SHORTCUT_MS }
-            ?.let { it.typed.ifBlank { it.heard }.trim() }?.takeIf { it.isNotEmpty() }?.let { shortcut(it, StripChoice.Role.DICTATION) }
-        return listOfNotNull(clip, dictation, shortcut("", StripChoice.Role.EMOJI))
+        if (state.before.isNotEmpty() || state.after.isNotEmpty() || state.selected) return emptyList()
+        return QuickKey.forStrip(Prefs.get(this)).map {
+            StripChoice(it.pref, "", state.start, state.start, typingSession, editorRevision, suggester.revision, StripChoice.Role.QUICK)
+        }
     }
 
     private fun visibleAutomaticChoice(): StripChoice? = bar?.keyStripChoices?.firstOrNull()?.takeIf {
@@ -2167,7 +2164,7 @@ class VoicebarService : InputMethodService(), Bar.Listener {
                     StripChoice.Role.LITERAL -> TypingDiagnostics.Event.STRIP_LITERAL
                     StripChoice.Role.COMPLETION -> TypingDiagnostics.Event.STRIP_COMPLETION
                     StripChoice.Role.PREDICTION -> TypingDiagnostics.Event.STRIP_PREDICTION
-                    StripChoice.Role.CLIP, StripChoice.Role.DICTATION, StripChoice.Role.EMOJI, StripChoice.Role.SPELLING, StripChoice.Role.EXTENSION -> continue
+                    StripChoice.Role.QUICK, StripChoice.Role.SPELLING, StripChoice.Role.EXTENSION -> continue
                 })
             }
         } else {
@@ -2494,18 +2491,7 @@ class VoicebarService : InputMethodService(), Bar.Listener {
         if (bar?.keyOffer != null || choice !in bar?.keyStripChoices.orEmpty() || !currentChoice(choice, state) ||
             !typingPolicy().suggestions) return
         when (choice.role) {
-            StripChoice.Role.CLIP -> {
-                AppLog.log("keys", "strip: paste")
-                ownEdit()
-                keyDuringDictation()
-                currentInputConnection?.performContextMenuAction(android.R.id.paste)
-            }
-            StripChoice.Role.DICTATION -> {
-                AppLog.log("keys", "strip: last dictation")
-                keyDuringDictation()
-                typeDictation(choice.text)
-            }
-            StripChoice.Role.EMOJI, StripChoice.Role.SPELLING, StripChoice.Role.EXTENSION -> Unit // the keyboard opens its emoji panel itself (fixes and extensions went in above)
+            StripChoice.Role.QUICK, StripChoice.Role.SPELLING, StripChoice.Role.EXTENSION -> Unit // the bar acts on its shortcut keys itself (fixes and extensions went in above)
             StripChoice.Role.COMPLETION, StripChoice.Role.PREDICTION, StripChoice.Role.LITERAL -> onSuggestion(choice.text)
             StripChoice.Role.AUTOMATIC, StripChoice.Role.MANUAL -> {
                 cancelSemanticCheck(keepCompleted = true)
@@ -2833,23 +2819,11 @@ class VoicebarService : InputMethodService(), Bar.Listener {
         bar?.canPaste = can
         val start = if (can) runCatching { clipStart() }.getOrNull() else null
         bar?.clipPreview = start
-        clipShortcut = start?.let { s -> runCatching { clipCopiedAt(copied) }.getOrNull()?.let { s to it } }
         bar?.dictations = DictationHistory.of(this).all()
         lastKeyState = null
         // a copy while the keys are up shows at once; otherwise the field's own start brings the strip up to date
         if (copied && keysOpen && !typingEdit) updateKeys()
     }
-
-    /** What's on the clipboard (its start) and when it was copied, for the empty field's Paste; null when sensitive. */
-    private var clipShortcut: Pair<String, Long>? = null
-
-    /** When the clipboard's text was copied (wall clock: now, when it just changed), or null when the app that copied it marked it sensitive. */
-    private fun clipCopiedAt(copied: Boolean): Long? {
-        val desc = getSystemService(ClipboardManager::class.java)?.primaryClipDescription ?: return null
-        if (desc.extras?.getBoolean("android.content.extra.IS_SENSITIVE") == true) return null
-        return if (copied) System.currentTimeMillis() else desc.timestamp.takeIf { it > 0L }
-    }
-
 
     /** The dictation just finished, as heard (before cleanup). */
     private var heardAll: String? = null
@@ -4148,8 +4122,6 @@ private const val PREDICT_ASK = 12
 /** Two taps on space this close together type a period. */
 private const val DOUBLE_SPACE_MS = 450L
 /** An empty field offers what was copied this recently, and the last dictation this recently. */
-private const val CLIP_SHORTCUT_MS = 5 * 60_000L
-private const val DICTATION_SHORTCUT_MS = 30 * 60_000L
 
 /** How much of the text before a tapped space a join compares (enough to be sure it's the same spot). */
 private const val BREAK_TAIL = 48

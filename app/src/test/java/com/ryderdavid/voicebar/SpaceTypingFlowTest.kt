@@ -236,43 +236,47 @@ class SpaceTypingFlowTest {
         }
     }
 
-    /** An empty field's strip offers what was just copied and the last dictation; a tap puts it in. Not once there's text. */
-    @Test fun anEmptyFieldOffersPasteAndTheLastDictation() {
+    /**
+     * voicebar-vnp1: an empty field's strip shows the voice bar's shortcut keys, as chosen in settings
+     * and in the bar's order; a tap does what the bar's key does. Space never takes one, and they go
+     * once there's text, and never show in a password field.
+     */
+    @Test fun anEmptyFieldShowsTheShortcutRowKeys() {
         val replay = TouchReplay()
         field(InputType.TYPE_CLASS_TEXT, EditorInfo.IME_ACTION_DONE)
-        service.getSystemService(ClipboardManager::class.java)!!.setPrimaryClip(ClipData.newPlainText("fixture", "meet at  5pm"))
-        DictationHistory.of(service).add("see you there", "See you there.")
+        service.getSystemService(ClipboardManager::class.java)!!.setPrimaryClip(ClipData.newPlainText("fixture", "meet at 5pm"))
         ReflectionHelpers.callInstanceMethod<Unit>(service, "refreshCanPaste",
             ReflectionHelpers.ClassParameter.from(Boolean::class.javaPrimitiveType!!, true))
         update(); settle()
-        assertEquals(listOf(StripChoice.Role.CLIP to "meet at 5pm", StripChoice.Role.DICTATION to "See you there.", StripChoice.Role.EMOJI to ""),
-            dock.keyStripChoices.map { it.role to it.text }, "the clipboard's start, its spaces evened out; then the emoji cell")
+        assertEquals(QuickKey.DEFAULT.map { StripChoice.Role.QUICK to it.pref }, dock.keyStripChoices.map { it.role to it.text })
         // a flick right on space puts in a word, never a shortcut
         val space = replay.point(' ')
         replay.event(MotionEvent.ACTION_DOWN, 7 to space)
         replay.event(MotionEvent.ACTION_UP, 7 to PointF(space.x + 120f, space.y))
         settle()
         assertTrue(edit.text.isBlank(), "flick: '${edit.text}'")
-        edit.setText(""); update(); settle()
-        replay.tap(replay.stripPoint("meet at 5pm"))
+        // Paste pastes
+        fun cell(key: QuickKey): PointF {
+            val i = dock.keyStripChoices.indexOfFirst { it.quickKey == key }
+            assertTrue(i >= 0, "$key in ${dock.keyStripChoices}")
+            val r = dock.testKeys.testQuickCell(i)
+            return PointF(r.centerX(), r.centerY() + dock.testBarTop)
+        }
+        replay.tap(cell(QuickKey.PASTE))
         settle()
-        assertEquals("meet at  5pm", edit.text.toString())
+        assertEquals("meet at 5pm", edit.text.toString())
         update(); settle()
-        assertTrue(dock.keyStripChoices.none { it.shortcut }, "no shortcuts once the field has text")
+        assertTrue(dock.keyStripChoices.none { it.quickKey != null }, "no shortcut keys once the field has text")
 
+        // the keys and order chosen in settings, the filter last as on the bar; shown even with the bar's row hidden
+        Prefs.get(service).edit().putString(Prefs.QUICK_KEYS, "filter,last_dictation,undo").putBoolean(Prefs.QUICK_ROW, false).apply()
+        DictationHistory.of(service).add("see you there", "See you there.")
         field(InputType.TYPE_CLASS_TEXT, EditorInfo.IME_ACTION_DONE)
         update(); settle()
-        replay.tap(replay.stripPoint("See you there."))
+        assertEquals(listOf(QuickKey.LAST_DICTATION, QuickKey.UNDO, QuickKey.FILTER), dock.keyStripChoices.map { it.quickKey })
+        replay.tap(cell(QuickKey.LAST_DICTATION))
         settle()
-        assertEquals("See you there.", edit.text.toString())
-
-        field(InputType.TYPE_CLASS_TEXT, EditorInfo.IME_ACTION_DONE)
-        update(); settle()
-        val emoji = dock.keyStripChoices.indexOfFirst { it.role == StripChoice.Role.EMOJI }
-        val slot = dock.testKeys.testSlot(if (emoji < 2) 1 - emoji else emoji)
-        replay.tap(PointF(slot.centerX(), slot.centerY() + dock.testBarTop))
-        assertEquals(PopKeys.Page.EMOJI, dock.testKeys.page, "the emoji cell opens the panel")
-        assertEquals("", edit.text.toString())
+        assertEquals("See you there.", edit.text.toString(), "the last dictation key types it again")
 
         field(InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_PASSWORD, EditorInfo.IME_ACTION_DONE)
         update(); settle()

@@ -114,10 +114,7 @@ class RenderApostropheCycleTest {
 
     private fun shortcuts(name: String) {
         val keys = keyboard()
-        keys.showStripChoices(listOf(
-            StripChoice("https://maps.app.goo.gl/x7Kq meet at the north door", "", 0, 0, 0, 0, 0, StripChoice.Role.CLIP),
-            StripChoice("See you there, running about ten minutes late.", "", 0, 0, 0, 0, 0, StripChoice.Role.DICTATION),
-            StripChoice("", "", 0, 0, 0, 0, 0, StripChoice.Role.EMOJI)))
+        keys.showStripChoices(QuickKey.DEFAULT.map { StripChoice(it.pref, "", 0, 0, 0, 0, 0, StripChoice.Role.QUICK) })
         shot(keys, name)
     }
 

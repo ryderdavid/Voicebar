@@ -54,6 +54,10 @@ class PopKeys(private val host: Host) {
         /** A suggestion was tapped: it replaces the word being typed. */
         fun suggest(word: String)
         fun suggest(choice: StripChoice) = suggest(choice.text)
+        /** Whether a shortcut row key in the strip can act now (Cut and Copy need a selection, Paste a clip). */
+        fun quickEnabled(key: QuickKey): Boolean = true
+        /** Whether a shortcut row key is lit (the voice filter, while it's on). */
+        fun quickLit(key: QuickKey): Boolean = false
         /** Back to the voice bar (the handle pulled down). */
         fun voice() {}
         fun close()
@@ -147,6 +151,17 @@ class PopKeys(private val host: Host) {
 
     /** One extension suggestion alone: it takes the whole strip, and a tap anywhere on it takes it. */
     private val wideChoice get() = structuredSuggestions && stripChoices.size == 1 && stripChoices[0].role == StripChoice.Role.EXTENSION
+
+    /** An empty field's shortcut row keys (voicebar-vnp1): the strip parted into one equal cell per key, in order. */
+    private val quickStrip get() = structuredSuggestions && stripChoices.isNotEmpty() && stripChoices.all { it.role == StripChoice.Role.QUICK }
+
+    /** Strip cell [i]: one of the three word cells, or the [i]th shortcut key's cell. */
+    private fun slotRect(i: Int): RectF = if (quickStrip) quickCell(i) else slots.getOrNull(i) ?: EMPTY_RECT
+
+    private fun quickCell(i: Int): RectF {
+        val w = strip.width() / stripChoices.size.coerceAtLeast(1)
+        return RectF(strip.left + i * w, strip.top, strip.left + (i + 1) * w, strip.bottom)
+    }
 
     fun showStripChoices(choices: List<StripChoice>) {
         stripChoices = choices
@@ -744,10 +759,15 @@ class PopKeys(private val host: Host) {
                 val stripX = stripX(x)
                 t.slot = if (offer != null) {
                     if (stripX < strip.left + host.dp(OFFER_NO_DP)) OFFER_NO else OFFER_YES
-                } else slots.indexOfFirst { it.contains(stripX, y) }
+                } else if (quickStrip) stripChoices.indices.firstOrNull { quickCell(it).contains(stripX, y) } ?: -1
+                else slots.indexOfFirst { it.contains(stripX, y) }
                 if (t.slot >= 0 && structuredSuggestions) {
                     t.useCapturedChoice = true
-                    t.stripChoice = if (wideChoice) stripChoices[0] else stripChoices.getOrNull(slotWord(t.slot))
+                    t.stripChoice = when {
+                        wideChoice -> stripChoices[0]
+                        quickStrip -> stripChoices.getOrNull(t.slot)?.takeIf { c -> c.quickKey?.let(host::quickEnabled) == true }
+                        else -> stripChoices.getOrNull(slotWord(t.slot))
+                    }
                 }
                 // a word's whole cell lights while it's held there (an empty one doesn't)
                 t.slotLit = offer == null && t.slot >= 0 &&
@@ -818,7 +838,7 @@ class PopKeys(private val host: Host) {
         }
         if (t.slot >= 0) {
             // slid off its cell, the press lets go (lifting there takes nothing); back on, it's held again
-            val lit = offer == null && slots[t.slot].contains(stripX(x), y) &&
+            val lit = offer == null && slotRect(t.slot).contains(stripX(x), y) &&
                 (if (t.useCapturedChoice) t.stripChoice != null else suggestions.getOrNull(slotWord(t.slot)) != null)
             if (lit != t.slotLit) { t.slotLit = lit; host.invalidate() }
             return
@@ -893,10 +913,9 @@ class PopKeys(private val host: Host) {
                 if (pull > host.dp(PULL_CLOSE_DP) || flicked) host.close() else host.post(settle, 16L)
             }
             t.slot == OFFER_YES || t.slot == OFFER_NO -> if (strip.contains(stripX(x), y)) host.offer(t.slot == OFFER_YES)
-            t.slot >= 0 -> if (offer == null && slots[t.slot].contains(stripX(x), y)) {
+            t.slot >= 0 -> if (offer == null && slotRect(t.slot).contains(stripX(x), y)) {
                 // one tap of feel, only when a word actually goes in (not for an empty cell)
-                if (t.stripChoice?.role == StripChoice.Role.EMOJI) openEmoji(t, HapticFeedbackConstants.KEYBOARD_TAP)
-                else if (t.useCapturedChoice) t.stripChoice?.let { host.haptic(HapticFeedbackConstants.KEYBOARD_TAP); host.suggest(it) }
+                if (t.useCapturedChoice) t.stripChoice?.let { host.haptic(HapticFeedbackConstants.KEYBOARD_TAP); host.suggest(it) }
                 else suggestions.getOrNull(slotWord(t.slot))?.let { host.haptic(HapticFeedbackConstants.KEYBOARD_TAP); host.suggest(it) }
             }
             t.choices != null -> t.choices?.getOrNull(t.hot)?.let { typeChar(it); backToLetters(it) }
@@ -1828,14 +1847,16 @@ class PopKeys(private val host: Host) {
         // Gboard's strip: three equal cells, each wholly the word's target, parted by thin rules
         // (not boxed); no resting pill. A held cell lights for as long as the finger is on it.
         val wide = wideChoice
-        for (t in touches.values) if (t.slotLit && t.slot in 0..2) {
-            val r = if (wide) strip else slots[t.slot]
+        val quick = quickStrip
+        for (t in touches.values) if (t.slotLit && t.slot in (if (quick) stripChoices.indices else 0..2)) {
+            val r = if (wide) strip else slotRect(t.slot)
             val inset = host.dp(STRIP_PRESS_INSET_DP)
             fill.color = alpha(pal.onCardinal, al * STRIP_PRESS_ALPHA)
             val radius = host.dp(STRIP_PRESS_RADIUS_DP)
             canvas.drawRoundRect(r.left + inset, r.top + inset, r.right - inset, r.bottom - inset, radius, radius, fill)
         }
         if (wide) { drawShortcut(canvas, pal, al, strip, stripChoices[0]); return }
+        if (quick) { drawQuickStrip(canvas, pal, al); return }
         fill.color = alpha(pal.outline, al)
         val rule = max(1f, host.dp(1f))
         for (i in 1..2) {
@@ -1860,43 +1881,29 @@ class PopKeys(private val host: Host) {
         label.typeface = Typeface.DEFAULT
     }
 
-    /** An empty field's shortcut in a strip cell: its sign (paste, or the last dictation's), then the start of its text, faint. */
+    /** The shortcut row's keys across the strip, as the voice bar draws them; one that can't act now is dimmed where it is. */
+    private fun drawQuickStrip(canvas: Canvas, pal: Palette, al: Float) {
+        val d = host.dp(1f)
+        val size = host.dp(20f)
+        for ((i, choice) in stripChoices.withIndex()) {
+            val key = choice.quickKey ?: continue
+            val r = quickCell(i)
+            val lit = host.quickLit(key)
+            val ink = if (lit) KeyContrast.inkFor(pal.pressed, pal.disc) else pal.onCardinal
+            fill.color = alpha(ink, al * if (host.quickEnabled(key)) 0.82f else 0.3f)
+            QuickKey.draw(canvas, key, r.centerX(), r.centerY(), size, d, fill, stroke, lit, host.hasSelection())
+        }
+    }
+
+    /** An extension's suggestion alone across the strip: the whole of it, in the word's ink (a long one is cut in the middle). */
     private fun drawShortcut(canvas: Canvas, pal: Palette, al: Float, r: RectF, choice: StripChoice) {
-        if (choice.role == StripChoice.Role.EMOJI) {
-            // the emoji cell: the last few used (a smile before any), as the panel's recents start
-            label.textSize = host.dp(19f)
-            label.color = alpha(pal.onCardinal, al)
-            val shown = host.emojiMemory()?.recent().orEmpty().take(EMOJI_CELL_RECENTS).ifEmpty { listOf("🙂") }.joinToString("  ")
-            canvas.drawText(shown, r.centerX(), r.centerY() - (label.ascent() + label.descent()) / 2, label)
-            return
-        }
-        if (choice.role == StripChoice.Role.EXTENSION) {
-            // the whole suggestion, in the word's ink: it goes in whole (a long one is cut in the middle)
-            label.textSize = host.dp(15f)
-            label.typeface = Typeface.DEFAULT_BOLD
-            label.color = alpha(pal.onCardinal, al)
-            val shown = android.text.TextUtils.ellipsize(choice.text, android.text.TextPaint(label), r.width() - host.dp(20f),
-                android.text.TextUtils.TruncateAt.MIDDLE).toString()
-            canvas.drawText(shown, r.centerX(), r.centerY() - (label.ascent() + label.descent()) / 2, label)
-            label.typeface = Typeface.DEFAULT
-            return
-        }
-        val iw = host.dp(18f)
-        val gap = host.dp(6f)
-        label.textSize = host.dp(14f)
+        label.textSize = host.dp(15f)
+        label.typeface = Typeface.DEFAULT_BOLD
+        label.color = alpha(pal.onCardinal, al)
+        val shown = android.text.TextUtils.ellipsize(choice.text, android.text.TextPaint(label), r.width() - host.dp(20f),
+            android.text.TextUtils.TruncateAt.MIDDLE).toString()
+        canvas.drawText(shown, r.centerX(), r.centerY() - (label.ascent() + label.descent()) / 2, label)
         label.typeface = Typeface.DEFAULT
-        val room = r.width() - host.dp(20f) - iw - gap
-        val text = android.text.TextUtils.ellipsize(choice.text.replace(Regex("\\s+"), " ").trim(),
-            android.text.TextPaint(label), room, android.text.TextUtils.TruncateAt.END).toString()
-        val total = iw + if (text.isEmpty()) 0f else gap + label.measureText(text)
-        val x0 = r.centerX() - total / 2
-        fill.color = alpha(pal.onCardinal, al)
-        Icons.draw(canvas, if (choice.role == StripChoice.Role.CLIP) Icons.Glyph.PASTE else Icons.Glyph.REPEAT, x0 + iw / 2, r.centerY(), iw, fill)
-        if (text.isEmpty()) return
-        label.color = alpha(pal.onCardinal, al * SHORTCUT_TEXT_ALPHA)
-        label.textAlign = Paint.Align.LEFT
-        canvas.drawText(text, x0 + iw + gap, r.centerY() - (label.ascent() + label.descent()) / 2, label)
-        label.textAlign = Paint.Align.CENTER
     }
 
     /** The cursor pad: its chips across the top (as the voice bar's), the pad with its faint arrows and hint. */
@@ -2335,6 +2342,7 @@ class PopKeys(private val host: Host) {
     @androidx.annotation.VisibleForTesting internal val testVoiceButton get() = RectF(voiceButton)
     @androidx.annotation.VisibleForTesting internal val testCleanButton get() = RectF(cleanButton)
     @androidx.annotation.VisibleForTesting internal fun testSlot(i: Int): RectF = slots[i]
+    @androidx.annotation.VisibleForTesting internal fun testQuickCell(i: Int): RectF = quickCell(i)
     @androidx.annotation.VisibleForTesting internal fun testEmojiSearch(): RectF = RectF(emojiSearch)
     @androidx.annotation.VisibleForTesting internal val testEmojiQuery get() = emojiQuery
     /** While searching: the ✕ and each found emoji's cell in the strip. */
@@ -2354,6 +2362,7 @@ class PopKeys(private val host: Host) {
     @androidx.annotation.VisibleForTesting internal fun testChoices(id: Int): List<RectF>? = touches[id]?.choiceRects?.takeIf { touches[id]?.choices != null }
 
     companion object {
+        private val EMPTY_RECT = RectF()
         /** A morph's new keys: the nearest to ABC start at this point of it, the farthest this much later. */
         const val MORPH_DELAY_MIN = 0.03f
         const val MORPH_DELAY_SPREAD = 0.15f
@@ -2432,10 +2441,6 @@ class PopKeys(private val host: Host) {
         const val STRIP_PRESS_INSET_DP = 3f
         const val STRIP_PRESS_RADIUS_DP = 10f
         const val STRIP_PRESS_ALPHA = 0.12f
-        /** An empty field's shortcut text, against its sign at full strength. */
-        const val SHORTCUT_TEXT_ALPHA = 0.72f
-        /** How many recent emoji the empty field's emoji cell shows. */
-        const val EMOJI_CELL_RECENTS = 3
         /** The emoji panel's search bar's height; while searching, the search's width in the strip, each found emoji's cell, how many are looked for, and the longest search. */
         const val EMOJI_SEARCH_DP = 42f
         const val EMOJI_SEARCH_PILL_DP = 170f

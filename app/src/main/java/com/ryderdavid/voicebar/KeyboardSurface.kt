@@ -12,15 +12,18 @@ data class StripChoice(
     val role: Role,
 ) {
     /**
-     * [CLIP], [DICTATION] and [EMOJI]: an empty field's shortcuts, what was just copied and the last
-     * dictation ([text] the whole of it), and the emoji panel (opened by the keyboard itself).
      * [SPELLING]: a fix for the underlined word the cursor is in ([start] to [end], voicebar-bw3).
      * [EXTENSION]: an extension's suggestion ([text] the whole of it, replacing what was typed of it;
      * openspec/changes/extensions). Only a tap puts it in.
+     * [QUICK]: a key of the voice bar's shortcut row, shown in an empty field's strip ([text] is the
+     * key's [QuickKey.pref]; voicebar-vnp1). A tap does what the bar's key does.
      */
-    enum class Role { AUTOMATIC, MANUAL, LITERAL, COMPLETION, PREDICTION, CLIP, DICTATION, EMOJI, SPELLING, EXTENSION }
+    enum class Role { AUTOMATIC, MANUAL, LITERAL, COMPLETION, PREDICTION, SPELLING, EXTENSION, QUICK }
 
-    val shortcut get() = role == Role.CLIP || role == Role.DICTATION || role == Role.EMOJI || role == Role.EXTENSION
+    val shortcut get() = role == Role.EXTENSION || role == Role.QUICK
+
+    /** The shortcut row key this choice stands for, or null. */
+    val quickKey get() = if (role == Role.QUICK) QuickKey.of(text) else null
 }
 
 /**
