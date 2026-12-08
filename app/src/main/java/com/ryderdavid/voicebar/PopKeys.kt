@@ -982,12 +982,9 @@ class PopKeys(private val host: Host) {
         val k = keyAt(x, y) ?: return
         if (k.kind != Kind.CHAR && k.kind != Kind.SPACE) return
         commit(k)
+        // a slide types one key and goes back: to the letters for a symbol, to where it began for a digit
         val nonDigit = k.kind == Kind.CHAR && k.label.any { !it.isDigit() }
-        val destination = when {
-            nonDigit && (page == Page.NUMBERS || page == Page.SYMBOLS) -> page
-            nonDigit && from != Page.PAD -> Page.LETTERS
-            else -> from
-        }
+        val destination = if (nonDigit && from != Page.PAD) Page.LETTERS else from
         if (destination != page) {
             page = destination
             build()
@@ -1617,6 +1614,8 @@ class PopKeys(private val host: Host) {
             Kind.SPACE -> {
                 val tap = t?.let { evidence(it, k) }
                 if (tap == null) host.type(" ") else host.typeTap(" ", tap)
+                // as Gboard and iOS do: a space ends the run of symbols, so the next word is letters
+                if (page == Page.NUMBERS || page == Page.SYMBOLS) { page = Page.LETTERS; build() }
             }
             Kind.ENTER -> host.key(Bar.Key.ENTER, false)
             Kind.PAGE -> { page = k.to ?: Page.LETTERS; build() }
@@ -1630,11 +1629,12 @@ class PopKeys(private val host: Host) {
     }
 
     /**
-     * A symbol typed on ?123 or =\< goes straight back to the letters, as one symbol is all most
-     * messages want there. Digits stay, so a number types in one go.
+     * voicebar-o0ik, as Gboard and iOS: ?123 and =\< stay up while you type symbols and digits; an
+     * apostrophe goes back to the letters, since a contraction or possessive carries straight on
+     * ("don't", "Sam's"). Space goes back too (in [commit]).
      */
     private fun backToLetters(typed: String) {
-        if ((page != Page.NUMBERS && page != Page.SYMBOLS) || typed.all { it.isDigit() }) return
+        if ((page != Page.NUMBERS && page != Page.SYMBOLS) || typed !in APOSTROPHES) return
         page = Page.LETTERS
         build()
     }
@@ -2370,6 +2370,8 @@ class PopKeys(private val host: Host) {
 
     companion object {
         private val EMPTY_RECT = RectF()
+        /** Typed on a symbol page, these go back to the letters. */
+        private val APOSTROPHES = setOf("'", "\u2019")
         /** A morph's new keys: the nearest to ABC start at this point of it, the farthest this much later. */
         const val MORPH_DELAY_MIN = 0.03f
         const val MORPH_DELAY_SPREAD = 0.15f

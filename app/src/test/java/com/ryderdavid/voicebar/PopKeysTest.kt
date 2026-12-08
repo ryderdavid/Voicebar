@@ -292,26 +292,26 @@ class PopKeysTest {
         assertEquals(listOf("9"), out)
     }
 
-    @Test fun aHeldSymbolsAlternateAlsoGoesBackToTheLetters() {
+    @Test fun aHeldSymbolsAlternateKeepsTheSymbolPage() {
         tap("?123")
         val (x, y) = center(keys.testKey("!")!!)
         keys.down(0, x, y); elapse(); keys.up(0, x, y)
         assertEquals(listOf("¡"), out)
-        assertEquals(PopKeys.Page.LETTERS, keys.page)
+        assertEquals(PopKeys.Page.NUMBERS, keys.page, "voicebar-o0ik: symbols keep their page, as in Gboard")
     }
 
-    /** A symbol tapped on either symbol page goes straight back to the letters; ABC still does too. */
-    @Test fun aTappedSymbolGoesStraightBackToTheLetters() {
+    /** voicebar-o0ik: a symbol tapped on either symbol page keeps it up; ABC goes back. */
+    @Test fun aTappedSymbolKeepsItsPage() {
         tap("?123")
         tap("$")
-        assertEquals(PopKeys.Page.LETTERS, keys.page)
-        tap("?123"); tap("=\\<")
+        assertEquals(PopKeys.Page.NUMBERS, keys.page)
+        tap("=\\<")
         tap("€")
-        assertEquals(PopKeys.Page.LETTERS, keys.page)
+        assertEquals(PopKeys.Page.SYMBOLS, keys.page)
         tap("?123"); tap(",")
-        assertEquals(PopKeys.Page.LETTERS, keys.page)
+        assertEquals(PopKeys.Page.NUMBERS, keys.page)
         assertEquals(listOf("$", "€", ","), out)
-        tap("?123"); tap("ABC")
+        tap("ABC")
         assertEquals(PopKeys.Page.LETTERS, keys.page)
         tap("a")
         assertEquals(listOf("$", "€", ",", "a"), out)
@@ -1037,6 +1037,22 @@ class PopKeysTest {
         tap("1")
         assertEquals(listOf("1"), out)
         assertEquals(PopKeys.Page.NUMBERS, keys.page)
+    }
+
+    /** voicebar-o0ik: as Gboard and iOS, symbols keep the page up; space and an apostrophe go back to the letters. */
+    @Test fun symbolsKeepTheirPageSpaceAndApostropheGoBack() {
+        tap("?123")
+        tap("("); tap("!"); tap("4")
+        assertEquals(PopKeys.Page.NUMBERS, keys.page, "symbols and digits stay")
+        tapKind(PopKeys.Kind.SPACE)
+        assertEquals(PopKeys.Page.LETTERS, keys.page, "space goes back")
+        tap("?123"); tap("=\\<"); tap("€")
+        assertEquals(PopKeys.Page.SYMBOLS, keys.page)
+        tapKind(PopKeys.Kind.SPACE)
+        assertEquals(PopKeys.Page.LETTERS, keys.page)
+        tap("?123"); tap("'")
+        assertEquals(PopKeys.Page.LETTERS, keys.page, "an apostrophe goes back, for don't and Sam's")
+        assertEquals(listOf("(", "!", "4", " ", "€", " ", "'"), out)
     }
 
     private fun slideFromPageKey(pageKey: String, destination: PopKeys.Page, label: String) {
