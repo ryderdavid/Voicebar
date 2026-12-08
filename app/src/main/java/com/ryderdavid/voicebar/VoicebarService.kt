@@ -1244,11 +1244,15 @@ class VoicebarService : InputMethodService(), Bar.Listener {
         if (!open) pauseHandler.postDelayed(wordModelIdle, WORD_MODEL_IDLE_MS)
     }
 
-    /** Android asks for memory back: the word model goes now if the tap keyboard isn't open. */
+    /**
+     * Android is short of memory: the word model goes now if the tap keyboard isn't open. Not on
+     * TRIM_MEMORY_UI_HIDDEN, which comes every time the keyboard hides or apps switch: then the
+     * minute-long [wordModelIdle] timer decides, so a quick return doesn't reload the model.
+     */
     override fun onTrimMemory(level: Int) {
         super.onTrimMemory(level)
         NativeHeapLog.event("trim_memory.$level")
-        if (level >= android.content.ComponentCallbacks2.TRIM_MEMORY_UI_HIDDEN && !keysOpen && !destroyed)
+        if (level >= android.content.ComponentCallbacks2.TRIM_MEMORY_BACKGROUND && !keysOpen && !destroyed)
             swipeWork.execute { if (!keysOpen) releaseWordModel("Android asked for memory, level $level") }
     }
 

@@ -588,9 +588,9 @@
     <string name="cleanup_problem_title">Last cleanup problem</string>
     <string name="dictation_copied">No text box selected: copied to the clipboard</string>
     <string name="dictation_clip_label">Voicebar dictation</string>
-    <string name="send_needs_service">Can\'t press Send: the Gboard button is off (your message is kept and copied). Tap to turn it back on</string>
-    <string name="way_back_switched_off">Android switched off the Gboard button. Tap to turn it back on</string>
-    <string name="way_back_stopped">The Gboard button stopped running. Tap, then turn it off and on again</string>
+    <string name="send_needs_service">Can\'t press Send: Voicebar is off in Accessibility. Your message is still in the box, and copied. Tap to turn it back on</string>
+    <string name="way_back_switched_off">Android turned Voicebar off in Accessibility (updating Voicebar can do this). Tap to turn it back on</string>
+    <string name="way_back_stopped">Voicebar stopped working in Accessibility. Tap, then turn it off and on again</string>
     <string name="wiz_co_bg">Keep Voicebar running</string>
     <string name="wiz_co_bg_todo">Let it run in the background, so Android doesn\'t stop it to save battery and switch this button off</string>
     <string name="wiz_co_bg_done">Allowed · Android won\'t stop it to save battery</string>
