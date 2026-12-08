@@ -753,7 +753,7 @@
     <string name="group_listening">Listening</string>
     <string name="voice_commands_list_folded">Tap to see what you can say</string>
     <string name="page_experiments">Experiments</string>
-    <string name="page_experiments_summary">Voice isolation tests: VoxLock, saved audio, speaker check</string>
+    <string name="page_experiments_summary">Unfinished options: app color matching, voice isolation</string>
     <string name="color_mode_title">How the bar picks the app\'s color</string>
     <string name="color_mode_edge">Edge</string>
     <string name="color_mode_edge_d">The most common color along a thin line just above the bar. The usual way.</string>
@@ -763,7 +763,7 @@
     <string name="color_mode_median_d">The middle value of each color across the whole screen above the keyboard. Ignores small bright spots.</string>
     <string name="color_mode_mode">Mode</string>
     <string name="color_mode_mode_d">The single most common color on the whole screen above the keyboard.</string>
-    <string name="experiments_footnote">Works in progress. They may change or go away. Color changes show the next time the keyboard opens. The voice ones isolate your voice. They may change or go away.</string>
+    <string name="experiments_footnote">Works in progress. They may change or go away. Color changes show the next time the keyboard opens.</string>
     <string name="quick_keys_count">%1$d of %2$d</string>
     <string name="quick_move_up">Move %1$s up</string>
     <string name="quick_move_down">Move %1$s down</string>

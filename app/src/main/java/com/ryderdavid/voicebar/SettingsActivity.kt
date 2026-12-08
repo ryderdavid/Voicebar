@@ -139,7 +139,7 @@ enum class Page {
     /** Where back goes: the page this one is opened from. */
     val parent: Page get() = when (this) {
         HOME -> HOME
-        VOICEPRINT, EXPERIMENTS -> VOICE
+        VOICEPRINT -> VOICE
         EXTENSION -> EXTENSIONS
         TRY, LOGS, NOTICES -> HELP
         else -> HOME
@@ -184,7 +184,7 @@ fun SettingsApp(setup: SettingsActivity.Setup, refresh: () -> Unit, start: Page 
             Page.BAR -> BarPage(back)
             Page.TYPING -> TypingPage(back)
             Page.GBOARD -> GboardPage(setup, back)
-            Page.VOICE -> VoicePage(setup, refresh, back, openKeys = { page = Page.KEYS }, openExperiments = { page = Page.EXPERIMENTS }) { page = Page.VOICEPRINT }
+            Page.VOICE -> VoicePage(setup, refresh, back, openKeys = { page = Page.KEYS }) { page = Page.VOICEPRINT }
             Page.EXPERIMENTS -> ExperimentsPage(back)
             Page.APPS -> AppsPage(back)
             Page.VOICEPRINT -> VoiceprintPage { page = Page.VOICE }
@@ -273,6 +273,9 @@ private fun HomePage(setup: SettingsActivity.Setup, open: (Page) -> Unit) {
             { NavRow(stringResource(R.string.page_keys), keysSummary(context), FluentIcons.Key, cs.secondaryContainer, cs.onSecondaryContainer) { open(Page.KEYS) } },
             { NavRow(stringResource(R.string.page_dictionary), stringResource(R.string.page_dictionary_summary, com.ryderdavid.voicebar.voice.Dictionary.of(LocalContext.current).all().size), FluentIcons.Spellcheck, cs.secondaryContainer, cs.onSecondaryContainer) { open(Page.DICTIONARY) } },
             { NavRow(stringResource(R.string.page_extensions), extensionsSummary(context), FluentIcons.Extension, cs.secondaryContainer, cs.onSecondaryContainer) { open(Page.EXTENSIONS) } },
+        ))
+        group(rows = listOf(
+            { NavRow(stringResource(R.string.page_experiments), stringResource(R.string.page_experiments_summary), FluentIcons.Science, cs.surfaceContainerHighest, cs.onSurfaceVariant) { open(Page.EXPERIMENTS) } },
         ))
         group(R.string.data_group, listOf(
             {
@@ -647,7 +650,7 @@ private fun InstantListenRow(current: Prefs.InstantListen, onPick: (Prefs.Instan
 /* ---------------------------------------------------------------- voice */
 
 @Composable
-private fun VoicePage(setup: SettingsActivity.Setup, refresh: () -> Unit, onBack: () -> Unit, openKeys: () -> Unit = {}, openExperiments: () -> Unit = {}, openVoiceprint: () -> Unit = {}) {
+private fun VoicePage(setup: SettingsActivity.Setup, refresh: () -> Unit, onBack: () -> Unit, openKeys: () -> Unit = {}, openVoiceprint: () -> Unit = {}) {
     val context = LocalContext.current
     val activity = context as? ComponentActivity
     val cs = MaterialTheme.colorScheme
@@ -730,10 +733,7 @@ private fun VoicePage(setup: SettingsActivity.Setup, refresh: () -> Unit, onBack
                     onClick = { commandsOpen = !commandsOpen },
                 )
             },
-        ))
-        group(rows = listOf({
-            NavRow(stringResource(R.string.page_experiments), stringResource(R.string.page_experiments_summary), FluentIcons.Science, cs.surfaceContainerHighest, cs.onSurfaceVariant, openExperiments)
-        }), footnote = R.string.voice_summary)
+        ), footnote = R.string.voice_summary)
     }
 }
 
