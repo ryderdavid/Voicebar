@@ -6,6 +6,9 @@
     <!-- hold-to-talk dictation: the microphone, streamed to the speech service you add a key for -->
     <uses-permission android:name="android.permission.RECORD_AUDIO" />
     <uses-permission android:name="android.permission.INTERNET" />
+    <!-- voicebar-3629: read once, only the owner's own card (the Me profile), when Import is tapped -->
+    <uses-permission android:name="android.permission.READ_CONTACTS" />
+    <uses-permission android:name="android.permission.READ_PROFILE" />
     <!-- whether there's a working connection: without one, the cleanup runs on the phone (Gemma) and speech on Parakeet -->
     <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
     <!-- one tap in setup to let Voicebar keep running (so Android doesn't stop the Gboard button's service) -->

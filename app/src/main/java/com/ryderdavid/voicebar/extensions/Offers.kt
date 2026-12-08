@@ -11,12 +11,14 @@ class Offers(private val extensions: Extensions, private val lookups: Lookups) {
     data class Field(val app: AppFacts, val kinds: Set<FieldKind>, val before: String, val after: String)
 
     fun of(field: Field): List<Offer> {
-        if (field.kinds.isEmpty() || field.app.browser || field.after.isNotEmpty() || field.before.length > MAX_TYPED) return emptyList()
+        if (field.kinds.isEmpty() || field.after.isNotEmpty() || field.before.length > MAX_TYPED) return emptyList()
         val offers = mutableListOf<Offer>()
         for (entry in extensions.active()) {
             val ext = entry.manifest
             for (s in ext.suggestions) {
                 if (s.fields.none { it in field.kinds }) continue
+                // in a browser the app isn't the site: nothing that depends on the app (settings alone are fine)
+                if (field.app.browser && Template.names(s.text).any { n -> !n.startsWith("setting.") }) continue
                 // everything but the lookups first: an unset setting means no question goes out at all
                 if (Template.names(s.text).any { n -> !n.startsWith("lookup.") && plain(ext, n, field.app).isNullOrBlank() }) continue
                 val used = HashMap<String, String>()

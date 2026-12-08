@@ -42,6 +42,17 @@ class Extensions private constructor(private val context: Context) {
     /** Settings its suggestions need that are still empty: until they're filled in it offers nothing. */
     fun missing(id: String): List<Manifest.Setting> = get(id)?.manifest?.needed.orEmpty().filter { setting(id, it.key).isBlank() }
 
+    /** Whether it has settings and every one is empty (for one whose settings are all optional: nothing to offer yet). */
+    fun blank(id: String): Boolean = get(id)?.manifest?.settings.orEmpty().let { s -> s.isNotEmpty() && s.all { setting(id, it.key).isBlank() } }
+
+    /** Fills the settings marked `"from"` with what the phone's contact card ([card]) has; how many were filled. */
+    fun fillFromCard(id: String, card: Map<String, String>): Int {
+        val m = get(id)?.manifest ?: return 0
+        var n = 0
+        for (s in m.settings) { val v = s.from?.let(card::get) ?: continue; setSetting(id, s.key, v); n++ }
+        return n
+    }
+
     fun setSetting(id: String, key: String, value: String) { prefs.edit().putString("set.$id.$key", value.trim()).apply(); changed() }
 
     /** Called (on any thread) when anything here changes. */

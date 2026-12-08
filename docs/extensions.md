@@ -34,7 +34,7 @@ Or put `plugin.json` in a folder and use Finder's *Compress*: a zip holding one 
 | `name` | yes | Shown in Settings. |
 | `version` | no | Shown in Settings. |
 | `description` | no | One or two sentences, shown in the list and on its page. |
-| `settings` | no | Text values you fill in on its page: `[{ "key": "domain", "label": "Your email domain", "hint": "example.com", "default": "" }]`. Keys are lowercase letters, digits and `_`. |
+| `settings` | no | Text values you fill in on its page: `[{ "key": "domain", "label": "Your email domain", "hint": "example.com", "default": "" }]`. Keys are lowercase letters, digits and `_`. Add `"optional": true` to a setting whose suggestions can just stay hidden while it's empty (it isn't asked for on setup), and `"from"` to let **Import from my contact card** fill it from the phone's own card: one of `name`, `given_name`, `family_name`, `email`, `phone`, `street`, `city`, `region`, `postal_code`, `country`. |
 | `lookups` | no | Values worked out once per app (below). |
 | `suggestions` | yes | What to suggest: `[{ "fields": [...], "text": "template", "copy": false }]`. With `"copy": true`, tapping it also puts it on the clipboard. |
 
@@ -44,10 +44,13 @@ Or put `plugin.json` in a folder and use Finder's *Compress*: a zip holding one 
 
 - `email`: the app marked the box as an email address, or its hint or name mentions email.
 - `username`: its hint or name mentions user, login, sign in or account.
+- `name`, `given_name`, `family_name`: the box is marked as a person's name, or its hint or name says name, first name or last name (not user name, company or card holder).
+- `phone`: a phone number box, or its hint or name says phone, mobile or tel.
+- `street`, `city`, `region`, `postal_code`, `country`: an address box, or its hint or name says street or address, city, state or province, zip or postal code, country.
 - `text`: any other plain text box.
 - `any`: every box above.
 
-Password boxes never get suggestions, and neither do browsers for now (the keyboard only knows it's in a browser, not which site).
+Password boxes never get suggestions. In browsers, only suggestions made from settings alone show: the keyboard only knows it's in a browser, not which site, so anything using `{app.…}` or a lookup is left out.
 
 A suggestion shows while what's typed before the cursor is the start of it (or the box is empty) and nothing follows the cursor. Alone, it takes the whole strip. Only a tap puts it in; Space never does.
 
@@ -91,4 +94,4 @@ While the question is out (three seconds at most) the suggestion waits, so it do
 
 ## Checking your extension
 
-If a zip can't be installed, Settings lists every problem: a missing field, a bad id, a template naming a setting or lookup that doesn't exist. The built-in Reverse-domain email extension is a complete example: `app/src/main/assets/extensions/reverse-domain-email/plugin.json`.
+If a zip can't be installed, Settings lists every problem: a missing field, a bad id, a template naming a setting or lookup that doesn't exist. The built-in extensions are complete examples: Reverse-domain email (`app/src/main/assets/extensions/reverse-domain-email/plugin.json`) uses a lookup; Contact details (`app/src/main/assets/extensions/contact-details/plugin.json`) uses optional settings filled from the contact card.

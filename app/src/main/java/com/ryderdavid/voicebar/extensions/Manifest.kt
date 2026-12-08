@@ -16,7 +16,12 @@ data class Manifest(
     val lookups: Map<String, Lookup>,
     val suggestions: List<Suggestion>,
 ) {
-    data class Setting(val key: String, val label: String, val hint: String, val default: String)
+    /**
+     * [optional]: its suggestions are simply hidden while it's empty, so it isn't asked for on setup.
+     * [from]: the part of the phone's own contact card it can be filled from (one of [ContactCard.FIELDS]).
+     */
+    data class Setting(val key: String, val label: String, val hint: String, val default: String,
+        val optional: Boolean = false, val from: String? = null)
 
     /** A value worked out per app: asked of [model] once ([ask]), checked by [expect], else [fallback]. */
     data class Lookup(val name: String, val ask: String?, val model: String, val expect: Expect, val fallback: String?)
@@ -33,7 +38,10 @@ data class Manifest(
     val asksModel get() = lookups.values.any { it.ask != null }
 
     /** The settings its suggestions can't do without. */
-    val needed get() = settings.filter { s -> suggestions.any { "setting.${s.key}" in Template.names(it.text) } }
+    val needed get() = settings.filter { s -> !s.optional && suggestions.any { "setting.${s.key}" in Template.names(it.text) } }
+
+    /** Whether any setting can be filled from the phone's own contact card. */
+    val fromContactCard get() = settings.any { it.from != null }
 
     class Invalid(val problems: List<String>) : Exception(problems.joinToString("; "))
 
@@ -60,7 +68,10 @@ data class Manifest(
                     val key = s?.optString("key").orEmpty()
                     if (s == null || !KEY.matches(key)) { problems += "settings[$i]: \"key\" must be lowercase letters, digits or _"; continue }
                     if (settings.any { it.key == key }) problems += "settings: \"$key\" appears twice"
-                    settings += Setting(key, s.optString("label").ifBlank { key }, s.optString("hint"), s.optString("default"))
+                    val from = s.optString("from").ifBlank { null }
+                    if (from != null && from !in ContactCard.FIELDS) problems += "settings[$i]: \"from\" must be one of ${ContactCard.FIELDS.joinToString()}"
+                    settings += Setting(key, s.optString("label").ifBlank { key }, s.optString("hint"), s.optString("default"),
+                        s.optBoolean("optional", false), from)
                 }
             }
             val lookups = linkedMapOf<String, Lookup>()

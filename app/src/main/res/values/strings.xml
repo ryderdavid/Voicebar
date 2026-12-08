@@ -754,6 +754,15 @@
     <string name="ext_not_set">Not set</string>
     <string name="ext_save">Save</string>
     <string name="ext_needs">Tap to set up: %1$s</string>
+    <string name="ext_needs_any">Tap to set up</string>
+    <string name="ext_import">Import from my contact card</string>
+    <string name="ext_import_summary">Copies your name, email, phone and address from the phone\'s own card for you, once</string>
+    <string name="ext_import_none">Your contact card has none of these details</string>
+    <string name="ext_import_denied">Without contacts permission, fill the details in by hand</string>
+    <plurals name="ext_imported">
+        <item quantity="one">Copied %1$d detail from your contact card</item>
+        <item quantity="other">Copied %1$d details from your contact card</item>
+    </plurals>
     <string name="ext_not_set_needed">Not set yet. Needed before it suggests anything</string>
     <string name="ext_asks">What it sends</string>
     <string name="ext_asks_summary">Once per app, to %1$s with your key:</string>

@@ -1,0 +1,31 @@
+{
+  "format": 1,
+  "id": "contact-details",
+  "name": "Contact details",
+  "version": "1.0",
+  "description": "In name, email, phone and address boxes, offers your own details. It keeps only your basic contact card: name, email, phone and postal address.",
+  "settings": [
+    { "key": "full_name", "label": "Full name", "hint": "Alex Morgan", "optional": true, "from": "name" },
+    { "key": "first_name", "label": "First name", "hint": "Alex", "optional": true, "from": "given_name" },
+    { "key": "last_name", "label": "Last name", "hint": "Morgan", "optional": true, "from": "family_name" },
+    { "key": "email", "label": "Email", "hint": "alex@example.com", "optional": true, "from": "email" },
+    { "key": "phone", "label": "Phone", "hint": "+1 555 010 0199", "optional": true, "from": "phone" },
+    { "key": "street", "label": "Street address", "hint": "1 Main St, Apt 2", "optional": true, "from": "street" },
+    { "key": "city", "label": "City", "hint": "Springfield", "optional": true, "from": "city" },
+    { "key": "region", "label": "State or region", "hint": "CA", "optional": true, "from": "region" },
+    { "key": "postal_code", "label": "Postal code", "hint": "94016", "optional": true, "from": "postal_code" },
+    { "key": "country", "label": "Country", "hint": "United States", "optional": true, "from": "country" }
+  ],
+  "suggestions": [
+    { "fields": ["name"], "text": "{setting.full_name}" },
+    { "fields": ["given_name"], "text": "{setting.first_name}" },
+    { "fields": ["family_name"], "text": "{setting.last_name}" },
+    { "fields": ["email"], "text": "{setting.email}" },
+    { "fields": ["phone"], "text": "{setting.phone}" },
+    { "fields": ["street"], "text": "{setting.street}" },
+    { "fields": ["city"], "text": "{setting.city}" },
+    { "fields": ["region"], "text": "{setting.region}" },
+    { "fields": ["postal_code"], "text": "{setting.postal_code}" },
+    { "fields": ["country"], "text": "{setting.country}" }
+  ]
+}

@@ -12,6 +12,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.AlternateEmail
 import androidx.compose.material.icons.rounded.Close
+import androidx.compose.material.icons.rounded.ContactPage
 import androidx.compose.material.icons.rounded.Delete
 import androidx.compose.material.icons.rounded.Edit
 import androidx.compose.material.icons.rounded.Extension
@@ -35,6 +36,7 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.unit.dp
 import com.ryderdavid.voicebar.extensions.AppFacts
+import com.ryderdavid.voicebar.extensions.ContactCard
 import com.ryderdavid.voicebar.extensions.Extensions
 import com.ryderdavid.voicebar.extensions.Lookups
 import com.ryderdavid.voicebar.extensions.Manifest
@@ -77,16 +79,20 @@ fun ExtensionsPage(onBack: () -> Unit, open: (String) -> Unit) {
             @Composable {
                 val on = remember(version) { ext.enabled(e.manifest.id) }
                 val missing = remember(version) { ext.missing(e.manifest.id) }
+                val blank = remember(version) { ext.blank(e.manifest.id) }
                 SettingRow(
                     e.manifest.name,
-                    if (on && missing.isNotEmpty()) stringResource(R.string.ext_needs, missing.joinToString { it.label })
-                    else e.manifest.description.ifBlank { null },
+                    when {
+                        on && missing.isNotEmpty() -> stringResource(R.string.ext_needs, missing.joinToString { it.label })
+                        on && blank -> stringResource(R.string.ext_needs_any)
+                        else -> e.manifest.description.ifBlank { null }
+                    },
                     leading = { RowIcon(iconFor(e), cs.primaryContainer, cs.onPrimaryContainer) },
                     trailing = {
                         androidx.compose.material3.Switch(checked = on, onCheckedChange = {
                             ext.setEnabled(e.manifest.id, it); version++
                             // switched on but not set up: straight to where it's set up
-                            if (it && ext.missing(e.manifest.id).isNotEmpty()) open(e.manifest.id)
+                            if (it && (ext.missing(e.manifest.id).isNotEmpty() || ext.blank(e.manifest.id))) open(e.manifest.id)
                         })
                     },
                     onClick = { open(e.manifest.id) },
@@ -113,7 +119,11 @@ fun ExtensionsPage(onBack: () -> Unit, open: (String) -> Unit) {
     }
 }
 
-private fun iconFor(e: Extensions.Entry) = if (e.manifest.id == "reverse-domain-email") Icons.Rounded.AlternateEmail else Icons.Rounded.Extension
+private fun iconFor(e: Extensions.Entry) = when (e.manifest.id) {
+    "reverse-domain-email" -> Icons.Rounded.AlternateEmail
+    "contact-details" -> Icons.Rounded.ContactPage
+    else -> Icons.Rounded.Extension
+}
 
 /** One extension: its switch, description, settings, what it asks a model, what it has kept, removal. */
 @Composable
@@ -128,6 +138,15 @@ fun ExtensionPage(id: String, onBack: () -> Unit) {
     var editingSetting by remember { mutableStateOf<Manifest.Setting?>(null) }
     var editingAnswer by remember { mutableStateOf<Triple<String, String, String>?>(null) }
     var removing by remember { mutableStateOf(false) }
+    fun importCard() {
+        val n = ext.fillFromCard(id, ContactCard.read(context))
+        version++
+        Toast.makeText(context, if (n == 0) context.getString(R.string.ext_import_none)
+            else context.resources.getQuantityString(R.plurals.ext_imported, n, n), Toast.LENGTH_SHORT).show()
+    }
+    val askContacts = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
+        if (granted) importCard() else Toast.makeText(context, R.string.ext_import_denied, Toast.LENGTH_SHORT).show()
+    }
     val keptByLookup = remember(version) { m.lookups.values.associate { l -> l.name to ext.answers(id, l.name).entries.sortedBy { it.key } } }
     SettingsPage(m.name, onBack) {
         group(rows = listOf({
@@ -138,7 +157,16 @@ fun ExtensionPage(id: String, onBack: () -> Unit) {
             Text((entry.readme ?: m.description).trim().replace("`", "").replace("**", ""), style = MaterialTheme.typography.bodyMedium, color = cs.onSurfaceVariant,
                 modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 12.dp))
         }
-        if (m.settings.isNotEmpty()) group(R.string.ext_settings, m.settings.map { s ->
+        // voicebar-3629: settings that can come from the phone's own card, copied once on a tap
+        val importRow: List<@Composable () -> Unit> = if (!m.fromContactCard) emptyList() else listOf({
+            SettingRow(stringResource(R.string.ext_import), stringResource(R.string.ext_import_summary),
+                leading = { RowIcon(Icons.Rounded.ContactPage, cs.primaryContainer, cs.onPrimaryContainer) },
+                onClick = {
+                    if (context.checkSelfPermission(android.Manifest.permission.READ_CONTACTS) == android.content.pm.PackageManager.PERMISSION_GRANTED) importCard()
+                    else askContacts.launch(android.Manifest.permission.READ_CONTACTS)
+                })
+        })
+        if (m.settings.isNotEmpty()) group(R.string.ext_settings, importRow + m.settings.map { s ->
             @Composable {
                 val value = remember(version) { ext.setting(id, s.key) }
                 val needed = s in m.needed
