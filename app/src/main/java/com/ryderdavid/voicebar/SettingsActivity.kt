@@ -820,6 +820,7 @@ private fun CleanupPage(onBack: () -> Unit, openKeys: () -> Unit = {}, openLogs:
             add { SwitchRow(stringResource(R.string.voice_cleanup), stringResource(R.string.voice_cleanup_summary), cleanup, onChange = setCleanup) }
             add { KeysLinkRow(stringResource(if (hasModelKey) R.string.keys_link_cleanup_saved else R.string.keys_link_cleanup_missing), openKeys) }
             add {
+                @Suppress("UNUSED_EXPRESSION") slugVersion
                 ModelDropdownRow(model, enabled = cleanup) { id ->
                     model = id
                     prefs.edit { putString(Prefs.CLEANUP_MODEL, id) }
@@ -827,6 +828,7 @@ private fun CleanupPage(onBack: () -> Unit, openKeys: () -> Unit = {}, openLogs:
             }
             // OpenRouter runs whichever model is named here
             if (model == CleanupModels.OPENROUTER) add {
+                @Suppress("UNUSED_EXPRESSION") slugVersion
                 SettingRow(
                     stringResource(R.string.openrouter_model_title), CleanupModels.openRouterModel(context), enabled = cleanup,
                     leading = { RowIcon(Icons.Rounded.AutoAwesome, cs.surfaceContainerHighest, cs.onSurfaceVariant) },
@@ -984,6 +986,8 @@ private fun KeysPage(onBack: () -> Unit) {
     SettingsPage(stringResource(R.string.page_keys), onBack) {
         group(null, KEYS.map { name ->
             @Composable {
+                // read here, in the row itself: a read up in the page doesn't redraw the list
+                @Suppress("UNUSED_EXPRESSION") keysVersion
                 val saved = Secrets.get(context, name)?.takeIf { it.isNotBlank() }
                 SettingRow(
                     stringResource(title(name)),
