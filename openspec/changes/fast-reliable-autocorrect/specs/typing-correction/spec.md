@@ -54,7 +54,7 @@ The keyboard SHALL honor existing autocorrect-off, sensitive-field, literal-inpu
 #### Scenario: Restricted or literal input
 - **WHEN** a password, URI field, literal search, or disabled-autocorrect field is edited
 - **THEN** the new local correction path does not override the existing prohibition on replacement
-- **AND** NO_SUGGESTIONS fields do not acquire a correction strip or highlight
+- **AND** NO_SUGGESTIONS fields acquire no automatic replacement, pending-correction highlight, or misspelling mark
 
 #### Scenario: Undo after a local correction
 - **WHEN** Space changes `thr` to `the ` and Backspace is pressed immediately
@@ -63,6 +63,31 @@ The keyboard SHALL honor existing autocorrect-off, sensitive-field, literal-inpu
 #### Scenario: Cursor or field changes while context is pending
 - **WHEN** the cursor, selection, text, or input session changes before a contextual result returns
 - **THEN** that obsolete result cannot alter the current editor or suggestion decision
+
+### Requirement: Fields that decline correction still offer words
+A text field that sets `TYPE_TEXT_FLAG_NO_SUGGESTIONS` SHALL still show the suggestion strip (completions, next-word predictions, swipe alternatives), each applied only when tapped. There the keyboard SHALL NOT replace a word by itself, highlight a pending correction, learn typed words, or turn two spaces into a period. Touch decoding that weighs the word being typed SHALL follow the strip.
+
+#### Scenario: Gemini's composer
+- **WHEN** the user types `hel` in a field with inputType `0x2a4001` (`TYPE_CLASS_TEXT | TYPE_TEXT_FLAG_CAP_SENTENCES | TYPE_TEXT_FLAG_MULTI_LINE | TYPE_TEXT_FLAG_NO_SUGGESTIONS | 0x200000`), the shape inferred for the Gemini app's message box
+- **THEN** the strip shows completions of `hel`
+- **AND** typing `lo teh ` leaves `hello teh ` unchanged, and one more space leaves two spaces rather than a period
+- **AND** neither word is added to the learned words
+
+#### Scenario: Search box that sends NO_SUGGESTIONS
+- **WHEN** the user types prose in a search field with inputType `0x2a0001` and the search action
+- **THEN** the strip shows words
+- **AND** conservative prose-search correction keeps its narrower policy and nothing is learned
+
+### Requirement: The strip is hidden only by the field's kind
+The suggestion strip SHALL be hidden only when the field's class is not `TYPE_CLASS_TEXT`, or its variation is a password (`TYPE_TEXT_VARIATION_PASSWORD`, `TYPE_TEXT_VARIATION_WEB_PASSWORD`, `TYPE_TEXT_VARIATION_VISIBLE_PASSWORD`), email address, web email address, filter, person name, postal address or `TYPE_TEXT_VARIATION_URI`. Flags alone SHALL NOT hide it.
+
+#### Scenario: Password that also sends NO_SUGGESTIONS
+- **WHEN** the field is a password, web password or visible-password field, with or without `TYPE_TEXT_FLAG_NO_SUGGESTIONS`
+- **THEN** the strip shows no words
+
+#### Scenario: Ordinary text field
+- **WHEN** the field is `TYPE_CLASS_TEXT` with no variation, with or without `TYPE_TEXT_FLAG_NO_SUGGESTIONS`
+- **THEN** the strip shows words
 
 ### Requirement: Successive spaces accept displayed predictions
 After a word boundary, Space SHALL accept the displayed center next-word prediction when allowed by the current field policy. Without a current displayed prediction, Space SHALL insert an ordinary space without waiting, substituting a stale prediction, or creating a period.

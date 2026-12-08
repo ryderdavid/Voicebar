@@ -15,14 +15,43 @@ class TypingPolicyTest {
     private fun policy(query: String, type: Int = flagged, options: Int = search, on: Boolean = true) =
         TypingPolicy.decide(type, options, query, on) { it.lowercase() in vocabulary }
 
-    @Test fun theActualSearchFlagsAllowProseButKeepDictionaryUiHidden() {
+    @Test fun theActualSearchFlagsAllowProseAndShowTheStripWithoutLearning() {
         assertEquals(0x2a0001, flagged)
         for (s in listOf("were going", "were going to the store", "Were on the plane", "we're going to the store", "how do I find milk?")) {
             val p = policy(s)
             assertEquals(TypingPolicy.Automatic.SEMANTIC_SEARCH, p.automatic, s)
-            assertFalse(p.suggestions, s)
+            assertTrue(p.suggestions, s) // voicebar-u77: NO_SUGGESTIONS no longer hides the strip
             assertFalse(p.learn, s)
+            assertFalse(p.smartPunctuation, s)
         }
+    }
+
+    /**
+     * voicebar-u77: Gemini's composer (a Compose field) sends TYPE_TEXT_FLAG_NO_SUGGESTIONS, as do
+     * web forms with spellcheck off. Gboard still shows its strip there; so does Voicebar, but the
+     * flag keeps its other meaning: nothing is replaced by itself, nothing is learned.
+     */
+    @Test fun noSuggestionsFlagShowsTheStripButNeverCorrectsOrLearns() {
+        val gemini = text or InputType.TYPE_TEXT_FLAG_CAP_SENTENCES or InputType.TYPE_TEXT_FLAG_MULTI_LINE or
+            InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS or 0x200000
+        assertEquals(0x2a4001, gemini)
+        for (options in listOf(0, EditorInfo.IME_ACTION_SEND, EditorInfo.IME_ACTION_DONE or EditorInfo.IME_FLAG_NO_EXTRACT_UI,
+                EditorInfo.IME_FLAG_NO_ENTER_ACTION or EditorInfo.IME_FLAG_NO_FULLSCREEN)) {
+            val p = policy("were going", gemini, options)
+            assertTrue(p.suggestions, "options=0x${Integer.toHexString(options)}")
+            assertEquals(TypingPolicy.Automatic.NONE, p.automatic)
+            assertFalse(p.learn)
+            assertFalse(p.smartPunctuation)
+            assertFalse(p.rechecks(bySwipe = false))
+        }
+        // a password that also says NO_SUGGESTIONS stays hidden
+        for (v in listOf(InputType.TYPE_TEXT_VARIATION_PASSWORD, InputType.TYPE_TEXT_VARIATION_VISIBLE_PASSWORD,
+                InputType.TYPE_TEXT_VARIATION_WEB_PASSWORD)) {
+            assertFalse(policy("were going", text or v or InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS, 0).suggestions)
+        }
+        // an ordinary field keeps everything
+        val plain = policy("were going", text or InputType.TYPE_TEXT_FLAG_MULTI_LINE, 0)
+        assertTrue(plain.suggestions && plain.learn && plain.smartPunctuation)
     }
 
     @Test fun literalAndUncertainQueriesAreNeverRewritten() {
