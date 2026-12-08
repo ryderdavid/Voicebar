@@ -26,31 +26,6 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.rounded.ArrowBack
-import androidx.compose.material.icons.automirrored.rounded.OpenInNew
-import androidx.compose.material.icons.rounded.AccessibilityNew
-import androidx.compose.material.icons.rounded.AutoAwesome
-import androidx.compose.material.icons.rounded.BatteryChargingFull
-import androidx.compose.material.icons.rounded.CheckCircle
-import androidx.compose.material.icons.rounded.ContentPaste
-import androidx.compose.material.icons.rounded.ErrorOutline
-import androidx.compose.material.icons.rounded.GraphicEq
-import androidx.compose.material.icons.rounded.Key
-import androidx.compose.material.icons.rounded.Keyboard
-import androidx.compose.material.icons.rounded.KeyboardReturn
-import androidx.compose.material.icons.rounded.Lock
-import androidx.compose.material.icons.rounded.Mic
-import androidx.compose.material.icons.rounded.MoreVert
-import androidx.compose.material.icons.rounded.Payments
-import androidx.compose.material.icons.rounded.PersonAdd
-import androidx.compose.material.icons.rounded.RecordVoiceOver
-import androidx.compose.material.icons.rounded.Smartphone
-import androidx.compose.material.icons.rounded.Spellcheck
-import androidx.compose.material.icons.rounded.SwapHoriz
-import androidx.compose.material.icons.rounded.TouchApp
-import androidx.compose.material.icons.rounded.Visibility
-import androidx.compose.material.icons.rounded.VisibilityOff
 import androidx.compose.material3.Button
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.FilledTonalButton
@@ -196,7 +171,7 @@ private fun WizardTop(step: WizardStep, actions: WizardActions) {
                 FilledTonalIconButton(
                     onClick = actions::back,
                     colors = IconButtonDefaults.filledTonalIconButtonColors(containerColor = rowColor()),
-                ) { Icon(Icons.AutoMirrored.Rounded.ArrowBack, stringResource(R.string.back)) }
+                ) { Icon(FluentIcons.ArrowBack, stringResource(R.string.back)) }
             }
             Spacer(Modifier.weight(1f))
             if (step.optional) TextButton(onClick = actions::skip) { Text(stringResource(R.string.wiz_skip)) }
@@ -282,7 +257,7 @@ private fun StatusRow(icon: ImageVector, title: String, done: Boolean, todo: Str
         title, if (done) doneText ?: stringResource(R.string.wiz_done) else todo,
         leading = { RowIcon(icon, if (done) cs.primaryContainer else cs.surfaceContainerHighest, if (done) cs.onPrimaryContainer else cs.onSurfaceVariant) },
         trailing = {
-            if (done) Icon(Icons.Rounded.CheckCircle, null, tint = cs.primary, modifier = Modifier.size(28.dp))
+            if (done) Icon(FluentIcons.CheckCircle, null, tint = cs.primary, modifier = Modifier.size(28.dp))
             else Surface(shape = RoundedCornerShape(8.dp), color = cs.surfaceContainerHighest) {
                 Text(stringResource(R.string.wiz_needed), style = MaterialTheme.typography.labelMedium, color = cs.onSurfaceVariant,
                     modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp))
@@ -305,7 +280,7 @@ private fun LazyListScope.welcome() {
         val cs = MaterialTheme.colorScheme
         Column(Modifier.fillMaxWidth().padding(start = 8.dp, end = 8.dp, top = 24.dp, bottom = 28.dp)) {
             Box(Modifier.size(88.dp).clip(RoundedCornerShape(28.dp)).background(cs.primaryContainer), contentAlignment = Alignment.Center) {
-                Icon(Icons.Rounded.GraphicEq, null, tint = cs.onPrimaryContainer, modifier = Modifier.size(48.dp))
+                Icon(FluentIcons.GraphicEq, null, tint = cs.onPrimaryContainer, modifier = Modifier.size(48.dp))
             }
             Spacer(Modifier.height(24.dp))
             Text(stringResource(R.string.wiz_welcome_title), style = MaterialTheme.typography.displaySmall, color = cs.onSurface)
@@ -326,42 +301,42 @@ private fun LazyListScope.welcome() {
         Spacer(Modifier.height(24.dp))
     }
     group(R.string.wiz_welcome_list, listOf(
-        { InfoRow(Icons.Rounded.Keyboard, stringResource(R.string.wiz_w_keyboards), stringResource(R.string.wiz_w_keyboards_body)) },
-        { InfoRow(Icons.Rounded.Mic, stringResource(R.string.wiz_w_mic), stringResource(R.string.wiz_w_mic_body)) },
-        { InfoRow(Icons.Rounded.Key, stringResource(R.string.wiz_w_keys), stringResource(R.string.wiz_w_keys_body)) },
-        { InfoRow(Icons.Rounded.AccessibilityNew, stringResource(R.string.wiz_w_companion), stringResource(R.string.wiz_w_companion_body)) },
+        { InfoRow(FluentIcons.Keyboard, stringResource(R.string.wiz_w_keyboards), stringResource(R.string.wiz_w_keyboards_body)) },
+        { InfoRow(FluentIcons.Mic, stringResource(R.string.wiz_w_mic), stringResource(R.string.wiz_w_mic_body)) },
+        { InfoRow(FluentIcons.Key, stringResource(R.string.wiz_w_keys), stringResource(R.string.wiz_w_keys_body)) },
+        { InfoRow(FluentIcons.AccessibilityNew, stringResource(R.string.wiz_w_companion), stringResource(R.string.wiz_w_companion_body)) },
     ))
     item { Footnote(stringResource(R.string.wiz_welcome_foot)) }
 }
 
 private fun LazyListScope.keyboards(state: WizardState, actions: WizardActions) {
-    hero(Icons.Rounded.Keyboard, R.string.wiz_kb_title, R.string.wiz_kb_body) { MaterialTheme.colorScheme.primaryContainer to MaterialTheme.colorScheme.onPrimaryContainer }
+    hero(FluentIcons.Keyboard, R.string.wiz_kb_title, R.string.wiz_kb_body) { MaterialTheme.colorScheme.primaryContainer to MaterialTheme.colorScheme.onPrimaryContainer }
     group(null, listOf(
-        { StatusRow(Icons.Rounded.GraphicEq, stringResource(R.string.wiz_kb_voicebar), state.setup.enabled, stringResource(R.string.wiz_kb_voicebar_todo), stringResource(R.string.wiz_on)) },
+        { StatusRow(FluentIcons.GraphicEq, stringResource(R.string.wiz_kb_voicebar), state.setup.enabled, stringResource(R.string.wiz_kb_voicebar_todo), stringResource(R.string.wiz_on)) },
         {
             if (!state.gboardInstalled) SettingRow(
                 stringResource(R.string.wiz_kb_gboard), stringResource(R.string.wiz_kb_gboard_missing),
-                leading = { RowIcon(Icons.Rounded.Keyboard, MaterialTheme.colorScheme.errorContainer, MaterialTheme.colorScheme.onErrorContainer) },
+                leading = { RowIcon(FluentIcons.Keyboard, MaterialTheme.colorScheme.errorContainer, MaterialTheme.colorScheme.onErrorContainer) },
                 trailing = { FilledTonalButton(onClick = actions::getGboard) { Text(stringResource(R.string.wiz_get)) } },
-            ) else StatusRow(Icons.Rounded.Keyboard, stringResource(R.string.wiz_kb_gboard), state.setup.gboard, stringResource(R.string.wiz_kb_gboard_todo), stringResource(R.string.wiz_on))
+            ) else StatusRow(FluentIcons.Keyboard, stringResource(R.string.wiz_kb_gboard), state.setup.gboard, stringResource(R.string.wiz_kb_gboard_todo), stringResource(R.string.wiz_on))
         },
     ))
     item { Footnote(stringResource(R.string.wiz_kb_warning)) }
 }
 
 private fun LazyListScope.switchTo(state: WizardState, actions: WizardActions) {
-    hero(Icons.Rounded.SwapHoriz, R.string.wiz_sw_title, R.string.wiz_sw_body) { MaterialTheme.colorScheme.secondaryContainer to MaterialTheme.colorScheme.onSecondaryContainer }
+    hero(FluentIcons.SwapHoriz, R.string.wiz_sw_title, R.string.wiz_sw_body) { MaterialTheme.colorScheme.secondaryContainer to MaterialTheme.colorScheme.onSecondaryContainer }
     group(null, listOf(
-        { StatusRow(Icons.Rounded.GraphicEq, stringResource(R.string.wiz_sw_status), state.setup.current, stringResource(R.string.wiz_sw_todo), stringResource(R.string.wiz_sw_done)) },
-        { InfoRow(Icons.Rounded.SwapHoriz, stringResource(R.string.wiz_sw_tip), stringResource(R.string.wiz_sw_tip_body)) },
+        { StatusRow(FluentIcons.GraphicEq, stringResource(R.string.wiz_sw_status), state.setup.current, stringResource(R.string.wiz_sw_todo), stringResource(R.string.wiz_sw_done)) },
+        { InfoRow(FluentIcons.SwapHoriz, stringResource(R.string.wiz_sw_tip), stringResource(R.string.wiz_sw_tip_body)) },
     ))
 }
 
 private fun LazyListScope.mic(state: WizardState, actions: WizardActions) {
-    hero(Icons.Rounded.Mic, R.string.wiz_mic_title, R.string.wiz_mic_body) { MaterialTheme.colorScheme.tertiaryContainer to MaterialTheme.colorScheme.onTertiaryContainer }
+    hero(FluentIcons.Mic, R.string.wiz_mic_title, R.string.wiz_mic_body) { MaterialTheme.colorScheme.tertiaryContainer to MaterialTheme.colorScheme.onTertiaryContainer }
     group(null, listOf(
-        { StatusRow(Icons.Rounded.Mic, stringResource(R.string.voice_mic_title), state.setup.mic, stringResource(R.string.wiz_mic_todo), stringResource(R.string.wiz_allowed)) },
-        { InfoRow(Icons.Rounded.RecordVoiceOver, stringResource(R.string.wiz_mic_when), stringResource(R.string.wiz_mic_when_body)) },
+        { StatusRow(FluentIcons.Mic, stringResource(R.string.voice_mic_title), state.setup.mic, stringResource(R.string.wiz_mic_todo), stringResource(R.string.wiz_allowed)) },
+        { InfoRow(FluentIcons.RecordVoiceOver, stringResource(R.string.wiz_mic_when), stringResource(R.string.wiz_mic_when_body)) },
     ))
 }
 
@@ -378,7 +353,7 @@ private fun LazyListScope.keyPage(
             SettingRow(
                 stringResource(link.title), stringResource(link.body),
                 leading = { RowIcon(link.icon, cs.primaryContainer, cs.onPrimaryContainer) },
-                trailing = { Icon(Icons.AutoMirrored.Rounded.OpenInNew, stringResource(R.string.wiz_opens_browser), tint = cs.onSurfaceVariant, modifier = Modifier.size(20.dp)) },
+                trailing = { Icon(FluentIcons.OpenInNew, stringResource(R.string.wiz_opens_browser), tint = cs.onSurfaceVariant, modifier = Modifier.size(20.dp)) },
                 onClick = { actions.openUrl(link.url) },
             )
         }
@@ -401,10 +376,10 @@ private fun ParakeetRow(dl: com.ryderdavid.voicebar.voice.ModelPack.State, actio
                 is com.ryderdavid.voicebar.voice.ModelPack.State.Failed -> dl.why
                 com.ryderdavid.voicebar.voice.ModelPack.State.Idle -> stringResource(R.string.engine_parakeet_summary, mb)
             },
-            leading = { RowIcon(Icons.Rounded.Smartphone, cs.primaryContainer, cs.onPrimaryContainer) },
+            leading = { RowIcon(FluentIcons.Smartphone, cs.primaryContainer, cs.onPrimaryContainer) },
             trailing = {
                 when (dl) {
-                    com.ryderdavid.voicebar.voice.ModelPack.State.Ready -> Icon(Icons.Rounded.CheckCircle, null, tint = cs.primary, modifier = Modifier.size(28.dp))
+                    com.ryderdavid.voicebar.voice.ModelPack.State.Ready -> Icon(FluentIcons.CheckCircle, null, tint = cs.primary, modifier = Modifier.size(28.dp))
                     is com.ryderdavid.voicebar.voice.ModelPack.State.Downloading, com.ryderdavid.voicebar.voice.ModelPack.State.Checking ->
                         CircularProgressIndicator(
                             progress = { if (dl is com.ryderdavid.voicebar.voice.ModelPack.State.Downloading) (dl.done.toFloat() / dl.total).coerceIn(0f, 1f) else 1f },
@@ -438,9 +413,9 @@ private fun KeyInput(field: KeyField, hint: Int, onText: (String) -> Unit, onPas
             trailingIcon = {
                 Row {
                     if (field.text.isNotEmpty()) IconButton(onClick = { shown = !shown }) {
-                        Icon(if (shown) Icons.Rounded.VisibilityOff else Icons.Rounded.Visibility, stringResource(R.string.wiz_show_key))
+                        Icon(if (shown) FluentIcons.VisibilityOff else FluentIcons.Visibility, stringResource(R.string.wiz_show_key))
                     }
-                    IconButton(onClick = onPaste) { Icon(Icons.Rounded.ContentPaste, stringResource(R.string.wiz_paste)) }
+                    IconButton(onClick = onPaste) { Icon(FluentIcons.ContentPaste, stringResource(R.string.wiz_paste)) }
                 }
             },
             modifier = Modifier.fillMaxWidth(),
@@ -454,12 +429,12 @@ private fun KeyInput(field: KeyField, hint: Int, onText: (String) -> Unit, onPas
                     Text(stringResource(R.string.wiz_key_checking), style = MaterialTheme.typography.bodyMedium, color = cs.onSurfaceVariant)
                 }
                 KeyCheck.OK -> {
-                    Icon(Icons.Rounded.CheckCircle, null, tint = cs.primary, modifier = Modifier.size(18.dp))
+                    Icon(FluentIcons.CheckCircle, null, tint = cs.primary, modifier = Modifier.size(18.dp))
                     Spacer(Modifier.width(8.dp))
                     Text(field.message ?: stringResource(R.string.wiz_key_ok), style = MaterialTheme.typography.bodyMedium, color = cs.primary)
                 }
                 KeyCheck.BAD -> {
-                    Icon(Icons.Rounded.ErrorOutline, null, tint = cs.error, modifier = Modifier.size(18.dp))
+                    Icon(FluentIcons.ErrorOutline, null, tint = cs.error, modifier = Modifier.size(18.dp))
                     Spacer(Modifier.width(8.dp))
                     Text(field.message ?: stringResource(R.string.wiz_key_bad), style = MaterialTheme.typography.bodyMedium, color = cs.error)
                 }
@@ -473,17 +448,17 @@ private fun KeyInput(field: KeyField, hint: Int, onText: (String) -> Unit, onPas
 }
 
 private fun LazyListScope.speech(state: WizardState, actions: WizardActions) {
-    hero(Icons.Rounded.GraphicEq, R.string.wiz_sp_title, R.string.wiz_sp_body) { MaterialTheme.colorScheme.tertiaryContainer to MaterialTheme.colorScheme.onTertiaryContainer }
+    hero(FluentIcons.GraphicEq, R.string.wiz_sp_title, R.string.wiz_sp_body) { MaterialTheme.colorScheme.tertiaryContainer to MaterialTheme.colorScheme.onTertiaryContainer }
     keyPage(state.eleven, WizardActions.Key.ELEVENLABS, actions, listOf(
-        KeyLink(Icons.Rounded.PersonAdd, R.string.wiz_sp_signup, R.string.wiz_sp_signup_body, ELEVENLABS_SIGNUP_URL),
-        KeyLink(Icons.Rounded.Key, R.string.wiz_sp_get, R.string.wiz_sp_steps, ELEVENLABS_KEYS_URL),
+        KeyLink(FluentIcons.PersonAdd, R.string.wiz_sp_signup, R.string.wiz_sp_signup_body, ELEVENLABS_SIGNUP_URL),
+        KeyLink(FluentIcons.Key, R.string.wiz_sp_get, R.string.wiz_sp_steps, ELEVENLABS_KEYS_URL),
     ), R.string.wiz_sp_hint, R.string.wiz_sp_foot)
     group(R.string.wiz_sp_local_header, listOf({ ParakeetRow(state.parakeet, actions) }))
     item { Footnote(stringResource(R.string.wiz_sp_local_foot)) }
 }
 
 private fun LazyListScope.cleanup(state: WizardState, actions: WizardActions) {
-    hero(Icons.Rounded.AutoAwesome, R.string.wiz_cl_title, R.string.wiz_cl_body) { MaterialTheme.colorScheme.primaryContainer to MaterialTheme.colorScheme.onPrimaryContainer }
+    hero(FluentIcons.AutoAwesome, R.string.wiz_cl_title, R.string.wiz_cl_body) { MaterialTheme.colorScheme.primaryContainer to MaterialTheme.colorScheme.onPrimaryContainer }
     item {
         // what cleanup does, in one example
         val cs = MaterialTheme.colorScheme
@@ -499,25 +474,25 @@ private fun LazyListScope.cleanup(state: WizardState, actions: WizardActions) {
         Spacer(Modifier.height(16.dp))
     }
     keyPage(state.claude, WizardActions.Key.ANTHROPIC, actions, listOf(
-        KeyLink(Icons.Rounded.PersonAdd, R.string.wiz_cl_signup, R.string.wiz_cl_signup_body, ANTHROPIC_SIGNUP_URL),
-        KeyLink(Icons.Rounded.Payments, R.string.wiz_cl_credits, R.string.wiz_cl_credits_body, ANTHROPIC_BILLING_URL),
-        KeyLink(Icons.Rounded.Key, R.string.wiz_cl_get, R.string.wiz_cl_steps, ANTHROPIC_KEYS_URL),
+        KeyLink(FluentIcons.PersonAdd, R.string.wiz_cl_signup, R.string.wiz_cl_signup_body, ANTHROPIC_SIGNUP_URL),
+        KeyLink(FluentIcons.Payments, R.string.wiz_cl_credits, R.string.wiz_cl_credits_body, ANTHROPIC_BILLING_URL),
+        KeyLink(FluentIcons.Key, R.string.wiz_cl_get, R.string.wiz_cl_steps, ANTHROPIC_KEYS_URL),
     ), R.string.wiz_cl_hint, R.string.wiz_cl_foot)
 }
 
 private fun LazyListScope.companion(state: WizardState, actions: WizardActions) {
-    hero(Icons.Rounded.AccessibilityNew, R.string.wiz_co_title, R.string.wiz_co_body) { MaterialTheme.colorScheme.secondaryContainer to MaterialTheme.colorScheme.onSecondaryContainer }
+    hero(FluentIcons.AccessibilityNew, R.string.wiz_co_title, R.string.wiz_co_body) { MaterialTheme.colorScheme.secondaryContainer to MaterialTheme.colorScheme.onSecondaryContainer }
     group(null, listOf(
-        { StatusRow(Icons.Rounded.AccessibilityNew, stringResource(R.string.wiz_co_status), state.setup.gboardBubble, stringResource(R.string.wiz_co_todo), stringResource(R.string.wiz_on)) },
+        { StatusRow(FluentIcons.AccessibilityNew, stringResource(R.string.wiz_co_status), state.setup.gboardBubble, stringResource(R.string.wiz_co_todo), stringResource(R.string.wiz_on)) },
         {
             // so Android doesn't stop it (and switch the button off) to save battery
             val cs = MaterialTheme.colorScheme
             val done = state.setup.unrestricted
             SettingRow(
                 stringResource(R.string.wiz_co_bg), stringResource(if (done) R.string.wiz_co_bg_done else R.string.wiz_co_bg_todo),
-                leading = { RowIcon(Icons.Rounded.BatteryChargingFull, if (done) cs.primaryContainer else cs.surfaceContainerHighest, if (done) cs.onPrimaryContainer else cs.onSurfaceVariant) },
+                leading = { RowIcon(FluentIcons.BatteryChargingFull, if (done) cs.primaryContainer else cs.surfaceContainerHighest, if (done) cs.onPrimaryContainer else cs.onSurfaceVariant) },
                 trailing = {
-                    if (done) Icon(Icons.Rounded.CheckCircle, null, tint = cs.primary, modifier = Modifier.size(28.dp))
+                    if (done) Icon(FluentIcons.CheckCircle, null, tint = cs.primary, modifier = Modifier.size(28.dp))
                     else FilledTonalButton(onClick = actions::allowBackground) { Text(stringResource(R.string.wiz_co_bg_allow)) }
                 },
                 onClick = if (done) null else actions::allowBackground,
@@ -532,7 +507,7 @@ private fun LazyListScope.companion(state: WizardState, actions: WizardActions) 
                 Text(stringResource(R.string.wiz_co_restricted_title), style = MaterialTheme.typography.titleMedium)
                 Text(stringResource(R.string.wiz_co_restricted_body), style = MaterialTheme.typography.bodyMedium)
                 RestrictedStep(1, stringResource(R.string.wiz_co_r1), null)
-                RestrictedStep(2, stringResource(R.string.wiz_co_r2), Icons.Rounded.MoreVert)
+                RestrictedStep(2, stringResource(R.string.wiz_co_r2), FluentIcons.MoreVert)
                 RestrictedStep(3, stringResource(R.string.wiz_co_r3), null)
                 FilledTonalButton(onClick = actions::openAppInfo) { Text(stringResource(R.string.wiz_co_app_info)) }
             }
@@ -540,8 +515,8 @@ private fun LazyListScope.companion(state: WizardState, actions: WizardActions) 
         Spacer(Modifier.height(24.dp))
     }
     group(R.string.wiz_co_gets, listOf(
-        { InfoRow(Icons.Rounded.KeyboardReturn, stringResource(R.string.wiz_co_back), stringResource(R.string.wiz_co_back_body)) },
-        { InfoRow(Icons.Rounded.Spellcheck, stringResource(R.string.wiz_co_names), stringResource(R.string.wiz_co_names_body)) },
+        { InfoRow(FluentIcons.KeyboardReturn, stringResource(R.string.wiz_co_back), stringResource(R.string.wiz_co_back_body)) },
+        { InfoRow(FluentIcons.Spellcheck, stringResource(R.string.wiz_co_names), stringResource(R.string.wiz_co_names_body)) },
     ))
     item { Footnote(stringResource(R.string.wiz_co_foot)) }
 }
@@ -564,7 +539,7 @@ private fun LazyListScope.allSet(state: WizardState, actions: WizardActions) {
         val cs = MaterialTheme.colorScheme
         Column(Modifier.fillMaxWidth().padding(start = 8.dp, end = 8.dp, top = 24.dp, bottom = 24.dp)) {
             Box(Modifier.size(88.dp).clip(RoundedCornerShape(28.dp)).background(cs.primaryContainer), contentAlignment = Alignment.Center) {
-                Icon(Icons.Rounded.CheckCircle, null, tint = cs.onPrimaryContainer, modifier = Modifier.size(48.dp))
+                Icon(FluentIcons.CheckCircle, null, tint = cs.onPrimaryContainer, modifier = Modifier.size(48.dp))
             }
             Spacer(Modifier.height(24.dp))
             Text(stringResource(R.string.wiz_done_title), style = MaterialTheme.typography.displaySmall, color = cs.onSurface)
@@ -573,12 +548,12 @@ private fun LazyListScope.allSet(state: WizardState, actions: WizardActions) {
         }
     }
     val rows: List<Triple<WizardStep, ImageVector, Int>> = listOf(
-        Triple(WizardStep.KEYBOARDS, Icons.Rounded.Keyboard, R.string.wiz_sum_keyboards),
-        Triple(WizardStep.SWITCH, Icons.Rounded.SwapHoriz, R.string.wiz_sum_switch),
-        Triple(WizardStep.MIC, Icons.Rounded.Mic, R.string.wiz_sum_mic),
-        Triple(WizardStep.SPEECH, Icons.Rounded.GraphicEq, R.string.wiz_sum_speech),
-        Triple(WizardStep.CLEANUP, Icons.Rounded.AutoAwesome, R.string.wiz_sum_cleanup),
-        Triple(WizardStep.COMPANION, Icons.Rounded.AccessibilityNew, R.string.wiz_sum_companion),
+        Triple(WizardStep.KEYBOARDS, FluentIcons.Keyboard, R.string.wiz_sum_keyboards),
+        Triple(WizardStep.SWITCH, FluentIcons.SwapHoriz, R.string.wiz_sum_switch),
+        Triple(WizardStep.MIC, FluentIcons.Mic, R.string.wiz_sum_mic),
+        Triple(WizardStep.SPEECH, FluentIcons.GraphicEq, R.string.wiz_sum_speech),
+        Triple(WizardStep.CLEANUP, FluentIcons.AutoAwesome, R.string.wiz_sum_cleanup),
+        Triple(WizardStep.COMPANION, FluentIcons.AccessibilityNew, R.string.wiz_sum_companion),
     )
     group(null, rows.map { (step, icon, title) ->
         @Composable {
@@ -589,7 +564,7 @@ private fun LazyListScope.allSet(state: WizardState, actions: WizardActions) {
                 stringResource(when { done -> R.string.wiz_done; step.optional -> R.string.wiz_skipped_later; else -> R.string.wiz_not_yet }),
                 leading = { RowIcon(icon, if (done) cs.primaryContainer else cs.surfaceContainerHighest, if (done) cs.onPrimaryContainer else cs.onSurfaceVariant) },
                 trailing = {
-                    if (done) Icon(Icons.Rounded.CheckCircle, null, tint = cs.primary, modifier = Modifier.size(28.dp))
+                    if (done) Icon(FluentIcons.CheckCircle, null, tint = cs.primary, modifier = Modifier.size(28.dp))
                     else TextButton(onClick = { actions.goTo(step) }) { Text(stringResource(R.string.wiz_set_up)) }
                 },
             )

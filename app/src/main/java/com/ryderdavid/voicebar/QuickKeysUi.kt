@@ -17,10 +17,6 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material.icons.Icons as MaterialIcons
-import androidx.compose.material.icons.rounded.Add
-import androidx.compose.material.icons.rounded.Close
-import androidx.compose.material.icons.rounded.DragHandle
 import androidx.compose.material3.AssistChip
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -138,14 +134,14 @@ private fun QuickKeyOrder(keys: List<QuickKey>, enabled: Boolean, onChange: (Lis
             ) {
                 Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(start = 8.dp)) {
                     Box(handle.size(40.dp), contentAlignment = Alignment.Center) {
-                        Icon(MaterialIcons.Rounded.DragHandle, null, tint = cs.onSurfaceVariant)
+                        Icon(FluentIcons.DragHandle, null, tint = cs.onSurfaceVariant)
                     }
                     Spacer(Modifier.width(4.dp))
                     QuickGlyph(k, cs.onSurface.toArgb())
                     Spacer(Modifier.width(16.dp))
                     Text(stringResource(k.label), style = MaterialTheme.typography.bodyLarge, color = cs.onSurface, modifier = Modifier.weight(1f))
                     IconButton(onClick = { onChange(live - k) }, enabled = enabled) {
-                        Icon(MaterialIcons.Rounded.Close, stringResource(R.string.quick_remove, stringResource(k.label)), tint = cs.onSurfaceVariant)
+                        Icon(FluentIcons.Close, stringResource(R.string.quick_remove, stringResource(k.label)), tint = cs.onSurfaceVariant)
                     }
                 }
             }
@@ -167,7 +163,7 @@ private fun QuickKeyAdd(rest: List<QuickKey>, full: Boolean, enabled: Boolean, o
                     onClick = { onAdd(k) },
                     enabled = enabled && !full,
                     label = { Text(stringResource(k.label)) },
-                    leadingIcon = { Icon(MaterialIcons.Rounded.Add, null, Modifier.size(18.dp)) },
+                    leadingIcon = { Icon(FluentIcons.Add, null, Modifier.size(18.dp)) },
                 )
             }
         }

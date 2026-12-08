@@ -21,11 +21,6 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.rounded.ArrowBack
-import androidx.compose.material.icons.rounded.Check
-import androidx.compose.material.icons.rounded.ChevronRight
-import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilledTonalIconButton
 import androidx.compose.material3.Icon
@@ -125,7 +120,7 @@ fun SettingsPage(title: String, onBack: (() -> Unit)?, content: LazyListScope.()
                             onClick = onBack,
                             modifier = Modifier.padding(start = 8.dp),
                             colors = IconButtonDefaults.filledTonalIconButtonColors(containerColor = rowColor()),
-                        ) { Icon(Icons.AutoMirrored.Rounded.ArrowBack, stringResource(R.string.back)) }
+                        ) { Icon(FluentIcons.ArrowBack, stringResource(R.string.back)) }
                     }
                 },
                 colors = TopAppBarDefaults.largeTopAppBarColors(
@@ -248,7 +243,7 @@ fun NavRow(title: String, summary: String?, icon: ImageVector, container: Color,
     SettingRow(
         title, summary,
         leading = { RowIcon(icon, container, content) },
-        trailing = { Icon(Icons.Rounded.ChevronRight, null, tint = MaterialTheme.colorScheme.onSurfaceVariant) },
+        trailing = { Icon(FluentIcons.ChevronRight, null, tint = MaterialTheme.colorScheme.onSurfaceVariant) },
         onClick = onClick,
     )
 
@@ -264,7 +259,7 @@ fun SwitchRow(title: String, summary: String?, checked: Boolean, enabled: Boolea
                 enabled = enabled,
                 thumbContent = {
                     Icon(
-                        if (checked) Icons.Rounded.Check else Icons.Rounded.Close, null,
+                        if (checked) FluentIcons.Check else FluentIcons.Close, null,
                         modifier = Modifier.size(SwitchDefaults.IconSize),
                     )
                 },

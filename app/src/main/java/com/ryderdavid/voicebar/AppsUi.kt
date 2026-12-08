@@ -14,10 +14,6 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.rounded.Close
-import androidx.compose.material.icons.rounded.RestartAlt
-import androidx.compose.material.icons.rounded.Search
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Checkbox
 import androidx.compose.material3.Icon
@@ -125,8 +121,8 @@ fun AppsPage(onBack: () -> Unit) {
                 value = query,
                 onValueChange = { query = it },
                 placeholder = { Text(stringResource(R.string.apps_search)) },
-                leadingIcon = { Icon(Icons.Rounded.Search, null) },
-                trailingIcon = { if (query.isNotEmpty()) IconButton(onClick = { query = "" }) { Icon(Icons.Rounded.Close, stringResource(R.string.apps_search_clear)) } },
+                leadingIcon = { Icon(FluentIcons.Search, null) },
+                trailingIcon = { if (query.isNotEmpty()) IconButton(onClick = { query = "" }) { Icon(FluentIcons.Close, stringResource(R.string.apps_search_clear)) } },
                 singleLine = true,
                 shape = RoundedCornerShape(28.dp),
                 colors = TextFieldDefaults.colors(
@@ -187,7 +183,7 @@ fun AppsPage(onBack: () -> Unit) {
             val cs = MaterialTheme.colorScheme
             SettingRow(
                 stringResource(R.string.apps_reset), stringResource(R.string.apps_reset_summary),
-                leading = { RowIcon(Icons.Rounded.RestartAlt, cs.surfaceContainerHighest, cs.onSurfaceVariant) },
+                leading = { RowIcon(FluentIcons.RestartAlt, cs.surfaceContainerHighest, cs.onSurfaceVariant) },
                 onClick = { AppModes.clearAll(prefs); version++ },
             )
         }), footnote = R.string.apps_footnote)

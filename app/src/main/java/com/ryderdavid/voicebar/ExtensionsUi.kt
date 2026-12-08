@@ -8,16 +8,6 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.rounded.Add
-import androidx.compose.material.icons.rounded.AlternateEmail
-import androidx.compose.material.icons.rounded.Close
-import androidx.compose.material.icons.rounded.ContactPage
-import androidx.compose.material.icons.rounded.Delete
-import androidx.compose.material.icons.rounded.Edit
-import androidx.compose.material.icons.rounded.Extension
-import androidx.compose.material.icons.rounded.Lock
-import androidx.compose.material.icons.rounded.Password
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -104,7 +94,7 @@ fun ExtensionsPage(onBack: () -> Unit, open: (String) -> Unit) {
         group(R.string.ext_installed, rows(all.filter { !it.builtIn }) + listOf<@Composable () -> Unit>({
             SettingRow(
                 stringResource(R.string.ext_add), stringResource(R.string.ext_add_summary),
-                leading = { RowIcon(Icons.Rounded.Add, cs.secondaryContainer, cs.onSecondaryContainer) },
+                leading = { RowIcon(FluentIcons.Add, cs.secondaryContainer, cs.onSecondaryContainer) },
                 onClick = { pick.launch(arrayOf("application/zip", "application/x-zip-compressed", "application/octet-stream")) },
             )
         }), footnote = R.string.ext_footnote)
@@ -120,10 +110,10 @@ fun ExtensionsPage(onBack: () -> Unit, open: (String) -> Unit) {
 }
 
 private fun iconFor(e: Extensions.Entry) = when (e.manifest.id) {
-    "reverse-domain-email" -> Icons.Rounded.AlternateEmail
-    "contact-details" -> Icons.Rounded.ContactPage
-    "inline-autofill" -> Icons.Rounded.Password
-    else -> Icons.Rounded.Extension
+    "reverse-domain-email" -> FluentIcons.AlternateEmail
+    "contact-details" -> FluentIcons.ContactPage
+    "inline-autofill" -> FluentIcons.Password
+    else -> FluentIcons.Extension
 }
 
 /** One extension: its switch, description, settings, what it asks a model, what it has kept, removal. */
@@ -161,7 +151,7 @@ fun ExtensionPage(id: String, onBack: () -> Unit) {
         // voicebar-3629: settings that can come from the phone's own card, copied once on a tap
         val importRow: List<@Composable () -> Unit> = if (!m.fromContactCard) emptyList() else listOf({
             SettingRow(stringResource(R.string.ext_import), stringResource(R.string.ext_import_summary),
-                leading = { RowIcon(Icons.Rounded.ContactPage, cs.primaryContainer, cs.onPrimaryContainer) },
+                leading = { RowIcon(FluentIcons.ContactPage, cs.primaryContainer, cs.onPrimaryContainer) },
                 onClick = {
                     if (context.checkSelfPermission(android.Manifest.permission.READ_CONTACTS) == android.content.pm.PackageManager.PERMISSION_GRANTED) importCard()
                     else askContacts.launch(android.Manifest.permission.READ_CONTACTS)
@@ -172,7 +162,7 @@ fun ExtensionPage(id: String, onBack: () -> Unit) {
                 val value = remember(version) { ext.setting(id, s.key) }
                 val needed = s in m.needed
                 SettingRow(s.label, value.ifBlank { stringResource(if (needed) R.string.ext_not_set_needed else R.string.ext_not_set) },
-                    leading = { RowIcon(Icons.Rounded.Edit, cs.secondaryContainer, cs.onSecondaryContainer) },
+                    leading = { RowIcon(FluentIcons.Edit, cs.secondaryContainer, cs.onSecondaryContainer) },
                     onClick = { editingSetting = s })
             }
         })
@@ -200,10 +190,10 @@ fun ExtensionPage(id: String, onBack: () -> Unit) {
                         else -> R.string.ext_from_model
                     })
                     SettingRow("$name: ${a.value}", "$app · $how",
-                        leading = { RowIcon(if (a.locked) Icons.Rounded.Lock else Icons.Rounded.Extension, cs.surfaceContainerHighest, cs.onSurfaceVariant) },
+                        leading = { RowIcon(if (a.locked) FluentIcons.Lock else FluentIcons.Extension, cs.surfaceContainerHighest, cs.onSurfaceVariant) },
                         trailing = {
                             IconButton(onClick = { ext.forget(id, l.name, app); version++ }) {
-                                Icon(Icons.Rounded.Close, stringResource(R.string.ext_forget), tint = cs.onSurfaceVariant)
+                                Icon(FluentIcons.Close, stringResource(R.string.ext_forget), tint = cs.onSurfaceVariant)
                             }
                         },
                         onClick = { editingAnswer = Triple(l.name, app, a.value) })
@@ -212,7 +202,7 @@ fun ExtensionPage(id: String, onBack: () -> Unit) {
         }
         if (!entry.builtIn) group(rows = listOf({
             SettingRow(stringResource(R.string.ext_remove), null,
-                leading = { RowIcon(Icons.Rounded.Delete, cs.errorContainer, cs.onErrorContainer) },
+                leading = { RowIcon(FluentIcons.Delete, cs.errorContainer, cs.onErrorContainer) },
                 onClick = { removing = true })
         }))
     }

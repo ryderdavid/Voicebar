@@ -15,8 +15,6 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.rounded.DeleteSweep
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.SegmentedButton
@@ -174,14 +172,14 @@ internal fun CostTrackingPage(onBack: () -> Unit) {
         } + listOf<@Composable () -> Unit>({
             SettingRow(
                 stringResource(R.string.perf_clear),
-                leading = { RowIcon(Icons.Rounded.DeleteSweep, cs.surfaceContainerHighest, cs.onSurfaceVariant) },
+                leading = { RowIcon(FluentIcons.DeleteSweep, cs.surfaceContainerHighest, cs.onSurfaceVariant) },
                 onClick = { confirmClearPerf = true },
             )
         }), footnote = R.string.perf_footnote)
         group(rows = listOf({
             SettingRow(
                 stringResource(R.string.usage_clear),
-                leading = { RowIcon(Icons.Rounded.DeleteSweep, cs.surfaceContainerHighest, cs.onSurfaceVariant) },
+                leading = { RowIcon(FluentIcons.DeleteSweep, cs.surfaceContainerHighest, cs.onSurfaceVariant) },
                 onClick = { confirmClear = true },
             )
         }))

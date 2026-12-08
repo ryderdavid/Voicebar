@@ -6,8 +6,6 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.rounded.PhoneAndroid
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.LinearProgressIndicator
@@ -89,7 +87,7 @@ fun LocalCleanupRows(enabled: Boolean): List<@Composable () -> Unit> {
                         ModelPack.State.Idle -> stringResource(R.string.local_cleanup_summary, mb)
                     },
                     enabled = enabled,
-                    leading = { RowIcon(Icons.Rounded.PhoneAndroid, cs.surfaceContainerHighest, cs.onSurfaceVariant) },
+                    leading = { RowIcon(FluentIcons.PhoneAndroid, cs.surfaceContainerHighest, cs.onSurfaceVariant) },
                     trailing = {
                         when (dl) {
                             ModelPack.State.Ready -> {}

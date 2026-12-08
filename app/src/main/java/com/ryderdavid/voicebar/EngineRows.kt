@@ -6,9 +6,6 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.rounded.Cloud
-import androidx.compose.material.icons.rounded.Smartphone
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.LinearProgressIndicator
@@ -57,7 +54,7 @@ fun EngineRows(): List<@Composable () -> Unit> {
         {
             SettingRow(
                 stringResource(R.string.engine_eleven), stringResource(R.string.engine_eleven_summary),
-                leading = { RowIcon(Icons.Rounded.Cloud, cs.tertiaryContainer, cs.onTertiaryContainer) },
+                leading = { RowIcon(FluentIcons.Cloud, cs.tertiaryContainer, cs.onTertiaryContainer) },
                 trailing = { RadioButton(selected = engine == Prefs.ENGINE_ELEVENLABS, onClick = null) },
                 onClick = { choose(Prefs.ENGINE_ELEVENLABS) }, role = Role.RadioButton,
             )
@@ -74,7 +71,7 @@ fun EngineRows(): List<@Composable () -> Unit> {
                         is com.ryderdavid.voicebar.voice.ModelPack.State.Failed -> dl.why
                         com.ryderdavid.voicebar.voice.ModelPack.State.Idle -> stringResource(R.string.engine_parakeet_summary, mb)
                     },
-                    leading = { RowIcon(Icons.Rounded.Smartphone, cs.primaryContainer, cs.onPrimaryContainer) },
+                    leading = { RowIcon(FluentIcons.Smartphone, cs.primaryContainer, cs.onPrimaryContainer) },
                     trailing = {
                         when (dl) {
                             com.ryderdavid.voicebar.voice.ModelPack.State.Ready -> RadioButton(selected = engine == Prefs.ENGINE_PARAKEET, onClick = null)

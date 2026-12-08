@@ -37,49 +37,7 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.rounded.Backspace
-import androidx.compose.material.icons.automirrored.rounded.KeyboardReturn
-import androidx.compose.material.icons.automirrored.rounded.Undo
-import androidx.compose.material.icons.rounded.AutoFixHigh
-import androidx.compose.material.icons.rounded.ContentPaste
-import androidx.compose.material.icons.rounded.EmojiSymbols
-import androidx.compose.material.icons.rounded.History
-import androidx.compose.material.icons.rounded.SelectAll
-import androidx.compose.material.icons.rounded.SpaceBar
-import androidx.compose.material.icons.rounded.Apps
-import androidx.compose.material.icons.rounded.AutoAwesome
-import androidx.compose.material.icons.rounded.Payments
-import androidx.compose.material.icons.rounded.Spellcheck
-import androidx.compose.material.icons.rounded.Add
-import androidx.compose.material.icons.rounded.Close
-import androidx.compose.material.icons.rounded.RecordVoiceOver
-import androidx.compose.material.icons.rounded.Cancel
-import androidx.compose.material.icons.rounded.Settings
-import androidx.compose.material.icons.rounded.CheckCircle
-import androidx.compose.material.icons.rounded.ContentCut
-import androidx.compose.material.icons.rounded.Gamepad
-import androidx.compose.material.icons.rounded.GraphicEq
-import androidx.compose.material.icons.rounded.Key
-import androidx.compose.material.icons.rounded.Keyboard
-import androidx.compose.material.icons.rounded.Lightbulb
-import androidx.compose.material.icons.rounded.Mic
-import androidx.compose.material.icons.rounded.OpenWith
-import androidx.compose.material.icons.rounded.Palette
-import androidx.compose.material.icons.rounded.PlayCircle
-import androidx.compose.material.icons.rounded.PushPin
-import androidx.compose.material.icons.rounded.SwapHoriz
-import androidx.compose.material.icons.rounded.ExpandLess
-import androidx.compose.material.icons.rounded.ExpandMore
-import androidx.compose.material.icons.rounded.Science
-import androidx.compose.material.icons.rounded.TextFields
-import androidx.compose.material.icons.rounded.TouchApp
-import androidx.compose.material.icons.rounded.Upload
 import androidx.compose.foundation.horizontalScroll
-import androidx.compose.material.icons.rounded.Article
-import androidx.compose.material.icons.rounded.Info
-import androidx.compose.material.icons.rounded.Download
-import androidx.compose.material.icons.rounded.Extension
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.FilledTonalButton
@@ -302,35 +260,35 @@ private fun HomePage(setup: SettingsActivity.Setup, open: (Page) -> Unit) {
             Spacer(Modifier.height(24.dp))
         }
         group(rows = listOf(
-            { NavRow(stringResource(R.string.page_bar), stringResource(R.string.page_bar_summary), Icons.Rounded.Palette, cs.primaryContainer, cs.onPrimaryContainer) { open(Page.BAR) } },
-            { NavRow(stringResource(R.string.page_typing), stringResource(R.string.page_typing_summary), Icons.Rounded.Keyboard, cs.primaryContainer, cs.onPrimaryContainer) { open(Page.TYPING) } },
-            { NavRow(stringResource(R.string.page_gboard), gboardSummary(setup), Icons.Rounded.SwapHoriz, cs.primaryContainer, cs.onPrimaryContainer) { open(Page.GBOARD) } },
+            { NavRow(stringResource(R.string.page_bar), stringResource(R.string.page_bar_summary), FluentIcons.Palette, cs.primaryContainer, cs.onPrimaryContainer) { open(Page.BAR) } },
+            { NavRow(stringResource(R.string.page_typing), stringResource(R.string.page_typing_summary), FluentIcons.Keyboard, cs.primaryContainer, cs.onPrimaryContainer) { open(Page.TYPING) } },
+            { NavRow(stringResource(R.string.page_gboard), gboardSummary(setup), FluentIcons.SwapHoriz, cs.primaryContainer, cs.onPrimaryContainer) { open(Page.GBOARD) } },
         ))
         group(rows = listOf(
-            { NavRow(stringResource(R.string.page_voice), voiceSummary, Icons.Rounded.Mic, cs.tertiaryContainer, cs.onTertiaryContainer) { open(Page.VOICE) } },
-            { NavRow(stringResource(R.string.page_cleanup), cleanupSummary(context), Icons.Rounded.AutoAwesome, cs.tertiaryContainer, cs.onTertiaryContainer) { open(Page.CLEANUP) } },
-            { NavRow(stringResource(R.string.page_apps), stringResource(R.string.page_apps_summary), Icons.Rounded.Apps, cs.tertiaryContainer, cs.onTertiaryContainer) { open(Page.APPS) } },
+            { NavRow(stringResource(R.string.page_voice), voiceSummary, FluentIcons.Mic, cs.tertiaryContainer, cs.onTertiaryContainer) { open(Page.VOICE) } },
+            { NavRow(stringResource(R.string.page_cleanup), cleanupSummary(context), FluentIcons.AutoAwesome, cs.tertiaryContainer, cs.onTertiaryContainer) { open(Page.CLEANUP) } },
+            { NavRow(stringResource(R.string.page_apps), stringResource(R.string.page_apps_summary), FluentIcons.Apps, cs.tertiaryContainer, cs.onTertiaryContainer) { open(Page.APPS) } },
         ))
         group(rows = listOf(
-            { NavRow(stringResource(R.string.page_keys), keysSummary(context), Icons.Rounded.Key, cs.secondaryContainer, cs.onSecondaryContainer) { open(Page.KEYS) } },
-            { NavRow(stringResource(R.string.page_dictionary), stringResource(R.string.page_dictionary_summary, com.ryderdavid.voicebar.voice.Dictionary.of(LocalContext.current).all().size), Icons.Rounded.Spellcheck, cs.secondaryContainer, cs.onSecondaryContainer) { open(Page.DICTIONARY) } },
-            { NavRow(stringResource(R.string.page_extensions), extensionsSummary(context), Icons.Rounded.Extension, cs.secondaryContainer, cs.onSecondaryContainer) { open(Page.EXTENSIONS) } },
+            { NavRow(stringResource(R.string.page_keys), keysSummary(context), FluentIcons.Key, cs.secondaryContainer, cs.onSecondaryContainer) { open(Page.KEYS) } },
+            { NavRow(stringResource(R.string.page_dictionary), stringResource(R.string.page_dictionary_summary, com.ryderdavid.voicebar.voice.Dictionary.of(LocalContext.current).all().size), FluentIcons.Spellcheck, cs.secondaryContainer, cs.onSecondaryContainer) { open(Page.DICTIONARY) } },
+            { NavRow(stringResource(R.string.page_extensions), extensionsSummary(context), FluentIcons.Extension, cs.secondaryContainer, cs.onSecondaryContainer) { open(Page.EXTENSIONS) } },
         ))
         group(R.string.data_group, listOf(
             {
                 SettingRow(stringResource(R.string.backup_export), stringResource(R.string.backup_export_summary),
-                    leading = { RowIcon(Icons.Rounded.Upload, cs.surfaceContainerHighest, cs.onSurfaceVariant) },
+                    leading = { RowIcon(FluentIcons.Upload, cs.surfaceContainerHighest, cs.onSurfaceVariant) },
                     onClick = { exportFile.launch(Backup.fileName()) })
             },
             {
                 SettingRow(stringResource(R.string.backup_import), stringResource(R.string.backup_import_summary),
-                    leading = { RowIcon(Icons.Rounded.Download, cs.surfaceContainerHighest, cs.onSurfaceVariant) },
+                    leading = { RowIcon(FluentIcons.Download, cs.surfaceContainerHighest, cs.onSurfaceVariant) },
                     onClick = { importFile.launch(arrayOf("application/json", "text/plain", "application/octet-stream")) })
             },
-            { NavRow(stringResource(R.string.page_cost_tracking), stringResource(R.string.page_cost_tracking_summary), Icons.Rounded.Payments, cs.surfaceContainerHighest, cs.onSurfaceVariant) { open(Page.COST_TRACKING) } },
+            { NavRow(stringResource(R.string.page_cost_tracking), stringResource(R.string.page_cost_tracking_summary), FluentIcons.Payments, cs.surfaceContainerHighest, cs.onSurfaceVariant) { open(Page.COST_TRACKING) } },
         ))
         group(rows = listOf(
-            { NavRow(stringResource(R.string.page_help), stringResource(R.string.page_help_summary), Icons.Rounded.Lightbulb, cs.surfaceContainerHighest, cs.onSurfaceVariant) { open(Page.HELP) } },
+            { NavRow(stringResource(R.string.page_help), stringResource(R.string.page_help_summary), FluentIcons.Lightbulb, cs.surfaceContainerHighest, cs.onSurfaceVariant) { open(Page.HELP) } },
         ))
         item {
             Text(
@@ -400,7 +358,7 @@ private fun SetupStep(n: Int, title: String, done: Boolean, action: String, enab
             Modifier.size(32.dp).then(Modifier.padding(0.dp)),
             contentAlignment = Alignment.Center,
         ) {
-            if (done) Icon(Icons.Rounded.CheckCircle, null, tint = cs.primary, modifier = Modifier.size(28.dp))
+            if (done) Icon(FluentIcons.CheckCircle, null, tint = cs.primary, modifier = Modifier.size(28.dp))
             else Surface(shape = CircleShape, color = cs.primary, contentColor = cs.onPrimary, modifier = Modifier.size(26.dp)) {
                 Box(contentAlignment = Alignment.Center) { Text("$n", style = MaterialTheme.typography.labelLarge) }
             }
@@ -620,7 +578,7 @@ private fun OwnKeyRow(slot: String, current: Bar.ExtraKey, onPick: (String) -> U
                             Text(stringResource(text.second), style = MaterialTheme.typography.bodySmall, color = cs.onSurfaceVariant)
                         }
                     },
-                    trailingIcon = { if (key == current) Icon(Icons.Rounded.CheckCircle, null, tint = cs.primary) },
+                    trailingIcon = { if (key == current) Icon(FluentIcons.CheckCircle, null, tint = cs.primary) },
                     onClick = { open = false; onPick(key.pref) },
                 )
             }
@@ -629,15 +587,15 @@ private fun OwnKeyRow(slot: String, current: Bar.ExtraKey, onPick: (String) -> U
 }
 
 private fun ownKeyIcon(key: Bar.ExtraKey) = when (key) {
-    Bar.ExtraKey.SPACE -> Icons.Rounded.SpaceBar
-    Bar.ExtraKey.BACKSPACE -> Icons.AutoMirrored.Rounded.Backspace
-    Bar.ExtraKey.ENTER -> Icons.AutoMirrored.Rounded.KeyboardReturn
-    Bar.ExtraKey.PUNCTUATION -> Icons.Rounded.EmojiSymbols
-    Bar.ExtraKey.PASTE -> Icons.Rounded.ContentPaste
-    Bar.ExtraKey.UNDO -> Icons.AutoMirrored.Rounded.Undo
-    Bar.ExtraKey.SELECT_ALL -> Icons.Rounded.SelectAll
-    Bar.ExtraKey.LAST_DICTATION -> Icons.Rounded.History
-    Bar.ExtraKey.FIX_LAST -> Icons.Rounded.AutoFixHigh
+    Bar.ExtraKey.SPACE -> FluentIcons.SpaceBar
+    Bar.ExtraKey.BACKSPACE -> FluentIcons.Backspace
+    Bar.ExtraKey.ENTER -> FluentIcons.KeyboardReturn
+    Bar.ExtraKey.PUNCTUATION -> FluentIcons.EmojiSymbols
+    Bar.ExtraKey.PASTE -> FluentIcons.ContentPaste
+    Bar.ExtraKey.UNDO -> FluentIcons.Undo
+    Bar.ExtraKey.SELECT_ALL -> FluentIcons.SelectAll
+    Bar.ExtraKey.LAST_DICTATION -> FluentIcons.History
+    Bar.ExtraKey.FIX_LAST -> FluentIcons.AutoFixHigh
 }
 
 private val OWN_KEY_CHOICES = listOf(
@@ -719,9 +677,9 @@ private fun VoicePage(setup: SettingsActivity.Setup, refresh: () -> Unit, onBack
             SettingRow(
                 stringResource(R.string.voice_mic_title),
                 stringResource(if (setup.mic) R.string.voice_mic_done else R.string.voice_mic_needed),
-                leading = { RowIcon(Icons.Rounded.Mic, cs.tertiaryContainer, cs.onTertiaryContainer) },
+                leading = { RowIcon(FluentIcons.Mic, cs.tertiaryContainer, cs.onTertiaryContainer) },
                 trailing = {
-                    if (setup.mic) Icon(Icons.Rounded.CheckCircle, null, tint = cs.primary)
+                    if (setup.mic) Icon(FluentIcons.CheckCircle, null, tint = cs.primary)
                     else FilledTonalButton(onClick = { askMic.launch(Manifest.permission.RECORD_AUDIO) }) { Text(stringResource(R.string.voice_mic_allow)) }
                 },
             )
@@ -763,14 +721,14 @@ private fun VoicePage(setup: SettingsActivity.Setup, refresh: () -> Unit, onBack
                     stringResource(R.string.voice_commands_list_title),
                     if (commandsOpen) stringResource(R.string.voice_commands_list) else stringResource(R.string.voice_commands_list_folded),
                     enabled = commands,
-                    leading = { RowIcon(Icons.Rounded.RecordVoiceOver, cs.surfaceContainerHighest, cs.onSurfaceVariant) },
-                    trailing = { Icon(if (commandsOpen) Icons.Rounded.ExpandLess else Icons.Rounded.ExpandMore, null, tint = cs.onSurfaceVariant) },
+                    leading = { RowIcon(FluentIcons.RecordVoiceOver, cs.surfaceContainerHighest, cs.onSurfaceVariant) },
+                    trailing = { Icon(if (commandsOpen) FluentIcons.ExpandLess else FluentIcons.ExpandMore, null, tint = cs.onSurfaceVariant) },
                     onClick = { commandsOpen = !commandsOpen },
                 )
             },
         ))
         group(rows = listOf({
-            NavRow(stringResource(R.string.page_experiments), stringResource(R.string.page_experiments_summary), Icons.Rounded.Science, cs.surfaceContainerHighest, cs.onSurfaceVariant, openExperiments)
+            NavRow(stringResource(R.string.page_experiments), stringResource(R.string.page_experiments_summary), FluentIcons.Science, cs.surfaceContainerHighest, cs.onSurfaceVariant, openExperiments)
         }), footnote = R.string.voice_summary)
     }
 }
@@ -831,7 +789,7 @@ private fun CleanupPage(onBack: () -> Unit, openKeys: () -> Unit = {}, openLogs:
                 @Suppress("UNUSED_EXPRESSION") slugVersion
                 SettingRow(
                     stringResource(R.string.openrouter_model_title), CleanupModels.openRouterModel(context), enabled = cleanup,
-                    leading = { RowIcon(Icons.Rounded.AutoAwesome, cs.surfaceContainerHighest, cs.onSurfaceVariant) },
+                    leading = { RowIcon(FluentIcons.AutoAwesome, cs.surfaceContainerHighest, cs.onSurfaceVariant) },
                     onClick = { editingSlug = true },
                 )
             }
@@ -842,7 +800,7 @@ private fun CleanupPage(onBack: () -> Unit, openKeys: () -> Unit = {}, openLogs:
                 {
                     SettingRow(
                         stringResource(R.string.cleanup_problem_title), why + "\n" + stringResource(R.string.cleanup_problem_see_log),
-                        leading = { RowIcon(Icons.Rounded.Lightbulb, cs.errorContainer, cs.onErrorContainer) },
+                        leading = { RowIcon(FluentIcons.Lightbulb, cs.errorContainer, cs.onErrorContainer) },
                         trailing = { TextButton(onClick = { CleanupProblem.clear(context); problem = null }) { Text(stringResource(R.string.crash_clear)) } },
                         onClick = openLogs,
                     )
@@ -867,7 +825,7 @@ private fun OpenRouterModelDialog(current: String, onSave: (String) -> Unit, onD
     LaunchedEffect(Unit) { focus.requestFocus() }
     AlertDialog(
         onDismissRequest = onDismiss,
-        icon = { Icon(Icons.Rounded.AutoAwesome, null) },
+        icon = { Icon(FluentIcons.AutoAwesome, null) },
         title = { Text(stringResource(R.string.openrouter_model_title)) },
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(12.dp), modifier = Modifier.verticalScroll(rememberScrollState())) {
@@ -909,7 +867,7 @@ private fun ModelDropdownRow(current: String, enabled: Boolean, onPick: (String)
         Box(Modifier.menuAnchor(androidx.compose.material3.ExposedDropdownMenuAnchorType.PrimaryNotEditable, enabled)) {
             SettingRow(
                 stringResource(R.string.voice_model), CleanupModels.label(context, running), enabled = enabled,
-                leading = { RowIcon(Icons.Rounded.AutoAwesome, cs.surfaceContainerHighest, cs.onSurfaceVariant) },
+                leading = { RowIcon(FluentIcons.AutoAwesome, cs.surfaceContainerHighest, cs.onSurfaceVariant) },
                 trailing = { androidx.compose.material3.ExposedDropdownMenuDefaults.TrailingIcon(expanded = open) },
             )
         }
@@ -925,7 +883,7 @@ private fun ModelDropdownRow(current: String, enabled: Boolean, onPick: (String)
                                 style = MaterialTheme.typography.bodySmall, color = cs.onSurfaceVariant)
                         }
                     },
-                    trailingIcon = { if (id == running) Icon(Icons.Rounded.CheckCircle, null, tint = cs.primary) },
+                    trailingIcon = { if (id == running) Icon(FluentIcons.CheckCircle, null, tint = cs.primary) },
                     onClick = { open = false; onPick(id) },
                 )
             }
@@ -953,7 +911,7 @@ private fun keysSummary(context: android.content.Context): String =
 @Composable
 private fun KeysLinkRow(summary: String, open: () -> Unit) {
     val cs = MaterialTheme.colorScheme
-    NavRow(stringResource(R.string.page_keys), summary, Icons.Rounded.Key, cs.surfaceContainerHighest, cs.onSurfaceVariant, open)
+    NavRow(stringResource(R.string.page_keys), summary, FluentIcons.Key, cs.surfaceContainerHighest, cs.onSurfaceVariant, open)
 }
 
 /**
@@ -993,7 +951,7 @@ private fun KeysPage(onBack: () -> Unit) {
                     stringResource(title(name)),
                     // the badge says whether it's set; a saved key also shows its last six characters
                     (saved?.let { maskedKey(it) + "\n" } ?: "") + stringResource(uses(name)),
-                    leading = { RowIcon(Icons.Rounded.Key, cs.surfaceContainerHighest, cs.onSurfaceVariant) },
+                    leading = { RowIcon(FluentIcons.Key, cs.surfaceContainerHighest, cs.onSurfaceVariant) },
                     trailing = { KeyBadge(saved != null) },
                     onClick = { editing = name },
                 )
@@ -1043,7 +1001,7 @@ private fun KeyDialog(title: String, help: String, has: Boolean, onSave: (String
     LaunchedEffect(Unit) { focus.requestFocus() }
     AlertDialog(
         onDismissRequest = onDismiss,
-        icon = { Icon(Icons.Rounded.Key, null) },
+        icon = { Icon(FluentIcons.Key, null) },
         title = { Text(title) },
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(16.dp)) {
@@ -1085,7 +1043,7 @@ private fun DictionaryPage(onBack: () -> Unit) {
         group(R.string.dict_words, listOf<@Composable () -> Unit>({
             SettingRow(
                 stringResource(R.string.dict_add), null,
-                leading = { RowIcon(Icons.Rounded.Add, cs.primaryContainer, cs.onPrimaryContainer) },
+                leading = { RowIcon(FluentIcons.Add, cs.primaryContainer, cs.onPrimaryContainer) },
                 onClick = { adding = true },
             )
         }) + entries.map { e ->
@@ -1098,10 +1056,10 @@ private fun DictionaryPage(onBack: () -> Unit) {
                 if (e.count > 1) parts += "${e.count}×"
                 SettingRow(
                     e.term, parts.joinToString(" · "),
-                    leading = { RowIcon(if (e.learned) Icons.Rounded.AutoAwesome else Icons.Rounded.Spellcheck, cs.surfaceContainerHighest, cs.onSurfaceVariant) },
+                    leading = { RowIcon(if (e.learned) FluentIcons.AutoAwesome else FluentIcons.Spellcheck, cs.surfaceContainerHighest, cs.onSurfaceVariant) },
                     trailing = {
                         androidx.compose.material3.IconButton(onClick = { dict.remove(e.term); version++ }) {
-                            Icon(Icons.Rounded.Close, stringResource(R.string.dict_remove), tint = cs.onSurfaceVariant)
+                            Icon(FluentIcons.Close, stringResource(R.string.dict_remove), tint = cs.onSurfaceVariant)
                         }
                     },
                 )
@@ -1113,7 +1071,7 @@ private fun DictionaryPage(onBack: () -> Unit) {
         var heard by remember { mutableStateOf("") }
         AlertDialog(
             onDismissRequest = { adding = false },
-            icon = { Icon(Icons.Rounded.Spellcheck, null) },
+            icon = { Icon(FluentIcons.Spellcheck, null) },
             title = { Text(stringResource(R.string.dict_add)) },
             text = {
                 Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
@@ -1143,12 +1101,12 @@ private fun HelpPage(onBack: () -> Unit, open: (Page) -> Unit = {}, onSetup: () 
     var tipsReset by remember { mutableStateOf(false) }
     var crash by remember { mutableStateOf(CrashLog.last(context)) }
     val entries = listOf(
-        Triple(Icons.Rounded.GraphicEq, R.string.help_talk_title, R.string.help_talk),
-        Triple(Icons.Rounded.TextFields, R.string.help_format_title, R.string.help_format),
-        Triple(Icons.Rounded.Keyboard, R.string.help_type_title, R.string.help_type),
-        Triple(Icons.Rounded.TouchApp, R.string.help_cursor_title, R.string.help_cursor),
-        Triple(Icons.AutoMirrored.Rounded.Backspace, R.string.help_edit_title, R.string.help_edit),
-        Triple(Icons.Rounded.Apps, R.string.help_menu_title, R.string.help_menu),
+        Triple(FluentIcons.GraphicEq, R.string.help_talk_title, R.string.help_talk),
+        Triple(FluentIcons.TextFields, R.string.help_format_title, R.string.help_format),
+        Triple(FluentIcons.Keyboard, R.string.help_type_title, R.string.help_type),
+        Triple(FluentIcons.TouchApp, R.string.help_cursor_title, R.string.help_cursor),
+        Triple(FluentIcons.Backspace, R.string.help_edit_title, R.string.help_edit),
+        Triple(FluentIcons.Apps, R.string.help_menu_title, R.string.help_menu),
     )
     SettingsPage(stringResource(R.string.page_help), onBack) {
         group(rows = entries.map { (icon, title, body) ->
@@ -1157,21 +1115,21 @@ private fun HelpPage(onBack: () -> Unit, open: (Page) -> Unit = {}, onSetup: () 
             }
         })
         group(rows = listOf(
-            { NavRow(stringResource(R.string.page_try), stringResource(R.string.page_try_summary), Icons.Rounded.Keyboard, cs.tertiaryContainer, cs.onTertiaryContainer) { open(Page.TRY) } },
-            { NavRow(stringResource(R.string.welcome_row), stringResource(R.string.welcome_row_summary), Icons.Rounded.PlayCircle, cs.tertiaryContainer, cs.onTertiaryContainer) { WelcomeActivity.open(context) } },
+            { NavRow(stringResource(R.string.page_try), stringResource(R.string.page_try_summary), FluentIcons.Keyboard, cs.tertiaryContainer, cs.onTertiaryContainer) { open(Page.TRY) } },
+            { NavRow(stringResource(R.string.welcome_row), stringResource(R.string.welcome_row_summary), FluentIcons.PlayCircle, cs.tertiaryContainer, cs.onTertiaryContainer) { WelcomeActivity.open(context) } },
             {
                 // one row: showing the tips again turns them back on (they turn themselves off when you're through)
                 SettingRow(
                     stringResource(R.string.tips_again), stringResource(if (tipsReset) R.string.tips_again_done else R.string.tips_again_summary),
-                    leading = { RowIcon(Icons.Rounded.Lightbulb, cs.tertiaryContainer, cs.onTertiaryContainer) },
+                    leading = { RowIcon(FluentIcons.Lightbulb, cs.tertiaryContainer, cs.onTertiaryContainer) },
                     onClick = { Tips.reset(context); tipsReset = true },
                 )
             },
-            { NavRow(stringResource(R.string.wiz_again), stringResource(R.string.wiz_again_summary), Icons.Rounded.Settings, cs.tertiaryContainer, cs.onTertiaryContainer, onSetup) },
+            { NavRow(stringResource(R.string.wiz_again), stringResource(R.string.wiz_again_summary), FluentIcons.Settings, cs.tertiaryContainer, cs.onTertiaryContainer, onSetup) },
         ))
         group(R.string.about_group, listOf(
-            { NavRow(stringResource(R.string.page_logs), stringResource(R.string.page_logs_summary), Icons.Rounded.Article, cs.surfaceContainerHighest, cs.onSurfaceVariant) { open(Page.LOGS) } },
-            { NavRow(stringResource(R.string.page_notices), stringResource(R.string.page_notices_summary), Icons.Rounded.Info, cs.surfaceContainerHighest, cs.onSurfaceVariant) { open(Page.NOTICES) } },
+            { NavRow(stringResource(R.string.page_logs), stringResource(R.string.page_logs_summary), FluentIcons.Article, cs.surfaceContainerHighest, cs.onSurfaceVariant) { open(Page.LOGS) } },
+            { NavRow(stringResource(R.string.page_notices), stringResource(R.string.page_notices_summary), FluentIcons.Info, cs.surfaceContainerHighest, cs.onSurfaceVariant) { open(Page.NOTICES) } },
         ))
         crash?.let { report ->
             group(R.string.crash_group, listOf(
@@ -1180,7 +1138,7 @@ private fun HelpPage(onBack: () -> Unit, open: (Page) -> Unit = {}, onSetup: () 
                         stringResource(R.string.crash_title),
                         report.lineSequence().drop(1).firstOrNull()?.substringBefore(" · thread") + "\n" +
                             (report.lineSequence().drop(3).firstOrNull()?.take(120) ?: ""),
-                        leading = { RowIcon(Icons.Rounded.Cancel, cs.errorContainer, cs.onErrorContainer) },
+                        leading = { RowIcon(FluentIcons.Cancel, cs.errorContainer, cs.onErrorContainer) },
                         trailing = { TextButton(onClick = { CrashLog.clear(context); crash = null }) { Text(stringResource(R.string.crash_clear)) } },
                         onClick = {
                             context.getSystemService(android.content.ClipboardManager::class.java)

@@ -14,14 +14,6 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.rounded.CheckCircle
-import androidx.compose.material.icons.rounded.DeleteSweep
-import androidx.compose.material.icons.rounded.Fingerprint
-import androidx.compose.material.icons.rounded.GraphicEq
-import androidx.compose.material.icons.rounded.Hearing
-import androidx.compose.material.icons.rounded.Mic
-import androidx.compose.material.icons.rounded.Stop
 import androidx.compose.material3.Button
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.FilledTonalButton
@@ -93,7 +85,7 @@ fun VoiceprintRows(openPage: () -> Unit): List<@Composable () -> Unit> {
         },
         {
             NavRow(stringResource(R.string.vp_print), stringResource(if (has) R.string.vp_print_saved else R.string.vp_print_none),
-                Icons.Rounded.Fingerprint, cs.secondaryContainer, cs.onSecondaryContainer, openPage)
+                FluentIcons.Fingerprint, cs.secondaryContainer, cs.onSecondaryContainer, openPage)
         },
     )
 }
@@ -268,10 +260,10 @@ fun VoiceprintScreen(state: VoiceprintState, actions: VoiceprintActions, onBack:
                         is ModelPack.State.Failed -> m.why
                         ModelPack.State.Idle -> stringResource(R.string.vp_model_summary, Voiceprint.MODEL_NAME, mb)
                     },
-                    leading = { RowIcon(Icons.Rounded.GraphicEq, cs.primaryContainer, cs.onPrimaryContainer) },
+                    leading = { RowIcon(FluentIcons.GraphicEq, cs.primaryContainer, cs.onPrimaryContainer) },
                     trailing = {
                         when (state.model) {
-                            ModelPack.State.Ready -> Icon(Icons.Rounded.CheckCircle, null, tint = cs.primary)
+                            ModelPack.State.Ready -> Icon(FluentIcons.CheckCircle, null, tint = cs.primary)
                             is ModelPack.State.Downloading, ModelPack.State.Checking -> CircularProgressIndicator(Modifier.size(24.dp), strokeWidth = 2.5.dp)
                             else -> FilledTonalButton(onClick = actions::download) {
                                 Text(stringResource(if (state.model is ModelPack.State.Failed) R.string.engine_retry else R.string.engine_download))
@@ -291,7 +283,7 @@ fun VoiceprintScreen(state: VoiceprintState, actions: VoiceprintActions, onBack:
             { CheckCard(state.check, ready, actions) },
             {
                 SettingRow(stringResource(R.string.vp_forget), null,
-                    leading = { RowIcon(Icons.Rounded.DeleteSweep, cs.surfaceContainerHighest, cs.onSurfaceVariant) },
+                    leading = { RowIcon(FluentIcons.DeleteSweep, cs.surfaceContainerHighest, cs.onSurfaceVariant) },
                     onClick = actions::forget)
             },
         ), footnote = R.string.vp_footnote)
@@ -304,7 +296,7 @@ private fun RecordCard(state: VoiceprintState, ready: Boolean, actions: Voicepri
     val rec = state.rec
     Column(Modifier.fillMaxWidth().padding(20.dp)) {
         Row(verticalAlignment = Alignment.CenterVertically) {
-            RowIcon(Icons.Rounded.Fingerprint, cs.secondaryContainer, cs.onSecondaryContainer)
+            RowIcon(FluentIcons.Fingerprint, cs.secondaryContainer, cs.onSecondaryContainer)
             Spacer(Modifier.width(16.dp))
             Text(stringResource(R.string.vp_record_title), style = MaterialTheme.typography.titleMedium, color = cs.onSurface)
         }
@@ -332,9 +324,9 @@ private fun RecordCard(state: VoiceprintState, ready: Boolean, actions: Voicepri
         }
         Spacer(Modifier.height(12.dp))
         if (listening) FilledTonalButton(onClick = actions::stopRecording) {
-            Icon(Icons.Rounded.Stop, null, Modifier.size(18.dp)); Spacer(Modifier.width(8.dp)); Text(stringResource(R.string.vp_record_stop))
+            Icon(FluentIcons.Stop, null, Modifier.size(18.dp)); Spacer(Modifier.width(8.dp)); Text(stringResource(R.string.vp_record_stop))
         } else Button(onClick = actions::record, enabled = ready && rec != Rec.Working) {
-            Icon(Icons.Rounded.Mic, null, Modifier.size(18.dp)); Spacer(Modifier.width(8.dp))
+            Icon(FluentIcons.Mic, null, Modifier.size(18.dp)); Spacer(Modifier.width(8.dp))
             Text(stringResource(if (state.hasPrint) R.string.vp_record_again else R.string.vp_record_start))
         }
     }
@@ -349,7 +341,7 @@ private fun CheckCard(check: Check?, ready: Boolean, actions: VoiceprintActions)
     val cs = MaterialTheme.colorScheme
     Column(Modifier.fillMaxWidth().padding(20.dp)) {
         Row(verticalAlignment = Alignment.CenterVertically) {
-            RowIcon(Icons.Rounded.Hearing, cs.tertiaryContainer, cs.onTertiaryContainer)
+            RowIcon(FluentIcons.Hearing, cs.tertiaryContainer, cs.onTertiaryContainer)
             Spacer(Modifier.width(16.dp))
             Text(stringResource(R.string.vp_check_title), style = MaterialTheme.typography.titleMedium, color = cs.onSurface)
         }
