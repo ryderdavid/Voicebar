@@ -47,6 +47,7 @@ import androidx.compose.material3.lightColorScheme
 import androidx.compose.material3.rememberTopAppBarState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
@@ -163,12 +164,18 @@ fun LazyListScope.group(@StringRes header: Int? = null, rows: List<@Composable (
     rows.forEachIndexed { i, row ->
         item {
             val big = 24.dp
-            val small = 4.dp
+            // Expressive: a pressed row's tight inner corners round out, so the finger's row lifts from its group
+            val interaction = remember { androidx.compose.foundation.interaction.MutableInteractionSource() }
+            val pressed by interaction.collectIsPressedAsState()
+            val small by androidx.compose.animation.core.animateDpAsState(if (pressed) 18.dp else 4.dp,
+                ExpressiveMotion.fastSpatial(), label = "row corners")
             val shape = RoundedCornerShape(
                 topStart = if (i == 0) big else small, topEnd = if (i == 0) big else small,
                 bottomStart = if (i == rows.lastIndex) big else small, bottomEnd = if (i == rows.lastIndex) big else small,
             )
-            Surface(shape = shape, color = rowColor(), modifier = Modifier.fillMaxWidth()) { row() }
+            Surface(shape = shape, color = rowColor(), modifier = Modifier.fillMaxWidth()) {
+                androidx.compose.runtime.CompositionLocalProvider(LocalRowInteraction provides interaction) { row() }
+            }
             if (i < rows.lastIndex) Spacer(Modifier.height(2.dp))
         }
     }
@@ -182,6 +189,19 @@ fun LazyListScope.group(@StringRes header: Int? = null, rows: List<@Composable (
     }
     item { Spacer(Modifier.height(24.dp)) }
 }
+
+/**
+ * voicebar-cjht: Material 3 Expressive's springs (its motion scheme is internal in material3 1.4):
+ * spatial movement overshoots a little and settles; effects (fades) don't bounce.
+ */
+object ExpressiveMotion {
+    fun <T> spatial() = androidx.compose.animation.core.spring<T>(dampingRatio = 0.8f, stiffness = 380f)
+    fun <T> fastSpatial() = androidx.compose.animation.core.spring<T>(dampingRatio = 0.6f, stiffness = 800f)
+    fun <T> effects() = androidx.compose.animation.core.spring<T>(dampingRatio = 1f, stiffness = 1600f)
+}
+
+/** The press state of the group row a [SettingRow] sits in, so the row's shape can answer the press. */
+val LocalRowInteraction = androidx.compose.runtime.staticCompositionLocalOf<androidx.compose.foundation.interaction.MutableInteractionSource?> { null }
 
 /** An icon in a tinted circle, like the category icons in the phone's own settings. */
 @Composable
@@ -202,7 +222,10 @@ fun SettingRow(
     onClick: (() -> Unit)? = null,
     role: Role? = null,
 ) {
-    val clickable = if (onClick != null) Modifier.clickable(enabled = enabled, role = role, onClick = onClick) else Modifier
+    val interaction = LocalRowInteraction.current
+    val clickable = if (onClick == null) Modifier
+        else if (interaction != null) Modifier.clickable(interaction, androidx.compose.material3.ripple(), enabled = enabled, role = role, onClick = onClick)
+        else Modifier.clickable(enabled = enabled, role = role, onClick = onClick)
     Row(
         clickable.fillMaxWidth().padding(horizontal = 16.dp, vertical = 16.dp).alpha(if (enabled) 1f else 0.45f),
         verticalAlignment = Alignment.CenterVertically,

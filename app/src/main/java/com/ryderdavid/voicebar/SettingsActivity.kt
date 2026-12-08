@@ -14,7 +14,6 @@ import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.AnimatedContent
-import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.slideInHorizontally
@@ -206,13 +205,16 @@ fun SettingsApp(setup: SettingsActivity.Setup, refresh: () -> Unit, start: Page 
     }
     var extensionId by rememberSaveable { mutableStateOf<String?>(null) }
     BackHandler(enabled = page != Page.HOME) { page = page.parent }
+    val spatial = ExpressiveMotion.spatial<androidx.compose.ui.unit.IntOffset>()
+    val effects = ExpressiveMotion.effects<Float>()
     AnimatedContent(
         targetState = page,
         transitionSpec = {
             // deeper is forward; back to a page's parent is backward
             val forward = initialState.parent != targetState
-            (slideInHorizontally(tween(300)) { w -> if (forward) w / 5 else -w / 5 } + fadeIn(tween(300))) togetherWith
-                (slideOutHorizontally(tween(300)) { w -> if (forward) -w / 5 else w / 5 } + fadeOut(tween(200)))
+            // Expressive motion: the slide rides a spatial spring, the fade an effects spring
+            (slideInHorizontally(spatial) { w -> if (forward) w / 5 else -w / 5 } + fadeIn(effects)) togetherWith
+                (slideOutHorizontally(spatial) { w -> if (forward) -w / 5 else w / 5 } + fadeOut(effects))
         },
         label = "page",
     ) { p ->
