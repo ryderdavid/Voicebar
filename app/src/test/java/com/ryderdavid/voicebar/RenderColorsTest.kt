@@ -35,14 +35,12 @@ class RenderColorsTest {
     @Test fun dark() = renderAll("dark")
 
     private fun renderAll(mode: String) {
-        for (colors in listOf(Prefs.BAR_COLORS_CLASSIC, Prefs.BAR_COLORS_TIERED))
-            for (layout in listOf("equal"))
-                render(mode, colors, layout)
+        for (layout in listOf("equal")) render(mode, "classic", layout)
     }
 
     private fun render(mode: String, colors: String, layout: String) {
         val activity = Robolectric.buildActivity(Activity::class.java).setup().get()
-        Prefs.get(activity).edit { clear(); putString(Prefs.BAR_COLORS, colors) }
+        Prefs.get(activity).edit { clear() }
         val dock = DockView(activity, null)
         var down = 0L
         dock.listener = object : Bar.Listener {

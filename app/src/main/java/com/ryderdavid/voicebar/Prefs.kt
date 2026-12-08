@@ -195,7 +195,6 @@ object Prefs {
     /** The seven-button bar's far-right key (↵ unless changed): same choices as [BAR_KEY]. */
     const val BAR_KEY_ENTER = "bar_key_enter"
     const val DEFAULT_BAR_KEY_ENTER = "enter"
-    /** The bar's colors: "classic" or "tiered" (one dark action; modes tonal; keys neutral). */
     /** On wide screens (tablets, unfolded phones): where the bar's buttons sit. */
     /** Voicebar's keyboard one-handed, on narrow screens and on wide ones (a Fold's cover and inner screens), and to which side. */
     const val ONE_HAND_NARROW = "one_hand_narrow"
@@ -210,10 +209,6 @@ object Prefs {
     const val BAR_SIDE_RIGHT = "right"
     const val DEFAULT_BAR_SIDE = BAR_SIDE_FULL
 
-    const val BAR_COLORS = "bar_colors"
-    const val BAR_COLORS_CLASSIC = "classic"
-    const val BAR_COLORS_TIERED = "tiered"
-    const val DEFAULT_BAR_COLORS = BAR_COLORS_CLASSIC
     const val GBOARD_PACKAGE = "com.google.android.inputmethod.latin"
     const val SILENCE_TIMEOUT = "silence_timeout_s"
     const val CLEANUP = "voice_cleanup"

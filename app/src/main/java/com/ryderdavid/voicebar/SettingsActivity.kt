@@ -526,7 +526,6 @@ private fun LookPage(setup: SettingsActivity.Setup, onBack: () -> Unit) {
 }
 
 
-/** What the seven-button bar's own keys can be, with their names and descriptions. */
 /** A bar style, and the real bar drawn in it by the keyboard's own view. */
 @Composable
 private fun BarStyleOption(title: String, summary: String, style: String, selected: Boolean, onSelect: () -> Unit) {
@@ -657,7 +656,6 @@ private fun InstantListenRow(current: Prefs.InstantListen, onPick: (Prefs.Instan
     }
 }
 
-/** The folded bubble and the open ring side by side, at their real sizes. */
 /* ---------------------------------------------------------------- voice */
 
 @Composable
@@ -672,8 +670,6 @@ private fun VoicePage(setup: SettingsActivity.Setup, refresh: () -> Unit, onBack
     val (screenContext, setScreenContext) = boolPref(Prefs.SCREEN_CONTEXT, Prefs.DEFAULT_SCREEN_CONTEXT)
     val (commands, setCommands) = boolPref(Prefs.VOICE_COMMANDS, Prefs.DEFAULT_VOICE_COMMANDS)
     val (silence, setSilence) = intPref(Prefs.SILENCE_TIMEOUT, Prefs.DEFAULT_SILENCE_TIMEOUT, Prefs.SILENCE_TIMEOUT_RANGE)
-    var keysVersion by remember { mutableIntStateOf(0) } // re-reads the keys' saved state after a dialog
-    var editing by remember { mutableStateOf<String?>(null) }
 
     val askMic = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
         refresh()
@@ -683,7 +679,6 @@ private fun VoicePage(setup: SettingsActivity.Setup, refresh: () -> Unit, onBack
         }
     }
 
-    @Suppress("UNUSED_EXPRESSION") keysVersion
     val hasEleven = Secrets.has(context, Secrets.ELEVENLABS)
     val engineRows = EngineRows()
     val voiceprintRows = VoiceprintRows(openVoiceprint)
@@ -724,20 +719,6 @@ private fun VoicePage(setup: SettingsActivity.Setup, refresh: () -> Unit, onBack
         ))
         item { Footnote(stringResource(R.string.voice_summary)) }
     }
-
-    editing?.let { name ->
-        KeyDialog(
-            title = stringResource(when (name) { Secrets.ELEVENLABS -> R.string.voice_elevenlabs_key; Secrets.OPENAI -> R.string.voice_openai_key; else -> R.string.voice_anthropic_key }),
-            help = stringResource(when (name) { Secrets.ELEVENLABS -> R.string.voice_elevenlabs_help; Secrets.OPENAI -> R.string.voice_openai_help; else -> R.string.voice_anthropic_help }),
-            has = Secrets.has(context, name),
-            onSave = { v ->
-                if (!Secrets.put(context, name, v)) Toast.makeText(context, R.string.voice_key_failed, Toast.LENGTH_LONG).show()
-                editing = null; keysVersion++
-            },
-            onRemove = { Secrets.put(context, name, null); editing = null; keysVersion++ },
-            onDismiss = { editing = null },
-        )
-    }
 }
 
 /** One line for the home page: what cleanup is doing. */
@@ -756,11 +737,7 @@ private fun cleanupSummary(context: android.content.Context): String {
     }
 }
 
-/**
- * Everything about cleanup in one place: on or off, the model (a dropdown of the ones that make
- * sense), the Claude key, the optional OpenAI key and the auto-listen check it unlocks, and what's
- * gone wrong lately.
- */
+/** Everything about cleanup in one place: on or off, the model, cleanup on this phone, and what's gone wrong lately. */
 @Composable
 private fun CleanupPage(onBack: () -> Unit, openKeys: () -> Unit = {}, openLogs: () -> Unit = {}) {
     val context = LocalContext.current
@@ -771,11 +748,8 @@ private fun CleanupPage(onBack: () -> Unit, openKeys: () -> Unit = {}, openLogs:
     val (sendCheck, setSendCheck) = boolPref(Prefs.SEND_CHECK, Prefs.DEFAULT_SEND_CHECK)
     val (sendHold, setSendHold) = boolPref(Prefs.SEND_HOLD, Prefs.DEFAULT_SEND_HOLD)
     val (assembly, setAssembly) = boolPref(Prefs.ASSEMBLYAI_DICTATION, Prefs.DEFAULT_ASSEMBLYAI_DICTATION)
-    var keysVersion by remember { mutableIntStateOf(0) }
-    var editing by remember { mutableStateOf<String?>(null) }
     var model by remember { mutableStateOf(CleanupModels.chosen(context)) }
     var problem by remember { mutableStateOf(CleanupProblem.last(context)) }
-    @Suppress("UNUSED_EXPRESSION") keysVersion
     val hasClaude = Secrets.has(context, Secrets.ANTHROPIC)
     val hasOpenAI = Secrets.has(context, Secrets.OPENAI)
     val hasAssembly = Secrets.has(context, Secrets.ASSEMBLYAI)
@@ -786,7 +760,7 @@ private fun CleanupPage(onBack: () -> Unit, openKeys: () -> Unit = {}, openLogs:
             { SwitchRow(stringResource(R.string.voice_cleanup), stringResource(R.string.voice_cleanup_summary), cleanup, onChange = setCleanup) },
             { KeysLinkRow(stringResource(if (hasClaude || hasOpenAI) R.string.keys_link_cleanup_saved else R.string.keys_link_cleanup_missing), openKeys) },
             {
-                ModelDropdownRow(model, enabled = cleanup, keysVersion = keysVersion) { id ->
+                ModelDropdownRow(model, enabled = cleanup) { id ->
                     model = id
                     prefs.edit { putString(Prefs.CLEANUP_MODEL, id) }
                 }
@@ -836,30 +810,15 @@ private fun CleanupPage(onBack: () -> Unit, openKeys: () -> Unit = {}, openLogs:
             ))
         }
     }
-
-    editing?.let { name ->
-        KeyDialog(
-            title = stringResource(when (name) { Secrets.OPENAI -> R.string.voice_openai_key; Secrets.ASSEMBLYAI -> R.string.voice_assemblyai_key; else -> R.string.voice_anthropic_key }),
-            help = stringResource(when (name) { Secrets.OPENAI -> R.string.voice_openai_help; Secrets.ASSEMBLYAI -> R.string.voice_assemblyai_help; else -> R.string.voice_anthropic_help }),
-            has = Secrets.has(context, name),
-            onSave = { v ->
-                if (!Secrets.put(context, name, v)) Toast.makeText(context, R.string.voice_key_failed, Toast.LENGTH_LONG).show()
-                editing = null; keysVersion++
-            },
-            onRemove = { Secrets.put(context, name, null); editing = null; keysVersion++ },
-            onDismiss = { editing = null },
-        )
-    }
 }
 
 /** The cleanup model, a dropdown of the two: Claude Haiku (Claude key) and GPT-6 Luna (OpenAI key). */
 @OptIn(androidx.compose.material3.ExperimentalMaterial3Api::class)
 @Composable
-private fun ModelDropdownRow(current: String, enabled: Boolean, keysVersion: Int, onPick: (String) -> Unit) {
+private fun ModelDropdownRow(current: String, enabled: Boolean, onPick: (String) -> Unit) {
     val context = LocalContext.current
     val cs = MaterialTheme.colorScheme
     var open by remember { mutableStateOf(false) }
-    @Suppress("UNUSED_EXPRESSION") keysVersion
     // what will really run: with only one key, that key's model, whatever was picked
     val running = CleanupModels.resolve(context)?.model ?: current
     androidx.compose.material3.ExposedDropdownMenuBox(expanded = open && enabled, onExpandedChange = { if (enabled) open = it }) {
@@ -1015,33 +974,6 @@ private fun KeyDialog(title: String, help: String, has: Boolean, onSave: (String
         dismissButton = {
             Row {
                 if (has) TextButton(onClick = onRemove) { Text(stringResource(R.string.voice_key_remove), color = MaterialTheme.colorScheme.error) }
-                TextButton(onClick = onDismiss) { Text(stringResource(R.string.cancel)) }
-            }
-        },
-    )
-}
-
-@Composable
-private fun ModelDialog(current: String, onSave: (String) -> Unit, onDismiss: () -> Unit) {
-    var text by remember { mutableStateOf(current) }
-    AlertDialog(
-        onDismissRequest = onDismiss,
-        icon = { Icon(Icons.Rounded.AutoAwesome, null) },
-        title = { Text(stringResource(R.string.voice_model)) },
-        text = {
-            Column(verticalArrangement = Arrangement.spacedBy(16.dp)) {
-                Text(stringResource(R.string.voice_model_summary), style = MaterialTheme.typography.bodyMedium)
-                OutlinedTextField(
-                    value = text, onValueChange = { text = it }, singleLine = true,
-                    keyboardOptions = KeyboardOptions(autoCorrectEnabled = false),
-                    modifier = Modifier.fillMaxWidth(),
-                )
-            }
-        },
-        confirmButton = { TextButton(onClick = { onSave(text) }) { Text(stringResource(R.string.voice_key_save)) } },
-        dismissButton = {
-            Row {
-                TextButton(onClick = { onSave("") }) { Text(stringResource(R.string.voice_model_default)) }
                 TextButton(onClick = onDismiss) { Text(stringResource(R.string.cancel)) }
             }
         },

@@ -295,18 +295,12 @@ class DockView(context: Context, attrs: AttributeSet?) : View(context, attrs), K
     }
 
     /** Seven equal pills at rest instead of three wide ones between ⋮ and ⌫. */
-    /**
-     * "Tiered" colors: one dark (primary) action at a time; modes tonal; keys neutral like the
-     * keyboard's own keys; ↵ primary-container; ⋮ bare; an open mode (Done, ⋮) tertiary.
-     */
-    private var tiered = false
     /** A settings-screen preview: drawn at rest, ignores touches and insets. */
     private var preview = false
     /** On a wide screen, the buttons kept together at one side (or the middle) instead of spread across. */
     private var barSide = Prefs.DEFAULT_BAR_SIDE
 
     /** Turn this view into a still, untouchable picture of the bar at rest in [layout]. */
-    private var previewColors: String? = null
     /**
      * What each of the seven-button bar's own keys does, by its slot: ⋮'s at the far left, the one
      * between ⋮ and Cursor, ⌫'s right of Voice and ↵'s at the far right (the right two stay put while
@@ -332,10 +326,9 @@ class DockView(context: Context, attrs: AttributeSet?) : View(context, attrs), K
     private var upright = false
     private var previewStyle: String? = null
 
-    fun showAsPreview(colors: String? = null, key: String? = null, rightKey: String? = null,
+    fun showAsPreview(key: String? = null, rightKey: String? = null,
                       enterKey: String? = null, style: String? = null, floatKey: String? = null) {
         preview = true
-        previewColors = colors
         previewStyle = style
         previewKeys = mapOf(Act.SPACE_ALT to key, Act.BACKSPACE to rightKey, Act.ENTER to enterKey)
         previewFloatKey = floatKey
@@ -349,7 +342,6 @@ class DockView(context: Context, attrs: AttributeSet?) : View(context, attrs), K
         themePalette = Palette(context)
         paletteFade?.cancel()
         palette = wantedPalette()
-        tiered = (previewColors ?: Prefs.get(context).getString(Prefs.BAR_COLORS, Prefs.DEFAULT_BAR_COLORS)) == Prefs.BAR_COLORS_TIERED
         abcTapGboard = Prefs.get(context).getString(Prefs.ABC_TAP, Prefs.DEFAULT_ABC_TAP) == Prefs.ABC_TAP_GBOARD
         keys.swipeEnabled = Prefs.get(context).getBoolean(Prefs.SWIPE_TYPING, Prefs.DEFAULT_SWIPE_TYPING)
         holdToSend = Prefs.get(context).getBoolean(Prefs.SEND_HOLD, Prefs.DEFAULT_SEND_HOLD)
@@ -3798,7 +3790,7 @@ class DockView(context: Context, attrs: AttributeSet?) : View(context, attrs), K
     private val shapePath = android.graphics.Path()
 
     private fun groupShape(id: String, r: RectF, p: Float): FloatArray? {
-        if (inPill || drawer != Drawer.NONE || talking || voice == Bar.Voice.CLEANING || tiered) return null
+        if (inPill || drawer != Drawer.NONE || talking || voice == Bar.Voice.CLEANING) return null
         val full = r.height() / 2
         val inner = min(full, dp(GROUP_INNER_DP))
         val (left, right) = when (id) {
@@ -3849,16 +3841,10 @@ class DockView(context: Context, attrs: AttributeSet?) : View(context, attrs), K
         val bg = when {
             // the grip never lights up: dragging it, the tick under the finger is enough
             act == Act.GRIP -> Color.TRANSPARENT
-            // tiered: keeping is the strong action (primary); throwing away is tonal red, so it never outshouts ✓
-            tiered && act == Act.DISCARD -> if (down) ColorUtils.blendARGB(pal.discard, pal.onDiscard, 0.14f) else pal.discard
             act == Act.DISCARD -> if (down) ColorUtils.blendARGB(pal.error, Color.BLACK, 0.18f) else pal.error
             act == Act.FINISH -> if (down) ColorUtils.blendARGB(pal.pressed, Color.BLACK, 0.18f) else pal.pressed
             // paused: ▶ stands out, the way back to talking
             act == Act.PAUSE && held -> if (down) ColorUtils.blendARGB(pal.pressed, Color.BLACK, 0.18f) else pal.pressed
-            tiered && lit(act) -> pal.letters
-            tiered && down && (act == Act.BACKSPACE || act == Act.SPACE_ALT || act == Act.ENTER || act == Act.PAUSE) -> ColorUtils.blendARGB(pal.cardinal, pal.onCardinal, 0.14f)
-            tiered && (act == Act.BACKSPACE || act == Act.SPACE_ALT || act == Act.ENTER || act == Act.PAUSE) -> pal.cardinal
-            tiered && act == Act.MORE -> if (down) pal.cardinal else Color.TRANSPARENT
             down -> pal.pressed
             act == Act.CLEAR_ALL -> pal.discard
             lit(act) -> pal.pressed
@@ -3869,12 +3855,9 @@ class DockView(context: Context, attrs: AttributeSet?) : View(context, attrs), K
         }
         val fg = when {
             act == Act.GRIP -> pal.onCardinal
-            tiered && act == Act.DISCARD -> pal.onDiscard
             act == Act.DISCARD -> pal.onError
             act == Act.FINISH -> pal.onPressed
             act == Act.PAUSE && held -> pal.onPressed
-            tiered && lit(act) -> pal.onLetters
-            tiered && (act == Act.BACKSPACE || act == Act.SPACE_ALT || act == Act.ENTER || act == Act.MORE || act == Act.PAUSE) -> pal.onCardinal
             down -> pal.onPressed
             act == Act.CLEAR_ALL -> pal.onDiscard
             lit(act) -> pal.onPressed
@@ -3922,14 +3905,10 @@ class DockView(context: Context, attrs: AttributeSet?) : View(context, attrs), K
         val done = act == Act.CURSOR && drawer == Drawer.PAD
         // the secondary tone like the bar's other keys: Voice, wider and in the strong color, leads the group
         val bg = when {
-            tiered && done -> pal.letters
-            tiered && down -> ColorUtils.blendARGB(pal.diagonal, pal.onDiagonal, 0.14f)
             down || done -> pal.pressed
             else -> pal.diagonal
         }
         val fg = when {
-            tiered && done -> pal.onLetters
-            tiered -> pal.onDiagonal
             down || done -> pal.onPressed
             else -> pal.onDiagonal
         }

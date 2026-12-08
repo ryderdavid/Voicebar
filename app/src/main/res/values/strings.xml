@@ -17,12 +17,10 @@
     <string name="voice_mic_done">Microphone allowed</string>
     <string name="voice_need_mic">Allow the microphone in Voicebar settings</string>
     <string name="voice_elevenlabs_key">ElevenLabs API key</string>
-    <string name="voice_elevenlabs_summary">Needs speech-to-text access. Create one at elevenlabs.io under Developers → API keys.</string>
     <string name="voice_anthropic_key">Claude API key</string>
     <string name="voice_cleanup">Clean up what you say</string>
     <string name="voice_cleanup_summary">Removes filler words, fixes punctuation and applies spoken corrections (\"Tuesday, no, Wednesday\"), with Claude Haiku, GPT-6 Luna, or Gemma on this phone.</string>
     <string name="voice_model">Cleanup model</string>
-    <string name="voice_model_summary">The fastest model works best here.</string>
     <string name="voice_key_saved">Saved</string>
     <string name="voice_key_missing">Not set</string>
     <string name="voice_key_hint">Paste your key</string>
@@ -87,7 +85,6 @@
     <string name="hero_title">You\'re all set</string>
     <string name="hero_body">Tap Voice and talk. Tap ABC to type on Voicebar\'s keyboard, or hold it to hand over to Gboard.</string>
     <string name="group_speech">Speech to text · ElevenLabs Scribe</string>
-    <string name="group_cleanup">Cleanup · Claude</string>
     <string name="dock_voice">Voice</string>
     <string name="dock_paused">Paused</string>
     <string name="dock_title_case">Title Case</string>
@@ -118,7 +115,7 @@
     <string name="dock_pad_selecting_more">Selecting · keep a finger down, drag with another to go further</string>
     <string name="dock_settings">Settings</string>
     <string name="dock_switch">Switch keyboard</string>
-    <string name="page_cost_tracking">Cost Tracking</string>
+    <string name="page_cost_tracking">Cost tracking</string>
     <string name="page_cost_tracking_summary">Review estimated cloud spend on this device</string>
     <string name="usage_estimate">Estimated spend</string>
     <string name="usage_none">No cloud usage recorded for this period.</string>
@@ -145,11 +142,8 @@
     <string name="voice_mic_title">Microphone</string>
     <string name="voice_mic_needed">Needed for voice typing</string>
     <string name="voice_mic_allow">Allow</string>
-    <string name="voice_key_saved_summary">Stored encrypted on this phone</string>
-    <string name="voice_anthropic_summary">For Claude Haiku cleanup</string>
     <string name="voice_elevenlabs_help">Create one at elevenlabs.io under Developers → API keys, with speech-to-text access, and paste it here.</string>
     <string name="voice_anthropic_help">Create one at console.anthropic.com under API keys and paste it here.</string>
-    <string name="voice_model_default">Use default</string>
     <string name="help_talk_title">Talk</string>
     <string name="help_talk">Tap Voice and talk; the words go straight into the field. Pause and what you\'ve said is polished while it keeps listening. Tap the pill to finish (always polished), swipe it right and hold until it thunks to finish and send, or swipe it left and hold to throw it away. ⌫ keeps working while you talk. Or say “voice bar, done” (or send, keyboard, clean up, cancel) at the end. It also finishes by itself after a stretch of silence. Slide sideways on the idle Voice pill to move the cursor.</string>
     <string name="help_edit_title">Delete</string>
@@ -258,7 +252,7 @@
     <string name="usage_month">30 days</string>
     <string name="screen_context">Use what\'s on screen</string>
     <string name="screen_context_summary">When you start talking, the app\'s name and its latest text (the chat you\'re replying to, say) go to Claude\'s final cleanup, so names are spelled as they appear there and sound-alikes are read in context. Speech recognition never sees it, and the text doesn\'t change while you talk. The whole screen needs the Gboard button (accessibility) on; without it, only the text box is used. Password fields are never read.</string>
-    <string name="instant_listen">Instant Listen</string>
+    <string name="instant_listen">Instant listen</string>
     <string name="instant_listen_off">Off</string>
     <string name="instant_listen_off_summary">Start with the Voice button or an app\'s Listen immediately setting.</string>
     <string name="instant_listen_tap">When I tap a text field</string>
@@ -335,7 +329,6 @@
     <string name="wiz_sw_status">Voicebar is your keyboard</string>
     <string name="wiz_sw_todo">Choose it in the list</string>
     <string name="wiz_sw_done">Chosen</string>
-    <string name="wiz_sw_choose">Choose Voicebar</string>
     <string name="wiz_choose">Choose Voicebar</string>
     <string name="wiz_sw_tip">Need to type?</string>
     <string name="wiz_sw_tip_body">The keyboard button on the bar switches to Gboard; the Gboard button (later) brings you back</string>
@@ -499,7 +492,6 @@
     <string name="vp_check_other">Not you · silenced</string>
     <string name="vp_forget">Forget my voiceprint</string>
     <string name="vp_footnote">The voiceprint is a list of numbers describing how your voice sounds, made and kept on this phone and never uploaded. Voices talking at the very same moment as you can’t be separated; this handles other people speaking between your words, TV, and conversations nearby.</string>
-    <string name="usage_export_group">Keep your data</string>
     <string name="bar_side_group">On wide screens</string>
     <string name="bar_side_title">Where the buttons sit</string>
     <string name="bar_side_summary">On a tablet or an unfolded phone, keep the bar\'s buttons together at one side, where your thumb reaches. On narrower screens the bar always uses its whole width.</string>
@@ -541,13 +533,11 @@
     <string name="backup_no_voiceprint">no voiceprint</string>
     <string name="backup_import_failed">Couldn\'t read that file</string>
     <string name="voice_openai_key">OpenAI key (optional)</string>
-    <string name="voice_openai_summary">For keyboard corrections and GPT-6 Luna cleanup</string>
     <string name="assemblyai_group">AssemblyAI Dictation (experimental)</string>
     <string name="assemblyai_dictation">Finish with AssemblyAI</string>
     <string name="assemblyai_dictation_summary">Sends the recording of what you say (the audio itself) to AssemblyAI when you finish, for a fresh transcript and cleanup. Used only in an empty text field, and only when its text keeps everything heard live; otherwise the usual cleanup runs. The recording is kept in memory only, up to 2 minutes. Off by default.</string>
     <string name="assemblyai_needs_key">Add an AssemblyAI key first</string>
     <string name="voice_assemblyai_key">AssemblyAI key (optional)</string>
-    <string name="voice_assemblyai_summary">For AssemblyAI Dictation</string>
     <string name="voice_assemblyai_help">Paste an AssemblyAI API key (assemblyai.com › Dashboard › API keys). It\'s used only when Finish with AssemblyAI is on, and stored encrypted on this phone.</string>
     <string name="voice_openai_help">Paste an OpenAI API key (platform.openai.com › API keys). It\'s used for keyboard corrections (GPT-6.1 Terra) and for cleanup with GPT-6 Luna (choose it under Model), and stored encrypted on this phone.</string>
     <string name="dictations_as_said">As said</string>
@@ -582,7 +572,6 @@
     <string name="local_cleanup_off">Never</string>
     <string name="local_cleanup_off_summary">Keep Gemma downloaded but don\'t use it</string>
     <string name="model_haiku">Claude Haiku 5.5</string>
-    <string name="model_sonnet">Claude Sonnet 5.5</string>
     <string name="model_haiku_detail">Anthropic</string>
     <string name="model_luna">GPT-6 Luna</string>
     <string name="send_finder_group">Sending</string>
@@ -606,8 +595,6 @@
     <string name="model_luna_detail">OpenAI</string>
     <string name="model_needs_openai">Add an OpenAI key to use this</string>
     <string name="model_needs_claude">Add a Claude key to use this</string>
-    <string name="model_sonnet_detail">Smarter, a little slower</string>
-    <string name="model_custom_detail">Set earlier by hand</string>
     <string name="model_price">$%1$.2f input / $%2$.2f output per million tokens</string>
     <string name="page_logs">Logs</string>
     <string name="page_keys">API keys</string>
@@ -636,15 +623,12 @@
     <string name="log_loading">Reading the log…</string>
     <string name="log_footnote">Voicebar\'s own events (fields opening, dictation, the auto-listen check, cleanup at pauses and at the end, what the voice filters silenced, Send) with short excerpts of what was said, then Android\'s log for the app: its warnings and errors, or everything it logged. Voicebar\'s events are also saved on this phone (the last few megabytes, usually days of use) under Everything saved; Android\'s log covers the last 5 minutes. Nothing is sent unless you paste it somewhere.</string>
     <string name="cleanup_problem_see_log">Tap to see the log</string>
-    <string name="log_group">For bug reports</string>
     <string name="log_copy">Copy log</string>
     <string name="log_level_warnings">Warnings and errors</string>
     <string name="log_level_everything">Everything</string>
-    <string name="log_copy_summary">What Voicebar did in the last 5 minutes (with short excerpts of what was said), to paste into a bug report. Also saved on this phone, never sent anywhere.</string>
     <string name="log_copied">Log copied</string>
     <string name="log_span_recent">Last 5 minutes</string>
     <string name="log_span_saved">Everything saved</string>
-    <string name="log_empty">(nothing in the last 5 minutes)</string>
     <string name="chat_care">Extra care in messaging apps</string>
     <string name="chat_care_summary">When auto-listen starts in a messaging or email app, words show in the bar instead of the message until you finish, and if it ends on its own they wait for a tap. It also stops after a minute untouched.</string>
     <string name="held_tap_to_add">Tap to add: “%1$s”</string>
@@ -746,7 +730,6 @@
     <string name="ext_add_summary">A zip with a plugin.json; see docs/extensions.md</string>
     <string name="ext_installed">Installed</string>
     <string name="ext_builtin">Built in</string>
-    <string name="ext_none_installed">None added yet</string>
     <string name="ext_footnote">An extension only describes suggestions; it can\'t run code on your phone. New ones arrive switched off.</string>
     <string name="ext_on">On</string>
     <string name="ext_version">Version %1$s</string>

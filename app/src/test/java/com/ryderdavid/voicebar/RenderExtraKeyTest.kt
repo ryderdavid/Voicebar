@@ -148,18 +148,17 @@ class RenderExtraKeyTest {
         val activity = Robolectric.buildActivity(Activity::class.java).setup().get()
         val d = activity.resources.displayMetrics.density
         val w = activity.resources.displayMetrics.widthPixels
-        val rows = Bar.ExtraKey.entries.flatMap { k -> listOf(Prefs.BAR_COLORS_CLASSIC, Prefs.BAR_COLORS_TIERED).map { k to it } }
-        val bars = rows.map { (key, colors) ->
+        val bars = Bar.ExtraKey.entries.map { key ->
             Prefs.get(activity).edit { clear() }
             val dock = DockView(activity, null)
-            dock.showAsPreview(colors, key.pref)
+            dock.showAsPreview(key.pref)
             activity.setContentView(dock, ViewGroup.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT))
             shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMillis(300))
             dock.settle()
             dock.measure(View.MeasureSpec.makeMeasureSpec(w, View.MeasureSpec.EXACTLY), 0)
             dock.layout(0, 0, w, dock.measuredHeight)
             dock.settle()
-            Triple("${key.name.lowercase().replace('_', ' ')} · $colors", dock, dock.measuredHeight)
+            Triple(key.name.lowercase().replace('_', ' '), dock, dock.measuredHeight)
         }
         val label = 22 * d
         val h = bars.sumOf { it.third + label.toInt() }
