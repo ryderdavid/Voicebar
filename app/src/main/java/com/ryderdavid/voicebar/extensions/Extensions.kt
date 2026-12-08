@@ -139,7 +139,7 @@ class Extensions private constructor(private val context: Context) {
             runCatching {
                 val json = context.assets.open("extensions/$folder/plugin.json").bufferedReader().use { it.readText() }
                 val readme = runCatching { context.assets.open("extensions/$folder/README.md").bufferedReader().use { it.readText() } }.getOrNull()
-                Entry(Manifest.parse(json), builtIn = true, readme)
+                Entry(Manifest.parse(json, builtIn = true), builtIn = true, readme)
             }.onFailure { AppLog.log("ext", "built-in $folder unreadable: ${it.message}") }.getOrNull()
         }
     }.getOrDefault(emptyList())

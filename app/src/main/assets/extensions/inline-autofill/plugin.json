@@ -1,0 +1,8 @@
+{
+  "format": 1,
+  "id": "inline-autofill",
+  "name": "Password manager",
+  "version": "1.0",
+  "description": "Shows your password manager's suggestions (1Password, say) in the keyboard's strip, where a tap fills the box.",
+  "native": "inline-autofill"
+}

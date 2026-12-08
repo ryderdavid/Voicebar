@@ -2958,13 +2958,63 @@ class VoicebarService : InputMethodService(), Bar.Listener {
     override fun onCreateInputView(): View {
         val view = DockView(this, null).apply {
             listener = this@VoicebarService
-            layoutParams = ViewGroup.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT)
+            layoutParams = FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT)
             onUsed = { key -> tipUsed(key) }
             onTipAnswer = { a -> tipAnswered(a) }
         }
         bar = view as KeyboardSurface
-        return view
+        // the password manager's chips are views of their own, laid over the bar's drawn strip (voicebar-c1w)
+        val chips = InlineStrip(this)
+        inlineStrip = chips
+        view.inlineStrip = chips
+        return FrameLayout(this).apply {
+            layoutParams = ViewGroup.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT)
+            clipChildren = false
+            addView(view)
+            addView(chips)
+        }
     }
+
+    private var inlineStrip: InlineStrip? = null
+
+    /** Whether to ask the autofill service for inline suggestions: the Password manager extension on, Android 11+. */
+    private fun inlineAutofillOn() = android.os.Build.VERSION.SDK_INT >= 30 &&
+        extensions.enabled(com.ryderdavid.voicebar.extensions.Manifest.INLINE_AUTOFILL)
+
+    override fun onCreateInlineSuggestionsRequest(uiExtras: android.os.Bundle): android.view.inputmethod.InlineSuggestionsRequest? {
+        if (!inlineAutofillOn() || android.os.Build.VERSION.SDK_INT < 30) return null
+        val dark = (resources.configuration.uiMode and android.content.res.Configuration.UI_MODE_NIGHT_MASK) ==
+            android.content.res.Configuration.UI_MODE_NIGHT_YES
+        return runCatching { InlineAutofill.request(this, dark) }.onFailure { AppLog.log("autofill", "inline request failed: $it") }.getOrNull()
+    }
+
+    /** The autofill service's chips for this box: inflated (the service draws them) and laid over the strip; none clears it. */
+    override fun onInlineSuggestionsResponse(response: android.view.inputmethod.InlineSuggestionsResponse): Boolean {
+        if (android.os.Build.VERSION.SDK_INT < 30) return false
+        val strip = inlineStrip ?: return false
+        val suggestions = response.inlineSuggestions
+        val generation = ++inlineGeneration
+        AppLog.log("autofill", "${suggestions.size} inline suggestion(s)")
+        if (suggestions.isEmpty() || !inlineAutofillOn()) { strip.clear(); (bar as? View)?.invalidate(); return suggestions.isNotEmpty() }
+        val views = arrayOfNulls<View>(suggestions.size)
+        var left = suggestions.size
+        val size = android.util.Size(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT)
+        for ((i, s) in suggestions.withIndex()) {
+            val done = { v: View? ->
+                views[i] = v
+                if (--left == 0 && generation == inlineGeneration) {
+                    // pinned ones (the service's own button, say) go last, as Gboard has them
+                    val ordered = suggestions.indices.sortedBy { if (suggestions[it].info.isPinned) 1 else 0 }.mapNotNull { views[it] }
+                    strip.show(ordered)
+                    (bar as? View)?.invalidate()
+                }
+            }
+            runCatching { s.inflate(this, size, mainExecutor) { v -> done(v) } }.onFailure { AppLog.log("autofill", "inflate failed: $it"); done(null) }
+        }
+        return true
+    }
+
+    private var inlineGeneration = 0
 
     override fun setInputView(view: View) {
         super.setInputView(view)
@@ -3014,6 +3064,8 @@ class VoicebarService : InputMethodService(), Bar.Listener {
      */
     override fun onStartInput(attribute: EditorInfo?, restarting: Boolean) {
         super.onStartInput(attribute, restarting)
+        // a new box: the last box's chips aren't for it (its own come in their own response)
+        if (!restarting) { inlineGeneration++; inlineStrip?.clear() }
         editorConnectedAt = if (restarting) null else SystemClock.uptimeMillis()
         editorTap = editorTap?.takeIf {
             it.awaitingFocus && !restarting && it.packageName == attribute?.packageName && it.isRecent()

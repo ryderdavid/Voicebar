@@ -173,6 +173,12 @@ class PopKeys(private val host: Host) {
     var correctionPending = false
         set(v) { field = v; host.invalidate() }
 
+    /** voicebar-c1w: the password manager's chips lie over the strip, so it draws nothing of its own. */
+    var stripHidden = false
+
+    /** The strip's bounds, in the keyboard's coordinates. */
+    val stripBounds: RectF get() = RectF(strip)
+
     /**
      * An offer across the suggestions in their place ("Always “words” for “wires”?"): a tap takes
      * it, ✕ at its start declines it. Null for the suggestions.
@@ -1841,6 +1847,7 @@ class PopKeys(private val host: Host) {
             Icons.draw(canvas, Icons.Glyph.AUTO_FIX, cleanButton.centerX(), cleanButton.centerY(), host.dp(22f), fill)
         }
         val al = alIn * morphFade()
+        if (stripHidden) return
         if (searching) { drawEmojiSearchStrip(canvas, pal, al); return }
         offer?.let { drawOffer(canvas, pal, al, it); return }
         if (suggestions.isEmpty()) return

@@ -3546,10 +3546,32 @@ class DockView(context: Context, attrs: AttributeSet?) : View(context, attrs), K
 
     private fun alpha(c: Int, a: Float) = ColorUtils.setAlphaComponent(c, (Color.alpha(c) * a.coerceIn(0f, 1f)).toInt())
 
+    /** voicebar-c1w: the row of the password manager's chips, a sibling laid over the tap keyboard's strip. */
+    var inlineStrip: InlineStrip? = null
+        set(v) { field = v; invalidate() }
+
+    /** Where the chips go: over the strip while the tap keyboard is up and still, on a page with a strip; else nowhere. */
+    @VisibleForTesting internal fun inlineRect(): RectF? {
+        val s = inlineStrip ?: return null
+        if (s.chips == 0 || drawer != Drawer.KEYS || morphing || keys.pull != 0f || keys.offer != null) return null
+        if (keys.page != PopKeys.Page.LETTERS && keys.page != PopKeys.Page.NUMBERS && keys.page != PopKeys.Page.SYMBOLS) return null
+        return keys.stripBounds.apply { offset(0f, barTop) }
+    }
+
+    private fun placeInline() {
+        val s = inlineStrip ?: return
+        if (s.chips == 0 && s.visibility == View.GONE) { keys.stripHidden = false; return }
+        val r = inlineRect()
+        keys.stripHidden = r != null
+        // (laid out after this draw, not during it)
+        post { s.place(inlineRect()) }
+    }
+
     override fun onDraw(canvas: Canvas) {
         val pal = palette
         val now = SystemClock.uptimeMillis()
         layoutAll()
+        placeInline()
         if (anims.isEmpty()) settle()
         val moving = step(now)
         when {

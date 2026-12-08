@@ -17,6 +17,7 @@ import androidx.compose.material.icons.rounded.Delete
 import androidx.compose.material.icons.rounded.Edit
 import androidx.compose.material.icons.rounded.Extension
 import androidx.compose.material.icons.rounded.Lock
+import androidx.compose.material.icons.rounded.Password
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -122,6 +123,7 @@ fun ExtensionsPage(onBack: () -> Unit, open: (String) -> Unit) {
 private fun iconFor(e: Extensions.Entry) = when (e.manifest.id) {
     "reverse-domain-email" -> Icons.Rounded.AlternateEmail
     "contact-details" -> Icons.Rounded.ContactPage
+    "inline-autofill" -> Icons.Rounded.Password
     else -> Icons.Rounded.Extension
 }
 

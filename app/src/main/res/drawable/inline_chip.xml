@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- voicebar-c1w: a password manager's suggestion chip in the strip (light) -->
+<shape xmlns:android="http://schemas.android.com/apk/res/android" android:shape="rectangle">
+    <solid android:color="#FFE8EAED" />
+    <corners android:radius="18dp" />
+</shape>

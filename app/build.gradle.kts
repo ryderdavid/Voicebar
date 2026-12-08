@@ -98,6 +98,8 @@ android {
 
 dependencies {
     implementation("androidx.core:core-ktx:1.17.0")
+    // voicebar-c1w: the style a password manager draws its inline suggestions in
+    implementation("androidx.autofill:autofill:1.1.0")
     // WebSocket streaming to the speech service and HTTPS to the cleanup model
     implementation("com.squareup.okhttp3:okhttp:4.12.0")
     // on-device speech (Parakeet, VAD, voiceprint, VoxLock): sherpa-onnx 2.0.1 (Apache 2.0), the official release AAR

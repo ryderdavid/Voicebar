@@ -15,6 +15,8 @@ data class Manifest(
     val settings: List<Setting>,
     val lookups: Map<String, Lookup>,
     val suggestions: List<Suggestion>,
+    /** A built-in extension backed by VoiceBar's own code (one of [NATIVE]); zips can't have one. */
+    val native: String? = null,
 ) {
     /**
      * [optional]: its suggestions are simply hidden while it's empty, so it isn't asked for on setup.
@@ -50,9 +52,12 @@ data class Manifest(
         val ID = Regex("[a-z0-9][a-z0-9.-]{1,63}")
         private val KEY = Regex("[a-z][a-z0-9_]{0,31}")
         val MODELS = setOf("luna", "haiku", "cleanup")
+        /** voicebar-c1w: the password manager's own suggestions in the strip (Android 11+ inline autofill). */
+        const val INLINE_AUTOFILL = "inline-autofill"
+        val NATIVE = setOf(INLINE_AUTOFILL)
 
         /** The manifest in [json], or [Invalid] listing every problem found. */
-        fun parse(json: String): Manifest {
+        fun parse(json: String, builtIn: Boolean = false): Manifest {
             val problems = mutableListOf<String>()
             val o = runCatching { JSONObject(json) }.getOrElse { throw Invalid(listOf("plugin.json isn't valid JSON: ${it.message}")) }
             val format = o.optInt("format", -1)
@@ -92,9 +97,11 @@ data class Manifest(
                     lookups[key] = Lookup(key, ask, model, expect, fallback)
                 }
             }
+            val native = o.optString("native").ifBlank { null }
+            if (native != null && (!builtIn || native !in NATIVE)) problems += "\"native\" is only for VoiceBar's own built-in extensions"
             val suggestions = mutableListOf<Suggestion>()
             val arr = o.optJSONArray("suggestions") ?: JSONArray()
-            if (arr.length() == 0) problems += "\"suggestions\" needs at least one entry"
+            if (arr.length() == 0 && native == null) problems += "\"suggestions\" needs at least one entry"
             for (i in 0 until arr.length()) {
                 val s = arr.optJSONObject(i) ?: run { problems += "suggestions[$i] must be an object"; null } ?: continue
                 val kinds = mutableSetOf<FieldKind>()
@@ -127,7 +134,7 @@ data class Manifest(
             }
             suggestions.forEachIndexed { i, s -> if (s.text.isNotBlank()) check("suggestions[$i].text", s.text, lookupsAllowed = true) }
             if (problems.isNotEmpty()) throw Invalid(problems)
-            return Manifest(id, name, o.optString("version").ifBlank { "1" }, o.optString("description").trim(), settings, lookups, suggestions)
+            return Manifest(id, name, o.optString("version").ifBlank { "1" }, o.optString("description").trim(), settings, lookups, suggestions, native)
         }
     }
 }
