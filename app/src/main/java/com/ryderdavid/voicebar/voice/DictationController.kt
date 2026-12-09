@@ -210,6 +210,7 @@ class DictationController(
         val t = transcriberFactory() ?: return false.also { ui.onError("Set up speech recognition in Voicebar settings: an ElevenLabs key, or Parakeet on the phone") }
         val id = ++session
         com.ryderdavid.voicebar.NativeHeapLog.event("dictation.start")
+        RecordLoad.watch(t.javaClass.simpleName) { state != State.IDLE }
         committed.clear()
         partial = ""
         cut.clear()
