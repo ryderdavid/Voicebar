@@ -49,6 +49,7 @@ fun VoiceExperimentRows(): List<@Composable () -> Unit> {
         else -> null
     }
     var colorMode by remember { mutableStateOf(prefs.getInt(Prefs.APP_COLOR_MODE, 0)) }
+    var tapLogOn by remember { mutableStateOf(prefs.getBoolean(Prefs.TAP_LOG, true)) }
     var iconOn by remember { mutableStateOf(prefs.getBoolean(Prefs.APP_COLOR_ICON, false)) }
     var accentOn by remember { mutableStateOf(prefs.getBoolean(Prefs.APP_COLOR_ACCENT, false)) }
     var follow by remember { mutableStateOf(prefs.getBoolean(Prefs.APP_COLOR_FOLLOW, false)) }
@@ -60,6 +61,11 @@ fun VoiceExperimentRows(): List<@Composable () -> Unit> {
                 stringResource(R.string.color_mode_median) to stringResource(R.string.color_mode_median_d),
                 stringResource(R.string.color_mode_mode) to stringResource(R.string.color_mode_mode_d),
             ), colorMode) { colorMode = it; prefs.edit { putInt(Prefs.APP_COLOR_MODE, it) } }
+        },
+        {
+            SwitchRow(stringResource(R.string.tap_log), stringResource(R.string.tap_log_summary), tapLogOn) { v ->
+                tapLogOn = v; prefs.edit { putBoolean(Prefs.TAP_LOG, v) }
+            }
         },
         {
             SwitchRow(stringResource(R.string.color_icon), stringResource(R.string.color_icon_summary), iconOn) { v ->

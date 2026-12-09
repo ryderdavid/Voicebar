@@ -51,6 +51,8 @@ object Prefs {
     const val APP_COLOR_ACCENT = "app_color_accent"
     /** Experiment: the accent hue from the app's launcher icon (first), before the screen's flat colors. */
     const val APP_COLOR_ICON = "app_color_icon"
+    /** Keep each typed word with where the taps landed (on the phone), to tune autocorrect from. */
+    const val TAP_LOG = "tap_log"
     const val DEFAULT_SEND_CHECK = true
     const val DEFAULT_SEND_FINDER = true
     /** The Send button the finder found for an app, by package ([SendFinder.spot]); dropped when it stops sending. */

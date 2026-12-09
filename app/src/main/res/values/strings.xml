@@ -792,4 +792,6 @@
     <string name="login_back">Back</string>
     <string name="google_font">Google Sans font</string>
     <string name="google_font_summary">The font Pixel phones use, for the bar, the keys and these settings. Off keeps your phone\'s own font. Settings pages change when you reopen them.</string>
+    <string name="tap_log">Remember my taps</string>
+    <string name="tap_log_summary">Keeps each typed word and where your taps landed on the keys, on this phone only, to tune autocorrect to how you type. Not kept for passwords or number fields.</string>
 </resources>

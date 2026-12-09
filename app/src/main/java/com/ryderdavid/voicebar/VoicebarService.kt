@@ -555,7 +555,7 @@ class VoicebarService : InputMethodService(), Bar.Listener {
         clearCorrectionPreview()
         contextWork.cancelPending()
         finishedWordWork.cancelPending()
-        runCatching { ngram.save() }
+        runCatching { ngram.save(); tapLog.flush() }
         lexicalWork.shutdown()
         sentenceExecutor.shutdown()
         Prefs.get(this).unregisterOnSharedPreferenceChangeListener(typingPrefsListener)
@@ -788,6 +788,8 @@ class VoicebarService : InputMethodService(), Bar.Listener {
 
     /** Which words follow which in what the user types: habits beside the language model, learned here only. */
     private val ngram by lazy { com.ryderdavid.voicebar.voice.NGram(java.io.File(filesDir, "ngram_en.txt")).also { n -> lexicalWork.execute { n.load() } } }
+
+    private val tapLog by lazy { com.ryderdavid.voicebar.voice.TapLog(java.io.File(filesDir, "taplog.jsonl")) }
 
     private fun loadLexicon() {
         ngram
@@ -1299,7 +1301,7 @@ class VoicebarService : InputMethodService(), Bar.Listener {
 
     /** The tap keyboard closed: the word model goes after [WORD_MODEL_IDLE_MS] unless it opens again. */
     private val wordModelIdle = Runnable {
-        if (!destroyed && !keysOpen) swipeWork.execute { if (!keysOpen) releaseWordModel("tap keyboard closed"); ngram.save() }
+        if (!destroyed && !keysOpen) swipeWork.execute { if (!keysOpen) releaseWordModel("tap keyboard closed"); ngram.save(); tapLog.flush(); AppLog.log("keys", "taps: " + tapLog.summary()) }
     }
 
     private fun wordModelIdleAfterClose(open: Boolean) {
@@ -2446,6 +2448,8 @@ class VoicebarService : InputMethodService(), Bar.Listener {
                 // a split or join replaces more than the word: [remove] characters, put back by ⌫ as [typed]
                 val remove = if (fixed != null) preview?.remove ?: word.length else word.length
                 val typed = if (fixed != null) preview?.typed ?: word else word
+                if (word.length >= 2 && mayLearnTyping() && Prefs.get(this).getBoolean(Prefs.TAP_LOG, true))
+                    tapLog.record(word, if (keyFix == null) fixed else null, tapTrail.forWord(word), keyGrid, keyGapEma)
                 clearCorrectionPreview()
                 lastBreak = null
                 // what's learned is the word meant: the correction, not the slip (each word of a split)
@@ -2757,6 +2761,7 @@ class VoicebarService : InputMethodService(), Bar.Listener {
     private fun undoFix(): Boolean {
         val (typed, fixed) = lastFix ?: return false
         lastFix = null
+        if (lastFixCorrected && Prefs.get(this).getBoolean(Prefs.TAP_LOG, true)) tapLog.undone(typed, fixed)
         // autocorrect got it wrong: the word as typed is meant, and stays as typed from now on
         val ic = currentInputConnection ?: return false
         val state = snapshot(fresh = true) ?: return false
