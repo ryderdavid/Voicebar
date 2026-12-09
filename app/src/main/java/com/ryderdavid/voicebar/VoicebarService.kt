@@ -555,6 +555,7 @@ class VoicebarService : InputMethodService(), Bar.Listener {
         clearCorrectionPreview()
         contextWork.cancelPending()
         finishedWordWork.cancelPending()
+        runCatching { ngram.save() }
         lexicalWork.shutdown()
         sentenceExecutor.shutdown()
         Prefs.get(this).unregisterOnSharedPreferenceChangeListener(typingPrefsListener)
@@ -785,7 +786,11 @@ class VoicebarService : InputMethodService(), Bar.Listener {
     private val lexicalWork = java.util.concurrent.Executors.newSingleThreadExecutor { r -> Thread(r, "voicebar-lexicon").apply { isDaemon = true } }
     private val finishedWordWork = com.ryderdavid.voicebar.voice.LatestContextWork(lexicalWork)
 
+    /** Which words follow which in what the user types: habits beside the language model, learned here only. */
+    private val ngram by lazy { com.ryderdavid.voicebar.voice.NGram(java.io.File(filesDir, "ngram_en.txt")).also { n -> lexicalWork.execute { n.load() } } }
+
     private fun loadLexicon() {
+        ngram
         lexicalWork.execute {
             val loaded = runCatching {
                 val lines = usageLines()
@@ -1266,7 +1271,7 @@ class VoicebarService : InputMethodService(), Bar.Listener {
         NativeHeapLog.event("word_model.$want.load.begin")
         wordLm = runCatching {
             if (want == Prefs.WORD_MODEL_SMOL) com.ryderdavid.voicebar.voice.SmolLm.load(this) else com.ryderdavid.voicebar.voice.FutoContextLm.load(this)
-        }.onFailure { AppLog.log("keys", "word model $want couldn't load", it) }.getOrNull()
+        }.map { com.ryderdavid.voicebar.voice.BlendedLm(it, ngram) }.onFailure { AppLog.log("keys", "word model $want couldn't load", it) }.getOrNull()
         prefs.edit().remove(Prefs.WORD_MODEL_LOADING).apply()
         NativeHeapLog.event("word_model.$want.load.end")
         wordLm?.let {
@@ -1294,7 +1299,7 @@ class VoicebarService : InputMethodService(), Bar.Listener {
 
     /** The tap keyboard closed: the word model goes after [WORD_MODEL_IDLE_MS] unless it opens again. */
     private val wordModelIdle = Runnable {
-        if (!destroyed && !keysOpen) swipeWork.execute { if (!keysOpen) releaseWordModel("tap keyboard closed") }
+        if (!destroyed && !keysOpen) swipeWork.execute { if (!keysOpen) releaseWordModel("tap keyboard closed"); ngram.save() }
     }
 
     private fun wordModelIdleAfterClose(open: Boolean) {
@@ -1873,11 +1878,24 @@ class VoicebarService : InputMethodService(), Bar.Listener {
      * for its own.
      */
     private fun wordFinished(word: String, left: String, swipe: List<Pair<String, Double>>? = null, check: Boolean = true) {
+        learnHabit(word, left)
         val prev = pendingWord
         pendingWord = com.ryderdavid.voicebar.voice.NextWordCheck.Pending(word, left, swipe).takeIf { it.open }
         // (unless a pause already weighed it with this same word)
         if (check && prev != null && pausedOn != prev to word) weighAgain(prev, word)
         pausedOn = null
+    }
+
+    /** The habit behind [word]: it followed the two words before it, which [ngram] counts (never in fields where nothing is learned). */
+    private fun learnHabit(word: String, left: String) {
+        if (!lexiconReady || !mayLearnTyping() || word.length < 2 || !suggester.known(word)) return
+        val prev = com.ryderdavid.voicebar.voice.WordLm.lastWords(left.substringAfterLastSentenceEndOf(), 2)
+        if (prev.isEmpty()) return
+        ngram.learn(prev.getOrNull(prev.size - 2), prev.last(), word)
+    }
+    private fun String.substringAfterLastSentenceEndOf(): String {
+        val i = indexOfLast { it == '.' || it == '!' || it == '?' || it == '\n' }
+        return if (i < 0) this else substring(i + 1)
     }
 
     /**
@@ -2008,7 +2026,7 @@ class VoicebarService : InputMethodService(), Bar.Listener {
      * it's loaded, off the main thread (an empty strip until they come, then [updateKeys] again).
      */
     private fun predictions(state: EditorSnapshot, policy: TypingPolicy.Decision): List<String> {
-        if (wordLmReady == null || wordLmReady != wordModelWanted()) return emptyList()
+        val modelReady = wordLmReady != null && wordLmReady == wordModelWanted()
         if (!policy.suggestions) return emptyList()
         if (state.selected) return emptyList()
         val ctx = state.before
@@ -2016,6 +2034,13 @@ class VoicebarService : InputMethodService(), Bar.Listener {
         if (ctx.isBlank()) return emptyList()
         if (ctx.isNotEmpty() && !ctx.last().isWhitespace() && ctx.last() !in "([{\"“‘") return emptyList()
         if (ctx == predictedFor) return predicted
+        if (!modelReady) {
+            // the habits answer at once, before the model has loaded
+            val words = com.ryderdavid.voicebar.voice.WordLm.lastWords(ctx.substringAfterLastSentenceEndOf(), 2)
+            val cap = capitalize(state)
+            return ngram.predict(words.getOrNull(words.size - 2), words.lastOrNull(), 3).map { KeyFixes.fix(it.first) ?: it.first }
+                .filter { suggester.known(it) }.map { w -> if (cap) w.replaceFirstChar { it.uppercaseChar() } else w }.distinctBy { it.lowercase() }
+        }
         predictedFor = ctx
         predicted = emptyList()
         val cap = capitalize(state)
@@ -2360,6 +2385,12 @@ class VoicebarService : InputMethodService(), Bar.Listener {
             if (measured.kind != TapEvidence.Kind.DIRECT) typingDiagnostics.record(true, TypingDiagnostics.Event.ROLLOVER)
         }
         val now = SystemClock.uptimeMillis()
+        // typing speed (smoothed gap between keys): a number tapped fast, inside a word, is probably the letter under it
+        val keyGap = now - lastTextKeyAt
+        lastTextKeyAt = now
+        keyGapEma = if (keyGap > 1500) 1000L else (keyGapEma * 0.6 + keyGap * 0.4).toLong()
+        if (before.isEmpty() || !before.last().isLetterOrDigit()) tokenAllFast = true
+        if (text.length == 1 && text[0] in '0'..'9') tokenAllFast = tokenAllFast && keyGapEma < DIGIT_SLIP_GAP_MS
         lastFix = null
         swipeAdded = null
         val trackClassic = !tapDecodingEnabled || (policyAtTap?.automatic == TypingPolicy.Automatic.FULL && !protected)
@@ -2396,6 +2427,7 @@ class VoicebarService : InputMethodService(), Bar.Listener {
                     return
                 }
                 lastSpaceAt = now
+                if (digitSlipFix(before, state, policy)) return
                 val word = com.ryderdavid.voicebar.voice.WordSuggester.currentWord(before)
                 val shown = displayedCenter
                 val preview = (if (press != null) press.preview else correctionPreview)?.takeIf { pressMatches && it.context == context && it.word == word }
@@ -2468,6 +2500,35 @@ class VoicebarService : InputMethodService(), Bar.Listener {
         }
         commitTyping(text, contact = measured)
         if (text.length == 1 && (text[0].isLetter() || text[0] == '\'')) atPauseLater()
+    }
+
+    private var lastTextKeyAt = 0L
+    private var keyGapEma = 1000L
+    /** Every number tapped in the word being typed came in fast typing. */
+    private var tokenAllFast = true
+
+    /**
+     * Space after a word with a number tapped inside it, fast ("lo9knat"): the digit is read as the letter key under
+     * it and the word put right, when that makes a clear word or words. Slow taps keep their numbers.
+     */
+    private fun digitSlipFix(before: String, state: EditorSnapshot, policy: TypingPolicy.Decision): Boolean {
+        if (!tokenAllFast || !lexiconReady || state.selected || policy.automatic != TypingPolicy.Automatic.FULL) return false
+        if (state.after.firstOrNull()?.isLetter() == true) return false
+        var i = before.length
+        while (i > 0 && (before[i - 1].isLetterOrDigit() || before[i - 1] == '\'' || before[i - 1] == '’')) i--
+        val token = before.substring(i)
+        if (token.none { it in '0'..'9' }) return false
+        val fixed = suggester.digitSlip(token, keyGrid) ?: return false
+        clearCorrectionPreview()
+        lastBreak = null
+        fixed.split(' ').forEach { learnTyped(it) }
+        val left = before.dropLast(token.length)
+        wordFinished(fixed.substringAfterLast(' '), left + fixed.substringBeforeLast(' ', "").let { if (it.isEmpty()) "" else "$it " })
+        commitTyping("$fixed ", token.length)
+        lastFix = token to fixed
+        lastFixCorrected = true
+        AppLog.log("keys", "number slip: '$token' read as '$fixed'")
+        return true
     }
 
     /** Weighs the word before at a pause in typing ([weighAtPause]), unless another key comes first. */
@@ -4318,6 +4379,8 @@ private val MARK_CYCLES = mapOf('.' to ".!?", ',' to ",;:")
 private const val SWIPE_WORDS = 6
 /** Typing paused this long with a whole word at the cursor: the word before is weighed with it. */
 private const val PAUSE_CHECK_MS = 450L
+/** A number tapped inside a word at a smoothed gap under this many ms is read as a slip (about 3 keys a second). */
+private const val DIGIT_SLIP_GAP_MS = 380L
 /** Next words asked of the model, before the ones that aren't words are left out. */
 private const val PREDICT_ASK = 12
 

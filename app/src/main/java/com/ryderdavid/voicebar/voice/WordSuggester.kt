@@ -139,7 +139,7 @@ class WordSuggester(
                 if (!usable(part, if (parts.isEmpty()) KNOWN_FREQ else bar)) continue
                 // before the part ends, the bar for its own words: the stricter of its two cuts'
                 if (end <= w.length - 2 && w[end] in SPACE_NEIGHBORS)
-                    go(end + 1, KNOWN_FREQ, parts + part, score + lnWeight(freqOf(part)))
+                    go(end + 1, KNOWN_FREQ, parts + part, score + lnWeight(freqOf(part)) - spaceSlipCost(w[end]))
                 if (lowerStart && usable(part, SPLIT_FREQ) && (parts.isEmpty() || usable(part, bar)))
                     go(end, SPLIT_FREQ, parts + part, score + lnWeight(freqOf(part)) - MISSED_SPACE_COST)
             }
@@ -151,6 +151,25 @@ class WordSuggester(
         val best = ranked.firstOrNull() ?: return null
         if (ranked.size > 1 && best.second - ranked[1].second < MARGIN) return null
         return caseLike(word, best.first.split(' ').joinToString(" ") { canonical[it] ?: it })
+    }
+
+    /**
+     * A number-row key tapped for the letter key just under it ("lo9k" for "look", "we3k" for "week"): the
+     * digits turned back to those letters, then the word as it reads, or the run-together words it splits
+     * into. Only for a word with letters on both sides of its digits and no listing of its own ("mp3", "h2o"
+     * stay), and only a clear winner; null otherwise. The caller decides whether the typing was fast enough
+     * for a digit to be a slip.
+     */
+    @Synchronized fun digitSlip(token: String, grid: KeyGrid? = null): String? {
+        if (token.length !in 4..MAX_TOKEN || !token.first().isLetter() || !token.last().isLetter()) return null
+        if (token.none { it in DIGIT_LETTERS } || token.count { it.isLetter() } < 3) return null
+        if (token.any { !it.isLetter() && it !in DIGIT_LETTERS && it != '\'' }) return null
+        val sub = token.map { DIGIT_LETTERS[it] ?: it }.joinToString("").lowercase()
+        val fixed = when {
+            known(sub) -> sub
+            else -> splitSlip(sub) ?: if (grid != null && sub.length >= 5) correct(sub, List(sub.length) { null }, grid) else null
+        } ?: return null
+        return caseLike(token, canonical[fixed] ?: fixed)
     }
 
     /**
@@ -427,8 +446,14 @@ class WordSuggester(
         /** In what [save] writes: the words put back after a fix, beside the counts. */
         private const val KEPT_KEY = "\u0000kept"
 
-        /** The keys just above space: one typed for a space is the commonest space slip. */
-        const val SPACE_NEIGHBORS = "bnvcm"
+        /** The number row over the letter keys: 1 over q, 2 over w, ... 0 over p. */
+        val DIGIT_LETTERS = mapOf('1' to 'q', '2' to 'w', '3' to 'e', '4' to 'r', '5' to 't', '6' to 'y', '7' to 'u', '8' to 'i', '9' to 'o', '0' to 'p')
+
+        /** The bottom row: a letter typed for a space is the commonest space slip, b and n above all. */
+        const val SPACE_NEIGHBORS = "bnvmcxz"
+
+        /** What a slip to this bottom-row key costs: the keys under the thumbs' reach of space are nearly free. */
+        fun spaceSlipCost(c: Char): Float = when (c) { 'b', 'n' -> 0f; 'v', 'm' -> 0.4f; 'c' -> 0.8f; else -> 1.6f }
         /** A missed space splits a word only into parts this common (about "typed"). */
         const val SPLIT_FREQ = 50
         /** And costs this much against a split at a letter above space. */

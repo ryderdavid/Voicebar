@@ -40,6 +40,19 @@ class SpaceSlipsTest {
         for (w in listOf("mnbvc", "ananas")) assertNull(s.splitSlip(w), w)
     }
 
+    @Test fun bottomRowKeysAreSpaceSlips() {
+        assertEquals("want to", s.splitSlip("wantvto"), "v for a space")
+        assertEquals("the typed", s.splitSlip("themtyped"), "m for a space")
+    }
+
+    @Test fun numbersTappedForTheLettersUnderThemAreRead() {
+        assertEquals("look", s.digitSlip("lo9k"))
+        assertEquals("week", s.digitSlip("we3k"))
+        assertEquals("Look", s.digitSlip("Lo9k"), "the case carries over")
+        for (w in listOf("mp3", "h2o", "covid19", "4k", "b2b", "abc123", "x86")) assertNull(s.digitSlip(w), w)
+        assertNull(s.digitSlip("plain"), "no digit")
+    }
+
     @Test fun wordsAndSingleSlipsAreNotSplit() {
         for (w in listOf("into", "apart", "the", "ignoring")) assertNull(s.splitSlip(w), w)
         assertNull(s.splitSlip("teh"), "a slip, not a split")

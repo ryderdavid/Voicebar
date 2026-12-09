@@ -44,7 +44,7 @@ class SettingsCleanupTest {
         assertEquals(Page.TYPING, Page.named("LANGUAGE"))
         assertEquals(Page.GBOARD, Page.named("GBOARD"))
         assertEquals(null, Page.named("NOPE"))
-        assertEquals(Page.VOICE, Page.EXPERIMENTS.parent)
+        assertEquals(Page.HOME, Page.EXPERIMENTS.parent)
         assertEquals(Page.HELP, Page.LOGS.parent)
         assertEquals(Page.HOME, Page.BAR.parent)
     }
