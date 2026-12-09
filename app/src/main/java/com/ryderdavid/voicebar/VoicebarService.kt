@@ -949,14 +949,20 @@ class VoicebarService : InputMethodService(), Bar.Listener {
         val session = typingSession
         val revision = editorRevision
         val wordStart = expected.before.length - word.length - 1
-        val expires = SystemClock.uptimeMillis() + TypingPhrase.PAUSE_MS
+        val submitted = SystemClock.uptimeMillis()
+        val expires = submitted + TypingPhrase.PAUSE_MS
         finishedWordWork.submit {
+            val started = SystemClock.uptimeMillis()
             if (ContextTypingCheck.protectedSpan(expected.before, wordStart, wordStart + word.length)) return@submit
             val expanded = dictionary.expandedCandidates(word)
             val candidate = dictionary.correct(word, taps, grid, expanded = expanded) ?: return@submit
             val fixed = learnedSpellingAlternative(candidate) ?: candidate
             if (fixed == word || learnedFixes.refused(word, fixed)) return@submit
+            val done = SystemClock.uptimeMillis()
             pauseHandler.post {
+                // for finding a slow fix: how long it waited for the worker, how long the search took, how long the main thread then took
+                val applied = SystemClock.uptimeMillis()
+                if (applied - submitted > 150) AppLog.log("keys", "slow autocorrect: waited ${started - submitted} ms, searched ${done - started} ms, then ${applied - done} ms to reach the main thread")
                 if (destroyed || !keysOpen || SystemClock.uptimeMillis() >= expires ||
                     typingSession != session || editorRevision != revision ||
                     suggester !== dictionary || dictionary.revision != lexicalRevision ||
