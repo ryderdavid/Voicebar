@@ -2135,13 +2135,13 @@ class PopKeys(private val host: Host) {
             fn -> min(r.height() / 2, keyRadius * FN_ROUNDNESS)
             else -> keyRadius
         }
-        // while swiping, the comma is the apostrophe: a magenta key, in the function keys' tone
+        // while swiping, the comma is the apostrophe: a key in the bold accent
         val swipeKey = k === apostropheKey() && touches.values.any { it.swiping }
         val colors = when {
-            !down && swipeKey -> keyColors(pal, magenta(pal.diagonal), magenta(pal.onDiagonal))
+            !down && swipeKey -> keyColors(pal, pal.pressed, pal.onPressed)
             !down -> keyColors(pal, bg, fg)
-            // the apostrophe a swipe dipped into: the press's tone, in magenta; a letter, the press's own color
-            k === apostropheKey() -> keyColors(pal, magenta(pal.pressed), magenta(pal.onPressed))
+            // the apostrophe a swipe dipped into: the bold accent, a little lighter; a letter, the press's own color
+            k === apostropheKey() -> keyColors(pal, ColorUtils.blendARGB(pal.pressed, pal.onPressed, 0.18f), pal.onPressed)
             k.kind == Kind.CHAR -> keyColors(pal, pal.pressed, pal.onPressed)
             else -> keyColors(pal, ColorUtils.blendARGB(bg, fg, 0.16f), fg)
         }
