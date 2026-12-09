@@ -26,6 +26,18 @@ class TapLogTest {
         f.delete()
     }
 
+    @Test fun placeIsAShareOfTheLetterBlockSoResizingKeepsIt() {
+        val q = 'q' - 'a'; val p = 'p' - 'a'; val z = 'z' - 'a'
+        fun gridOf(scale: Float) = KeyGrid(FloatArray(52).also {
+            it[q * 2] = 50f * scale; it[q * 2 + 1] = 100f * scale
+            it[p * 2] = 950f * scale; it[z * 2 + 1] = 400f * scale
+        }, 90f * scale, 110f * scale)
+        val a = TapLog.place(Tap(500f, 250f), gridOf(1f))!!
+        val b = TapLog.place(Tap(1000f, 500f), gridOf(2f))!!
+        assertTrue(a.first == b.first && a.second == b.second, "$a $b")
+        assertTrue(a.first == 0.5f && a.second == 0.5f, "$a")
+    }
+
     @Test fun nothingIsKeptForOneLetterOrMismatchedTaps() {
         val f = File.createTempFile("taplog", ".jsonl")
         val log = TapLog(f)

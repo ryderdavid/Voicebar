@@ -22,6 +22,10 @@ class TapLog(private val file: File) {
             line.put("o", JSONArray().also { arr ->
                 for ((i, tap) in taps.withIndex()) arr.put(offset(tap, w[i], grid)?.let { JSONArray().put(it.first).put(it.second) } ?: JSONObject.NULL)
             })
+            // and where on the keyboard, as a share of the letter block, so a resized keyboard still lines up
+            line.put("p", JSONArray().also { arr ->
+                for (tap in taps) arr.put(place(tap, grid)?.let { JSONArray().put(it.first).put(it.second) } ?: JSONObject.NULL)
+            })
         }
         pending += line.toString()
     }
@@ -70,6 +74,20 @@ class TapLog(private val file: File) {
     companion object {
         const val MAX_LINES = 5000
         private const val TRIM_AT_BYTES = 600_000L
+
+        /**
+         * Where [tap] is across the letter block: x 0 at the middle of Q to 1 at the middle of P, y 0 at the
+         * middle of the top row to 1 at the middle of the bottom row (outside 0..1 beyond them). A share, not
+         * pixels or key sizes, so the same spot reads the same after the keyboard is resized.
+         */
+        internal fun place(tap: Tap?, grid: KeyGrid): Pair<Float, Float>? {
+            val c = grid.centers
+            val q = 'q' - 'a'; val p = 'p' - 'a'; val z = 'z' - 'a'
+            if (tap == null || z * 2 + 1 >= c.size || !tap.x.isFinite() || !tap.y.isFinite()) return null
+            val w = c[p * 2] - c[q * 2]; val h = c[z * 2 + 1] - c[q * 2 + 1]
+            if (w <= 0f || h <= 0f) return null
+            return (Math.round((tap.x - c[q * 2]) / w * 100f) / 100f) to (Math.round((tap.y - c[q * 2 + 1]) / h * 100f) / 100f)
+        }
 
         /** Where [tap] landed on key [c], from its middle, in key widths and heights; null for a non-letter or unreadable tap. */
         internal fun offset(tap: Tap?, c: Char, grid: KeyGrid): Pair<Float, Float>? {
