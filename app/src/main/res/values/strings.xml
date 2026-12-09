@@ -754,6 +754,8 @@
     <string name="voice_commands_list_folded">Tap to see what you can say</string>
     <string name="page_experiments">Experiments</string>
     <string name="page_experiments_summary">Unfinished options: app color matching, voice isolation</string>
+    <string name="color_icon">Accents from the app\'s icon</string>
+    <string name="color_icon_summary">Takes the buttons\' color from the app\'s launcher icon, so it is there at once and the same day and night. Tried first; an icon with no color falls back to the screen (if that is on), then your theme\'s.</string>
     <string name="color_accent">Accents from the screen</string>
     <string name="color_accent_summary">Takes the buttons\' color from the app\'s own flat interface colors, like Spotify\'s green, softened. On a screen that is mostly photos, or has none, it keeps your theme\'s.</string>
     <string name="color_follow">Follow the app\'s light or dark</string>

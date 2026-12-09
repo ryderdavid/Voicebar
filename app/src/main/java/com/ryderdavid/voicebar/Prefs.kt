@@ -49,6 +49,8 @@ object Prefs {
     const val APP_COLOR_FOLLOW = "app_color_follow"
     /** Experiment: the accent hue from the flat colors on the screen. */
     const val APP_COLOR_ACCENT = "app_color_accent"
+    /** Experiment: the accent hue from the app's launcher icon (first), before the screen's flat colors. */
+    const val APP_COLOR_ICON = "app_color_icon"
     const val DEFAULT_SEND_CHECK = true
     const val DEFAULT_SEND_FINDER = true
     /** The Send button the finder found for an app, by package ([SendFinder.spot]); dropped when it stops sending. */
