@@ -794,4 +794,6 @@
     <string name="google_font_summary">The font Pixel phones use, for the bar, the keys and these settings. Off keeps your phone\'s own font. Settings pages change when you reopen them.</string>
     <string name="tap_log">Remember my taps</string>
     <string name="tap_log_summary">Keeps each typed word and where your taps landed on the keys, on this phone only, to tune autocorrect to how you type. Not kept for passwords or number fields.</string>
+    <string name="color_snap">Round colors to pleasant ones</string>
+    <string name="color_snap_summary">The matched color snaps to the nearest of a few Material-style hues, with the strength eased, so a muddy or neon sample never looks sickly. The app\'s background keeps only a gentle tint. Takes effect when you next switch apps.</string>
 </resources>

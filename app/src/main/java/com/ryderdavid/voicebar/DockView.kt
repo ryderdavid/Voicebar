@@ -80,13 +80,16 @@ class DockView(context: Context, attrs: AttributeSet?) : View(context, attrs), K
     private var appSeed: Int? = null
     private var paletteFade: android.animation.ValueAnimator? = null
     private var followApp = false
+    private var snapColors = false
     /** An accent found on the screen (experiment); null keeps the theme's. */
     private var appAccent: Int? = null
-    private fun wantedPalette() = appSeed?.let { Palette.seeded(it, themePalette, followApp, appAccent) } ?: themePalette
+    private fun wantedPalette() = appSeed?.let { Palette.seeded(it, themePalette, followApp, appAccent, snapColors) } ?: themePalette
 
     override fun setAppColor(color: Int?, accent: Int?) {
         val follow = !preview && Prefs.get(context).getBoolean(Prefs.APP_COLOR_FOLLOW, false)
-        if (preview || (color == appSeed && follow == followApp && accent == appAccent)) return
+        val snap = !preview && Prefs.get(context).getBoolean(Prefs.APP_COLOR_SNAP, false)
+        if (preview || (color == appSeed && follow == followApp && accent == appAccent && snap == snapColors)) return
+        snapColors = snap
         followApp = follow
         appAccent = accent
         appSeed = color

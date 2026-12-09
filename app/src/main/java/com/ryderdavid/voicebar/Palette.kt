@@ -130,16 +130,27 @@ class Palette private constructor(
          * Light or dark is the system's unless [followApp] (an experiment) takes the app's own. Otherwise it is always the system's ([theme]'s), never the app's: an app on the other side
          * (a white page in dark mode) lends only its hue, at a surface tone of the system's mode.
          */
-        fun seeded(seed: Int, theme: Palette, followApp: Boolean = false, accentSeed: Int? = null): Palette {
-            val app = Lab.of(seed or 0xFF000000.toInt())
+        fun seeded(seed: Int, theme: Palette, followApp: Boolean = false, accentSeed: Int? = null, snap: Boolean = false): Palette {
+            val raw = Lab.of(seed or 0xFF000000.toInt())
+            // snap (experiment): the hue rounds to the nearest of a few pleasant ones, and the surface keeps
+            // only a gentle tint of it, so a muddy or neon sample can't make a sickly keyboard
+            val app = if (snap && raw.c >= MIN_CHROMA) Lab(raw.l, minOf(raw.c, SNAP_SURFACE_CHROMA), snapHue(raw.h)) else raw
             val dark = if (followApp) app.l < 50.0 else theme.dark
-            val surface = if ((app.l < 50.0) == dark) seed or 0xFF000000.toInt()
+            val surface = if ((app.l < 50.0) == dark) (if (snap && raw.c >= MIN_CHROMA) Lab.color(app.l, app.c, app.h) else seed or 0xFF000000.toInt())
                 else Lab.color(if (dark) DARK_SURFACE_L else LIGHT_SURFACE_L, minOf(app.c, RETONED_CHROMA), app.h)
             val s = Lab.of(surface)
             // the accents' hue: the app's own, unless it's nearly gray
-            val accent = accentSeed?.let { Lab.of(it) } ?: if (app.c >= MIN_CHROMA) app else Lab.of(theme.pressed)
-            // a found accent can be neon: its hue is kept, its strength eased
-            val ac = if (accentSeed != null) minOf(accent.c, ACCENT_CHROMA_CAP) else accent.c
+            val found = accentSeed?.let { Lab.of(it) }
+            val accent = when {
+                found != null && snap -> Lab(found.l, found.c, snapHue(found.h))
+                found != null -> found
+                app.c >= MIN_CHROMA -> app
+                else -> Lab.of(theme.pressed)
+            }
+            // a found accent can be neon: its hue is kept, its strength eased (warm hues, which go
+            // brown and muddy at a deep tone, a little more when snapping)
+            val cap = if (snap && Math.toDegrees(accent.h).let { (it + 360) % 360 } in 50.0..125.0) SNAP_WARM_CAP else ACCENT_CHROMA_CAP
+            val ac = if (accentSeed != null) minOf(accent.c, cap) else accent.c
             val h = accent.h
             val tert = h + Math.toRadians(60.0)
             fun tone(l: Double, c: Double, hue: Double = s.h) = Lab.color(l.coerceIn(0.0, 100.0), c, hue)
@@ -189,6 +200,18 @@ class Palette private constructor(
                 dark = true,
                 tint = 1f,
             )
+        }
+
+        /** CIELAB hues (degrees) that look good as a keyboard's accent; olive and lime are left out on purpose. */
+        private val SNAP_HUES = doubleArrayOf(30.0, 55.0, 85.0, 135.0, 175.0, 215.0, 255.0, 285.0, 315.0, 345.0)
+        const val SNAP_SURFACE_CHROMA = 14.0
+        const val SNAP_WARM_CAP = 32.0
+
+        /** [h] (radians) rounded to the nearest pleasant hue. */
+        internal fun snapHue(h: Double): Double {
+            val deg = (Math.toDegrees(h) % 360 + 360) % 360
+            fun gap(a: Double) = Math.abs(((a - deg + 540) % 360) - 180)
+            return Math.toRadians(SNAP_HUES.minByOrNull { gap(it) }!!)
         }
 
         /** Below this (CIELAB chroma) an app counts as gray, and the accents keep the theme's hue. */
