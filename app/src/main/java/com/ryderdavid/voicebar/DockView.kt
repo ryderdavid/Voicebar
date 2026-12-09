@@ -1779,7 +1779,8 @@ class DockView(context: Context, attrs: AttributeSet?) : View(context, attrs), K
             }
             val lit = k == QuickKey.FILTER && filterOn
             // a key that can't act dims where it is, so nothing moves under the thumb
-            val ink = if (lit) KeyContrast.inkFor(kp.pressed, kp.disc) else kp.onCardinal
+            // lit, the filter takes the bar's own accent (the app's, when matching), not the keyboard's fixed blue
+            val ink = if (lit) KeyContrast.inkFor(pal.pressed, pal.disc) else kp.onCardinal
             fill.color = alpha(ink, if (enabled) 0.82f else 0.3f)
             val cx = r.centerX(); val cy = r.centerY()
             // off, the filter is struck through; nothing selected, Select all also copies (a small copy sign)
