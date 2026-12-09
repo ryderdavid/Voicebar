@@ -28,6 +28,8 @@ class Palette private constructor(
     val outline: Int,
     /** Dark mode (the menu's surfaces need more separation there). */
     val dark: Boolean,
+    /** 0 to 1: how far the keys take the accent's hue instead of the approved blue (1 while matching an app). */
+    val tint: Float = 0f,
 ) {
     constructor(context: Context) : this(
         disc = context.getColor(R.color.bk_surface_container),
@@ -79,6 +81,7 @@ class Palette private constructor(
             m(command, to.command), m(onCommand, to.onCommand),
             m(outline, to.outline),
             if (t < 0.5f) dark else to.dark,
+            tint + (to.tint - tint) * t,
         )
     }
 
@@ -86,7 +89,16 @@ class Palette private constructor(
         /** Approved keyboard tones; the surrounding app surface remains untouched. */
         fun keyboardPalette(source: Palette): Palette {
             val dark = Palette.Lab.of(source.disc).l < 50.0
-            fun color(light: Long, night: Long) = (if (dark) night else light).toInt()
+            // the approved blue, its hue turned toward the accent's as the app's color takes over
+            val target = Lab.of(source.pressed).h
+            fun color(light: Long, night: Long): Int {
+                val c = (if (dark) night else light).toInt()
+                if (source.tint <= 0f) return c
+                val lab = Lab.of(c)
+                val a = lab.c * cos(lab.h) * (1 - source.tint) + lab.c * cos(target) * source.tint
+                val b = lab.c * sin(lab.h) * (1 - source.tint) + lab.c * sin(target) * source.tint
+                return Lab.color(lab.l, hypot(a, b), atan2(b, a))
+            }
             return Palette(
                 disc = source.disc, cardinal = source.cardinal, navStrip = source.navStrip,
                 discard = source.discard, onDiscard = source.onDiscard,
@@ -155,6 +167,7 @@ class Palette private constructor(
                 command = theme.command, onCommand = theme.onCommand,
                 outline = tone(s.l - 13, sc * 0.7),
                 dark = false,
+                tint = 1f,
             ) else Palette(
                 disc = surface,
                 cardinal = tone(s.l + 6, menuChroma, menuHue),
@@ -174,6 +187,7 @@ class Palette private constructor(
                 command = theme.command, onCommand = theme.onCommand,
                 outline = tone(s.l + 12, sc * 0.6),
                 dark = true,
+                tint = 1f,
             )
         }
 
