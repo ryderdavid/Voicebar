@@ -122,19 +122,31 @@ class WordSuggester(
         if (word.length < 3 || word.length > MAX_TOKEN || !word.all { it.isLetter() }) return null
         val w = normalize(word)
         if (w in real || w in personal || w in kept) return null
+        // every way to cut the run into listed words, each cut a letter above space typed for it or a missed
+        // space ("inknownis" as "i know is": two slips of the first kind); the likeliest wins, clearly
         val found = ArrayList<Pair<String, Float>>()
-        fun score(l: String, r: String) = lnWeight(freqOf(l)) + lnWeight(freqOf(r))
-        for (i in 1 until w.length) {
-            if (i <= w.length - 2 && w[i] in SPACE_NEIGHBORS) {
-                val l = w.substring(0, i); val r = w.substring(i + 1)
-                if (usable(l, KNOWN_FREQ) && usable(r, KNOWN_FREQ)) found += "$l $r" to score(l, r)
-            }
-            // a missed space: only lowercase (a capitalized run is often a name), and both parts common
-            if (word[0].isLowerCase()) {
-                val l = w.substring(0, i); val r = w.substring(i)
-                if (usable(l, SPLIT_FREQ) && usable(r, SPLIT_FREQ)) found += "$l $r" to score(l, r) - MISSED_SPACE_COST
+        val lowerStart = word[0].isLowerCase()
+        var budget = SPLIT_SEARCH_BUDGET
+        fun go(start: Int, bar: Int, parts: List<String>, score: Float) {
+            if (budget-- <= 0 || parts.size >= MAX_SPLIT_PARTS) return
+            // the next part ends before a letter above space (dropped), or where a space was missed
+            for (end in start + 1..w.length) {
+                val part = w.substring(start, end)
+                if (end == w.length) {
+                    if (parts.isNotEmpty() && usable(part, bar)) found += (parts + part).joinToString(" ") to score + lnWeight(freqOf(part))
+                    continue
+                }
+                if (!usable(part, if (parts.isEmpty()) KNOWN_FREQ else bar)) continue
+                // before the part ends, the bar for its own words: the stricter of its two cuts'
+                if (end <= w.length - 2 && w[end] in SPACE_NEIGHBORS)
+                    go(end + 1, KNOWN_FREQ, parts + part, score + lnWeight(freqOf(part)))
+                if (lowerStart && usable(part, SPLIT_FREQ) && (parts.isEmpty() || usable(part, bar)))
+                    go(end, SPLIT_FREQ, parts + part, score + lnWeight(freqOf(part)) - MISSED_SPACE_COST)
             }
         }
+        go(0, KNOWN_FREQ, emptyList(), 0f)
+        // three or more pieces only from pieces that are words of their own (two letters up, bar "a" and "i")
+        found.removeAll { (k, _) -> k.split(' ').let { it.size > 2 && it.count { p -> p.length < 2 } > 1 } }
         val ranked = found.groupBy { it.first }.map { (k, v) -> k to v.maxOf { it.second } }.sortedByDescending { it.second }
         val best = ranked.firstOrNull() ?: return null
         if (ranked.size > 1 && best.second - ranked[1].second < MARGIN) return null
@@ -420,7 +432,10 @@ class WordSuggester(
         /** A missed space splits a word only into parts this common (about "typed"). */
         const val SPLIT_FREQ = 50
         /** And costs this much against a split at a letter above space. */
-        const val MISSED_SPACE_COST = 1.0f
+        const val MISSED_SPACE_COST = 1.6f
+        /** A run-together word is cut into at most this many words, searching at most this many cuts. */
+        const val MAX_SPLIT_PARTS = 4
+        const val SPLIT_SEARCH_BUDGET = 4000
         /** A space where a letter should be (not one of the keys just above it): the letter went missing there. */
         const val SPACE_FOR_LETTER_COST = 2.0f
         /** A key beside the meant one, when there's no tap to say how far off it was. */

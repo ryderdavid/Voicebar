@@ -35,6 +35,11 @@ class SpaceSlipsTest {
         assertEquals("I want", s.splitSlip("ibwant"))
     }
 
+    @Test fun severalSpaceSlipsInOneWordAreSplit() {
+        assertEquals("I know is", s.splitSlip("inknownis"), "n for a space, twice")
+        for (w in listOf("mnbvc", "ananas")) assertNull(s.splitSlip(w), w)
+    }
+
     @Test fun wordsAndSingleSlipsAreNotSplit() {
         for (w in listOf("into", "apart", "the", "ignoring")) assertNull(s.splitSlip(w), w)
         assertNull(s.splitSlip("teh"), "a slip, not a split")
