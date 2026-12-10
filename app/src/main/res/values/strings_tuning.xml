@@ -83,8 +83,8 @@
     <string name="bar_layout_reset">Back to the usual row</string>
     <string name="touch_texture">Sparkle on touch</string>
     <string name="touch_texture_summary">A soft sparkling wash spreads from where your finger lands on a bar button.</string>
-    <string name="touch_texture_keys">Sparkle on the keyboard\'s keys too</string>
-    <string name="touch_texture_keys_summary">Off, a key\'s press is drawn once and stays light on the battery. On, the keyboard redraws for a moment after each tap.</string>
+    <string name="touch_texture_keys">Sparkle and bounce on the keyboard\'s keys too</string>
+    <string name="touch_texture_keys_summary">Off, a key\'s press is drawn once and stays light on the battery. On, each key sparkles and springs back to size, and the keyboard redraws for a moment after each tap.</string>
     <string name="tuning_noticed_forget">Forget these taps</string>
     <string name="tuning_noticed_forget_summary">Deletes the record of where your taps landed. Your tuning versions stay.</string>
     <string name="tune_answered_by">%1$s answered: %2$s couldn\'t be reached</string>

@@ -555,6 +555,8 @@ class VoicebarService : InputMethodService(), Bar.Listener {
         NativeHeapLog.event("ime.create")
         Prefs.retireSettings(this)
         learnedFixes.load(Prefs.get(this).getString(Prefs.LEARNED_FIXES, null))
+        com.ryderdavid.voicebar.voice.ClaudeCleanupRequest.extensionInstructions = { extensions.cleanupInstructions() }
+        com.ryderdavid.voicebar.voice.CleanupGuard.rewording = { extensions.cleanupInstructions().isNotBlank() }
         typingDiagnostics.enabled = Prefs.get(this).getBoolean("typing_diagnostics", false)
         tapDecodingEnabled = Prefs.get(this).getBoolean("tap_accuracy_decoding", true)
         loadLexicon()
@@ -4204,7 +4206,10 @@ class VoicebarService : InputMethodService(), Bar.Listener {
         val timed = online?.let { com.ryderdavid.voicebar.voice.TimedCleaner(it, choice?.model ?: "", perf::record) }
         val cleaner = when (plan) {
             com.ryderdavid.voicebar.voice.OfflineCleanup.Plan.LOCAL -> local()
-            com.ryderdavid.voicebar.voice.OfflineCleanup.Plan.ONLINE_THEN_LOCAL -> com.ryderdavid.voicebar.voice.FallbackCleaner(timed ?: return null, local())
+            com.ryderdavid.voicebar.voice.OfflineCleanup.Plan.ONLINE_THEN_LOCAL -> com.ryderdavid.voicebar.voice.FallbackCleaner(timed ?: return null, local()) { service, why ->
+                // voicebar-h1rk: say so in the pill while the phone's model takes over, as a failure is said at the end
+                android.os.Handler(mainLooper).post { bar?.showWarning(getString(R.string.cleanup_fell_back, service, why)) }
+            }
             else -> timed ?: return null
         }
         if (forField) fieldCleaner = cleaner

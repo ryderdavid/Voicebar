@@ -324,7 +324,16 @@ object ClaudeCleanupRequest {
     /** The instructions, shared by every provider. */
     fun system(dictionary: String = "", screen: String = "", children: Boolean = false, around: Around? = null, sending: Boolean = false): String =
         listOf(SYSTEM, if (screen.isBlank()) "" else SCREEN, if (children) CHILD else "", if (around != null) AROUND else "",
-            if (sending) SENDING else "", preferences(T.cleanupExtraInstructions.v), dictionary).filter { it.isNotBlank() }.joinToString("\n\n")
+            if (sending) SENDING else "", addOns(runCatching { extensionInstructions() }.getOrDefault("")),
+            preferences(T.cleanupExtraInstructions.v), dictionary).filter { it.isNotBlank() }.joinToString("\n\n")
+
+    /** What the extensions that are on add to the cleanup (Extensions.cleanupInstructions); set once by the app. */
+    @Volatile var extensionInstructions: () -> String = { "" }
+
+    /** Extensions' instructions: they may ask for more than the light touch above, never for another reply format. */
+    fun addOns(extra: String): String = if (extra.isBlank()) "" else
+        "Add-ons the user turned on. Where one asks for more correction than the rules above allow, do as it says for the " +
+            "cases it names; they never change the reply format:\n" + extra.trim()
 
     /** The tuning profile's own instructions: they shape style, never the reply's format. */
     fun preferences(extra: String): String = if (extra.isBlank()) "" else

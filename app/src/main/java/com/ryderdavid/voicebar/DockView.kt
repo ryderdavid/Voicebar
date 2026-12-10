@@ -220,6 +220,14 @@ class DockView(context: Context, attrs: AttributeSet?) : View(context, attrs), K
 
     /** The message showing is good news (a note), not a warning. */
     private var messageGood = false
+    /** A warning, not a failure: something went wrong and is being worked around (the tertiary color, not the error red). */
+    private var messageWarn = false
+
+    override fun showWarning(message: String) {
+        showMessage(message, null)
+        messageWarn = true
+        invalidate()
+    }
 
     override fun showNote(message: String, onTap: (() -> Unit)?) {
         showMessage(message, onTap)
@@ -228,7 +236,7 @@ class DockView(context: Context, attrs: AttributeSet?) : View(context, attrs), K
     }
 
     override fun showMessage(message: String, onTap: (() -> Unit)?) {
-        messageGood = false
+        messageGood = false; messageWarn = false
         removeCallbacks(hideVoiceRunnable)
         voice = Bar.Voice.MESSAGE
         voiceText = message
@@ -1232,8 +1240,8 @@ class DockView(context: Context, attrs: AttributeSet?) : View(context, attrs), K
             fill.color = Color.argb(a, 0, 0, 0)
             canvas.drawRoundRect(r.left - g, r.top - g + dy, r.right + g, r.bottom + g + dy, rr + g, rr + g, fill)
         }
-        val bg = if (messageGood) pal.center else pal.discard
-        val fg = if (messageGood) pal.onCenter else pal.onDiscard
+        val bg = if (messageGood) pal.center else if (messageWarn) pal.letters else pal.discard
+        val fg = if (messageGood) pal.onCenter else if (messageWarn) pal.onLetters else pal.onDiscard
         fill.color = alpha(if (down) ColorUtils.blendARGB(bg, fg, 0.12f) else bg, al)
         canvas.drawRoundRect(r, rr, rr, fill)
         fill.color = alpha(fg, al)
@@ -4333,7 +4341,7 @@ class DockView(context: Context, attrs: AttributeSet?) : View(context, attrs), K
             down -> pal.onCenter
             talking && fixMode -> pal.letters
             cleaning -> pal.center
-            message -> if (messageGood) pal.center else pal.discard
+            message -> if (messageGood) pal.center else if (messageWarn) pal.letters else pal.discard
             small -> pal.cardinal
             else -> pal.pressed
         }
@@ -4342,7 +4350,7 @@ class DockView(context: Context, attrs: AttributeSet?) : View(context, attrs), K
             down -> pal.center
             talking && fixMode -> pal.onLetters
             cleaning -> pal.onCenter
-            message -> if (messageGood) pal.onCenter else pal.onDiscard
+            message -> if (messageGood) pal.onCenter else if (messageWarn) pal.onLetters else pal.onDiscard
             small -> pal.onCardinal
             else -> pal.onPressed
         }

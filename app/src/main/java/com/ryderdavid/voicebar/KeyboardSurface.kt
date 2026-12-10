@@ -98,6 +98,8 @@ interface KeyboardSurface {
     fun showMessage(message: String, onTap: (() -> Unit)? = null)
     /** Good news (something learned), in the calm primary tone rather than the warning one. */
     fun showNote(message: String, onTap: (() -> Unit)? = null) = showMessage(message, onTap)
+    /** Something went wrong and is being worked around: shown like a message, in a calmer color. */
+    fun showWarning(message: String) = showMessage(message)
     fun hideVoice()
     fun heardSpeech()
     fun talkEnded()

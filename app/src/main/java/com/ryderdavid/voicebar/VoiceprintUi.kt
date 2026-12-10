@@ -98,6 +98,10 @@ sealed class Rec {
     data object Working : Rec()
     data class Done(val noisy: Boolean) : Rec()
     data object Short : Rec()
+    /** Listening to the room before the reading starts. */
+    data object Room : Rec()
+    /** The room was too loud to make a clean sample. */
+    data object Noisy : Rec()
     data class Problem(val message: Int) : Rec()
 }
 
@@ -118,6 +122,10 @@ interface VoiceprintActions {
     fun check()
     fun stopCheck()
     fun forget()
+    /** Records even though the room sounded loud. */
+    fun recordAnyway() {}
+    /** Plays the saved sample back. */
+    fun play() {}
 }
 
 @Composable
@@ -133,13 +141,16 @@ fun VoiceprintPage(onBack: () -> Unit) {
     val actions = remember {
         object : VoiceprintActions {
             override fun download() = Voiceprint.pack.download(context)
-            override fun record() {
+            override fun record() = record(roomCheck = true)
+            fun record(roomCheck: Boolean) {
                 if (!micOk) { rec = Rec.Problem(R.string.vp_need_mic); return }
                 host.stopCheck(); check = null
-                host.record(onProgress = { s, l -> rec = Rec.Listening(s, l) }, onWorking = { rec = Rec.Working }) { result ->
+                host.record(roomCheck, onRoom = { rec = Rec.Room }, onProgress = { s, l -> rec = Rec.Listening(s, l) }, onWorking = { rec = Rec.Working }) { result ->
                     rec = result; has = Voiceprint.has(context)
                 }
             }
+            override fun recordAnyway() { record(roomCheck = false) }
+            override fun play() = host.play()
             override fun stopRecording() = host.stopRecording()
             override fun check() {
                 if (!micOk) { rec = Rec.Problem(R.string.vp_need_mic); return }
@@ -156,6 +167,12 @@ fun VoiceprintPage(onBack: () -> Unit) {
 
 /** Microphone work for the page, off the main thread. */
 private class Host(private val context: android.content.Context) {
+    private companion object {
+        /** About a second of the room (100 ms chunks) before the reading. */
+        const val ROOM_CHUNKS = 12
+        /** Average level (0..1, about -50 to -10 dBFS) above which the room is too loud: roughly a TV on nearby. */
+        const val ROOM_TOO_LOUD = 0.42f
+    }
     private val main = Handler(Looper.getMainLooper())
     private var work: ExecutorService? = null
     private var mic: MicRecorder? = null
@@ -163,7 +180,7 @@ private class Host(private val context: android.content.Context) {
 
     private fun worker() = work ?: Executors.newSingleThreadExecutor().also { work = it }
 
-    fun record(onProgress: (Float, Float) -> Unit, onWorking: () -> Unit, onDone: (Rec) -> Unit) {
+    fun record(roomCheck: Boolean, onRoom: () -> Unit, onProgress: (Float, Float) -> Unit, onWorking: () -> Unit, onDone: (Rec) -> Unit) {
         stopAll()
         val w = worker()
         var speech: SileroSpeechTest? = null
@@ -173,6 +190,8 @@ private class Host(private val context: android.content.Context) {
             en = Enrollment(speech!!, embed = { Voiceprint.Engine.embed(context, it) })
         }
         var done = false
+        var roomLeft = if (roomCheck) ROOM_CHUNKS else 0
+        var roomSum = 0f
         val loud = java.util.concurrent.atomic.AtomicReference(0f)
         // the raw audio too, kept as the voice sample (voicebar-332)
         val raw = java.io.ByteArrayOutputStream()
@@ -200,6 +219,17 @@ private class Host(private val context: android.content.Context) {
                 w.execute {
                     val e = en ?: return@execute
                     if (done) return@execute
+                    // first, a moment of the room by itself: a TV or a crowd would end up in the sample
+                    if (roomLeft > 0) {
+                        roomLeft--; roomSum += MicRecorder.level(pcm)
+                        if (roomLeft > 0) return@execute
+                        if (roomSum / ROOM_CHUNKS > ROOM_TOO_LOUD) {
+                            done = true; mic?.stop(); mic = null
+                            speech?.close(); Voiceprint.Engine.done()
+                            main.post { onDone(Rec.Noisy) }
+                        } else main.post { if (!done) onProgress(0f, 0f) }
+                        return@execute
+                    }
                     if (raw.size() < com.ryderdavid.voicebar.voice.VoiceReference.MAX_SECONDS * MicRecorder.SAMPLE_RATE * 2) raw.write(pcm)
                     e.accept(com.ryderdavid.voicebar.voice.pcmToFloats(pcm))
                     val s = e.seconds
@@ -209,7 +239,24 @@ private class Host(private val context: android.content.Context) {
             }, onLevel = { loud.set(it) })
             if (!ok) { main.post { onDone(Rec.Problem(R.string.vp_need_mic)) }; done = true }
         }
-        onProgress(0f, 0f)
+        if (roomCheck) onRoom() else onProgress(0f, 0f)
+    }
+
+    private var player: android.media.AudioTrack? = null
+
+    /** Plays the saved sample, so its owner can hear what Voicebar listens for. */
+    fun play() {
+        player?.release(); player = null
+        val pcm = com.ryderdavid.voicebar.voice.VoiceReference.pcm(context)?.takeIf { it.size > 3200 } ?: return
+        worker().execute {
+            runCatching {
+                val track = android.media.AudioTrack.Builder()
+                    .setAudioAttributes(android.media.AudioAttributes.Builder().setUsage(android.media.AudioAttributes.USAGE_MEDIA).setContentType(android.media.AudioAttributes.CONTENT_TYPE_SPEECH).build())
+                    .setAudioFormat(android.media.AudioFormat.Builder().setSampleRate(MicRecorder.SAMPLE_RATE).setEncoding(android.media.AudioFormat.ENCODING_PCM_16BIT).setChannelMask(android.media.AudioFormat.CHANNEL_OUT_MONO).build())
+                    .setTransferMode(android.media.AudioTrack.MODE_STATIC).setBufferSizeInBytes(pcm.size).build()
+                track.write(pcm, 0, pcm.size); track.play(); player = track
+            }
+        }
     }
 
     fun stopRecording() { finishing?.invoke(); finishing = null }
@@ -238,6 +285,7 @@ private class Host(private val context: android.content.Context) {
     }
 
     fun stopAll() {
+        player?.release(); player = null
         stopCheck()
         if (mic != null) { mic?.stop(); mic = null }
         finishing = null
@@ -282,6 +330,11 @@ fun VoiceprintScreen(state: VoiceprintState, actions: VoiceprintActions, onBack:
         group(rows = listOf({ RecordCard(state, ready, actions) }))
         if (state.hasPrint) group(rows = listOf(
             { CheckCard(state.check, ready, actions) },
+            {
+                SettingRow(stringResource(R.string.vp_play), stringResource(R.string.vp_play_summary),
+                    leading = { RowIcon(FluentIcons.Hearing, cs.secondaryContainer, cs.onSecondaryContainer) },
+                    onClick = actions::play)
+            },
             {
                 SettingRow(stringResource(R.string.vp_forget), null,
                     leading = { RowIcon(FluentIcons.DeleteSweep, cs.surfaceContainerHighest, cs.onSurfaceVariant) },
@@ -337,13 +390,19 @@ private fun RecordCard(state: VoiceprintState, ready: Boolean, actions: Voicepri
             Rec.Working -> { LinearProgressIndicator(Modifier.fillMaxWidth()); Spacer(Modifier.height(8.dp)); Status(stringResource(R.string.vp_record_working), cs.primary) }
             is Rec.Done -> Status(stringResource(if (rec.noisy) R.string.vp_record_noisy else R.string.vp_record_done), if (rec.noisy) cs.tertiary else cs.primary)
             Rec.Short -> Status(stringResource(R.string.vp_record_short), cs.error)
+            Rec.Room -> { LinearProgressIndicator(Modifier.fillMaxWidth()); Spacer(Modifier.height(8.dp)); Status(stringResource(R.string.vp_room_checking), cs.primary) }
+            Rec.Noisy -> {
+                Status(stringResource(R.string.vp_room_noisy), cs.tertiary)
+                Spacer(Modifier.height(4.dp))
+                TextButton(onClick = actions::recordAnyway) { Text(stringResource(R.string.vp_room_anyway)) }
+            }
             is Rec.Problem -> Status(stringResource(rec.message), cs.error)
             Rec.Idle -> if (!ready) Status(stringResource(R.string.vp_need_model), cs.onSurfaceVariant)
         }
         Spacer(Modifier.height(12.dp))
         if (listening) FilledTonalButton(onClick = actions::stopRecording) {
             Icon(FluentIcons.Stop, null, Modifier.size(18.dp)); Spacer(Modifier.width(8.dp)); Text(stringResource(R.string.vp_record_stop))
-        } else Button(onClick = actions::record, enabled = ready && rec != Rec.Working) {
+        } else Button(onClick = actions::record, enabled = ready && rec != Rec.Working && rec != Rec.Room) {
             Icon(FluentIcons.Mic, null, Modifier.size(18.dp)); Spacer(Modifier.width(8.dp))
             Text(stringResource(if (state.hasPrint) R.string.vp_record_again else R.string.vp_record_start))
         }

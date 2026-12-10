@@ -529,6 +529,8 @@ class PopKeys(private val host: Host) {
      * voicebar-h1rk: the sparkling wash under a finger on a key. Off unless asked for
      * ([Prefs.TOUCH_TEXTURE_KEYS]): a key's press is otherwise drawn once, whole, with no frames after it.
      */
+    private val letGo = HashMap<Key, Long>()
+    private var wasPressed: Set<Key> = emptySet()
     val texture = TouchTexture { host.invalidate() }.apply { enabled = false }
     private inner class Touch(val id: Int, var key: Key?, val x0: Float, val y0: Float) {
         /** Its key's texture has been started. */
@@ -1811,6 +1813,13 @@ class PopKeys(private val host: Host) {
             t.sparked = true
             texture.touch(k, t.x0.coerceIn(k.rect.left, k.rect.right), t.y0.coerceIn(k.rect.top, k.rect.bottom), max(k.rect.width(), k.rect.height()), drawNow)
         }
+        // with the keys' touch effects on, a key let go springs back to size instead of snapping
+        if (texture.enabled) {
+            for (k in wasPressed) if (k !in pressedKeys) letGo[k] = drawNow
+            wasPressed = pressedKeys
+            letGo.entries.removeAll { drawNow - it.value > SETTLE_MS || it.key in pressedKeys }
+            if (letGo.isNotEmpty()) host.invalidate()
+        } else if (letGo.isNotEmpty()) { letGo.clear(); wasPressed = emptySet() }
         val m = morph
         if (m != null) {
             // the keys that travel from a bar button: the first of each kind
@@ -2172,6 +2181,14 @@ class PopKeys(private val host: Host) {
         val inkNow = if (tr >= 0f) ColorUtils.blendARGB(morph?.fromInk ?: colors.ink, colors.ink, tr) else colors.ink
         val radNow = if (tr >= 0f) r.height() / 2 + (rad - r.height() / 2) * tr else rad
         val saved = canvas.save()
+        val went = if (down) null else letGo[k]
+        if (went != null) {
+            // from the pressed size back to rest on the fast spatial spring: a small dip under, then still
+            val t = (android.os.SystemClock.uptimeMillis() - went) / SETTLE_MS.toFloat()
+            val left = 1f - backOut(t.coerceIn(0f, 1f))
+            val grow = (if (k.kind == Kind.SPACE) 0.02f else PRESS_GROW) * left
+            canvas.scale(1f + grow, 1f + grow, r.centerX(), r.centerY())
+        }
         if (down) {
             val sx = if (k.kind == Kind.SPACE) 1.02f else 1f + PRESS_GROW
             val sy = if (k.kind == Kind.SPACE) 0.94f else sx
@@ -2648,6 +2665,8 @@ class PopKeys(private val host: Host) {
         const val PREVIEW_DP = 56f
         /** How much a pressed key grows. */
         const val PRESS_GROW = 0.08f
+        /** How long a key takes to spring back to size when let go (only with the keys' touch effects on). */
+        const val SETTLE_MS = 260L
         /** ↵'s corners as a share of its height: a rounded square, not a pill. */
         const val ENTER_ROUNDNESS = 0.32f
         /** Function keys' corners, against the letters'. */

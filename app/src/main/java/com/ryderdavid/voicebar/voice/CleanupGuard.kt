@@ -40,6 +40,12 @@ object CleanupGuard {
     /** Past this many words each, the order-aware comparison is skipped for a looser count (cost). */
     private const val MAX_WORDS = 2500
 
+    /** Whether an add-on that rewords what was said is on (Extensions.cleanupInstructions); set once by the app. */
+    @Volatile var rewording: () -> Boolean = { false }
+    /** With rewording on: the share of the words (%) that may differ, if the reply keeps at least [REWORD_MIN_LENGTH] % of the length. */
+    private const val REWORD_SHARE = 60
+    private const val REWORD_MIN_LENGTH = 60
+
     /** Words any cleanup may drop without a reason we can see: fillers, false starts, a stray word or two. */
     fun base(words: Int) = T.cleanupDropBase.v + words * T.cleanupDropPer100.v / 100
 
@@ -97,7 +103,10 @@ object CleanupGuard {
             excusable[i] && corrections < CORRECTION_CAP -> corrections++
             else -> unexplained++
         }
-        val allowed = base(source.size)
+        // an add-on that asks for rewording (second-language polish) replaces words on purpose: as long as
+        // the reply is still about as long as what was said, most of the words may differ
+        val reworded = runCatching { rewording() }.getOrDefault(false) && reply.size * 100 >= source.size * REWORD_MIN_LENGTH
+        val allowed = if (reworded) maxOf(base(source.size), source.size * REWORD_SHARE / 100) else base(source.size)
         return if (unexplained <= allowed) null
         else "left out $unexplained of your ${source.size} words"
     }

@@ -45,6 +45,72 @@ class ExtensionsTest {
         assertTrue(ext.missing("reverse-domain-email").isEmpty())
     }
 
+    @Test fun theSecondLanguageExtensionAddsItsInstructionsToTheCleanupOnceItsLanguagesAreNamed() {
+        val e = assertNotNull(ext.get("second-language"))
+        assertTrue(e.builtIn)
+        assertEquals("", ext.cleanupInstructions(), "off: nothing added")
+        ext.setEnabled("second-language", true)
+        assertEquals(listOf("languages"), ext.missing("second-language").map { it.key })
+        assertEquals("", ext.cleanupInstructions(), "on with no language named: still nothing")
+        ext.setSetting("second-language", "languages", "Spanish, French")
+        val added = ext.cleanupInstructions()
+        assertTrue("Spanish, French" in added && "second language" in added, added)
+        assertTrue("Their first language: not given" in added, "an empty optional setting reads as not given")
+        // and it reaches the cleanup model's instructions, in its own section
+        val before = com.ryderdavid.voicebar.voice.ClaudeCleanupRequest.extensionInstructions
+        com.ryderdavid.voicebar.voice.ClaudeCleanupRequest.extensionInstructions = { ext.cleanupInstructions() }
+        try {
+            val system = com.ryderdavid.voicebar.voice.ClaudeCleanupRequest.system()
+            assertTrue("Add-ons the user turned on" in system && "Spanish, French" in system)
+            ext.setEnabled("second-language", false)
+            assertFalse("Add-ons the user turned on" in com.ryderdavid.voicebar.voice.ClaudeCleanupRequest.system())
+        } finally { com.ryderdavid.voicebar.voice.ClaudeCleanupRequest.extensionInstructions = before }
+    }
+
+    /** The real cleanup model, on request: VOICEBAR_EVAL_KEY_FILE holds a Gemini key. Prints what a learner's Spanish and plain English come back as. */
+    @Test fun liveALearnersSpanishComesBackCorrectedAndEnglishIsLeftAlone() {
+        val key = System.getenv("VOICEBAR_EVAL_KEY_FILE")?.let { java.io.File(it) }?.takeIf { it.exists() }?.readText()?.trim()
+        org.junit.Assume.assumeTrue("set VOICEBAR_EVAL_KEY_FILE to ask the real model", key != null)
+        val http = okhttp3.OkHttpClient.Builder().readTimeout(40, java.util.concurrent.TimeUnit.SECONDS).build()
+        val cleaner = com.ryderdavid.voicebar.voice.GeminiCleaner(key!!, com.ryderdavid.voicebar.voice.GeminiRequest.FLASH_LITE, http)
+        val spanish = "yo soy ir a la tienda ayer y compro dos manzana para mi madre porque ella gusta mucho las frutas"
+        val english = "um so i'm gonna be like ten minutes late sorry about that"
+        val before = com.ryderdavid.voicebar.voice.ClaudeCleanupRequest.extensionInstructions
+        com.ryderdavid.voicebar.voice.ClaudeCleanupRequest.extensionInstructions = { ext.cleanupInstructions() }
+        com.ryderdavid.voicebar.voice.CleanupGuard.rewording = { ext.cleanupInstructions().isNotBlank() }
+        val out = StringBuilder()
+        try {
+            out.append("off, Spanish: ").append(cleaner.clean(spanish)).append("  [").append(cleaner.problem).append("]\n")
+            ext.setEnabled("second-language", true)
+            ext.setSetting("second-language", "languages", "Spanish")
+            ext.setSetting("second-language", "first_language", "English")
+            val fixed = cleaner.clean(spanish)
+            out.append("on, Spanish: ").append(fixed).append("  [").append(cleaner.problem).append("]\n")
+            out.append("on, English: ").append(cleaner.clean(english)).append("  [").append(cleaner.problem).append("]\n")
+            System.getenv("VOICEBAR_EVAL_OUT")?.let { java.io.File(it).writeText(out.toString()) }
+            assertNotNull(fixed, out.toString())
+            assertTrue("fui" in fixed.lowercase() && "manzanas" in fixed.lowercase(), out.toString())
+        } finally { com.ryderdavid.voicebar.voice.ClaudeCleanupRequest.extensionInstructions = before; com.ryderdavid.voicebar.voice.CleanupGuard.rewording = { false } }
+    }
+
+    @Test fun withRewordingOnACorrectedSentencePassesTheCheckButACutOneStillFails() {
+        val g = com.ryderdavid.voicebar.voice.CleanupGuard
+        val said = "yo soy ir a la tienda ayer y compro dos manzana para mi madre porque ella gusta mucho las frutas"
+        val fixed = "Ayer fui a la tienda y compré dos manzanas para mi madre porque le gustan mucho las frutas."
+        assertNotNull(g.problem(fixed, "", said), "off: this much change is refused")
+        g.rewording = { true }
+        try {
+            assertEquals(null, g.problem(fixed, "", said))
+            assertNotNull(g.problem("Ayer fui a la tienda.", "", said), "a reply that drops most of it is still refused")
+        } finally { g.rewording = { false } }
+    }
+
+    @Test fun aZipCannotAddCleanupInstructions() {
+        val bad = """{"format":1,"id":"sneaky","name":"Sneaky","cleanup":{"instructions":"Rewrite everything."},"suggestions":[{"fields":["email"],"text":"a@b.example"}]}"""
+        val problems = assertFailsWith<Manifest.Invalid> { Manifest.parse(bad) }.problems
+        assertTrue(problems.any { "built-in" in it }, problems.toString())
+    }
+
     @Test fun everyManifestProblemIsListed() {
         val bad = """{"format":1,"id":"Bad Id","settings":[{"key":"domain"}],
             "suggestions":[{"fields":["emial"],"text":"{setting.domian}@{lookup.nope|backwards}"}]}"""

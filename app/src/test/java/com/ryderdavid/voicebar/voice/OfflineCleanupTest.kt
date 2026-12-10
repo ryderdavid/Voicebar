@@ -61,6 +61,19 @@ class OfflineCleanupTest {
         assertNull(f2.problem)
     }
 
+    @Test fun fallingBackOnAFinishedDictationIsSaidOnceWithWhoAndWhy() {
+        val told = ArrayList<String>()
+        val gemma = Fake("Gemma", "Cleaned by Gemma.")
+        val f = FallbackCleaner(Fake("Claude", null, problem = "no connection"), gemma) { service, why -> told += "$service: $why" }
+        assertEquals("Cleaned by Gemma.", f.cleanAtPause("", "raw"))
+        assertEquals(emptyList(), told, "a pause mid-dictation falls back quietly")
+        assertEquals("Cleaned by Gemma.", f.clean("raw"))
+        assertEquals(listOf("Claude: no connection"), told)
+        val fine = FallbackCleaner(Fake("Claude", "ok"), gemma) { _, _ -> told += "again" }
+        fine.clean("raw")
+        assertEquals(1, told.size, "nothing is said when the online model answers")
+    }
+
     @Test fun whenBothFailTheProblemIsGemmas() {
         val f = FallbackCleaner(Fake("Claude", null, "no connection"), Fake("Gemma", null, "Gemma took too long"))
         assertNull(f.clean("raw"))

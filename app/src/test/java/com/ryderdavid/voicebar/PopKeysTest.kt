@@ -131,6 +131,29 @@ class PopKeysTest {
     }
 
     @GraphicsMode(GraphicsMode.Mode.NATIVE)
+    @Test fun withTheKeysTouchEffectsOnAKeyLetGoSpringsBackAndThenRestsExactly() {
+        val source = Palette(ApplicationProvider.getApplicationContext())
+        val key = assertNotNull(keys.testKey("e"))
+        val (x, y) = center(key)
+        fun frame(): Bitmap = Bitmap.createBitmap(440, 320, Bitmap.Config.ARGB_8888).also { bitmap ->
+            val canvas = Canvas(bitmap); canvas.translate(0f, 260f); keys.draw(canvas, source, 1f)
+        }
+        val rest = frame()
+        keys.texture.enabled = true
+        try {
+            keys.down(0, x, y); frame()
+            keys.up(0, x, y)
+            val before = invalidations
+            SystemClock.sleep(30)
+            assertTrue(!rest.sameAs(frame()), "just let go, the key is still on its way back")
+            assertTrue(invalidations > before, "and asks for the next frame itself")
+            SystemClock.sleep(1500)
+            frame()
+            assertTrue(rest.sameAs(frame()), "then it rests exactly as before")
+        } finally { keys.texture.enabled = false; keys.texture.clear() }
+    }
+
+    @GraphicsMode(GraphicsMode.Mode.NATIVE)
     @Test fun aTapDrawsTheFullPressAndPreviewImmediatelyAndClearsBothWithoutExtraFrames() {
         val source = Palette(ApplicationProvider.getApplicationContext())
         val palette = Palette.keyboardPalette(source)
