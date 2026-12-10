@@ -25,7 +25,7 @@
     <string name="tune_undone">Undone. The version before is back in use.</string>
     <string name="tune_show_details">Show the numbers</string>
     <string name="tune_hide_details">Hide the numbers</string>
-    <string name="tune_no_key">The tuning assistant uses a thinking model (Claude Opus, OpenAI Sol or Gemini Neon) to work out what to change. Add a key for any of them to use it.</string>
+    <string name="tune_no_key">The tuning assistant uses a thinking model (Claude Opus, OpenAI Sol or Gemini Neon) to work out what to change. It runs online only, so it needs an API key for one of them. If this is all you use the key for, it costs a few cents each time you ask. Switching between saved versions works without one.</string>
     <string name="tune_open_keys">Add a key</string>
     <string name="tune_mic_busy">The microphone is in use. Type it instead, or try again.</string>
 
@@ -33,7 +33,7 @@
     <string name="page_tuning">Tuning</string>
     <string name="home_tuning_summary">Tell Voicebar what to change; switch between saved versions</string>
     <string name="tuning_hero_title">Not typing the way you want?</string>
-    <string name="tuning_hero_text">Say what\'s off, by voice or by typing. Voicebar proposes a change in plain words; you accept it or not. Every accepted change is saved as a version you can switch back from.</string>
+    <string name="tuning_hero_text">Say what\'s off, by voice or by typing. Voicebar proposes a change in plain words; you accept it or not. Every accepted change is saved as a version you can switch back from. Proposing a change runs online and needs an API key for Claude, OpenAI or Gemini. If that\'s all you use the key for, it costs a few cents each time you ask. Switching versions is free.</string>
     <string name="tuning_hero_button">Tell Voicebar what to change</string>
     <string name="tuning_versions">Versions</string>
     <string name="tuning_versions_footnote">The selected version is the one in use. Older versions stay as they were, so you can go back at any time.</string>
