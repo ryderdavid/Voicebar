@@ -73,24 +73,32 @@ class LocalCleaner(
  * The online model first; if it gives nothing back (no connection after all, a timeout, an error),
  * the model on the phone has a go, so a dropped connection doesn't cost the cleanup.
  */
-class FallbackCleaner(private val first: Cleaner, private val second: Cleaner) : Cleaner {
+class FallbackCleaner(
+    private val first: Cleaner, private val second: Cleaner,
+    /**
+     * Told when the online model let a finished dictation down and the phone's is taking over, with
+     * who and why, so the bar can say so while it waits. Not for a cleanup at a pause mid-dictation.
+     */
+    private val onFallback: ((service: String, why: String) -> Unit)? = null,
+) : Cleaner {
     @Volatile private var used: Cleaner = first
 
     override val service: String get() = used.service
     override val problem: String? get() = used.problem
     override val seam: Infill.Seam get() = used.seam
 
-    override fun clean(raw: String): String? = attempt({ it.clean(raw) })
-    override fun clean(cleaned: String, raw: String): String? = attempt({ it.clean(cleaned, raw) })
+    override fun clean(raw: String): String? = attempt({ it.clean(raw) }, tell = true)
+    override fun clean(cleaned: String, raw: String): String? = attempt({ it.clean(cleaned, raw) }, tell = true)
     override fun cleanAtPause(cleaned: String, raw: String): String? = attempt({ it.cleanAtPause(cleaned, raw) })
 
-    private fun attempt(job: (Cleaner) -> String?): String? {
+    private fun attempt(job: (Cleaner) -> String?, tell: Boolean = false): String? {
         used = first
         val a = runCatching { job(first) }
         a.getOrNull()?.takeIf { it.isNotBlank() }?.let { return it }
         val why = a.exceptionOrNull()?.let { cleanupFailure(it, first.service) } ?: first.problem ?: "no reply"
         AppLog.log("cleanup", "${first.service} didn't clean it ($why): trying ${second.service} on the phone")
         used = second
+        if (tell) runCatching { onFallback?.invoke(first.service, why) }
         return job(second)
     }
 }

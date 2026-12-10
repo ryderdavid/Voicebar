@@ -17,7 +17,9 @@ enum class QuickKey(val pref: String, val glyph: Icons.Glyph, val label: Int) {
     FILTER("filter", Icons.Glyph.GRAPHIC_EQ, R.string.quick_filter),
     LAST_DICTATION("last_dictation", Icons.Glyph.HISTORY, R.string.quick_last),
     FIX_LAST("fix_last", Icons.Glyph.EDIT, R.string.quick_fix_last),
-    CLEAN("clean", Icons.Glyph.AUTO_FIX, R.string.quick_clean);
+    CLEAN("clean", Icons.Glyph.AUTO_FIX, R.string.quick_clean),
+    /** voicebar-h1rk: say what feels off about typing or dictation, and Voicebar proposes a fix. */
+    TUNE("tune", Icons.Glyph.TUNE, R.string.quick_tune);
 
     companion object {
         /** As many as fit beside ⋯ on the cover screen. */

@@ -62,3 +62,7 @@ The app shows these, with the license texts the Apache and MIT licenses ask to t
   makes no frequency-based exclusions. No new runtime network dependency.
   Published source archive SHA-256: `5587667caa20c4891390c2d42dbb4d5c4c3f41bee77af1457ece3ba23fb859cc`.
   Generated 104,279 forms; asset SHA-256: `b3f50b0d7ec49cc2f302ab401b4c504bcd4ed3d5946b91a2276d60d3b8d5d748`.
+- **Android Open Source Project, `RippleShader`** (The Android Open Source Project), Apache License 2.0.
+  The shader text and uniforms in `app/src/main/java/com/ryderdavid/voicebar/RippleSparkle.kt` are from
+  `frameworks/base/graphics/java/android/graphics/drawable/RippleShader.java`, with the timing of
+  `RippleAnimationSession.java`; ported to Kotlin, the mask input removed. The file carries the notice.

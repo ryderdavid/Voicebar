@@ -1,0 +1,14 @@
+{
+  "format": 1,
+  "id": "second-language",
+  "name": "Second-language polish",
+  "version": "1.0",
+  "description": "When you dictate in a language you're still learning, the cleanup also fixes grammar and unclear phrasing, so it reads as correct, natural writing. Your other languages are cleaned as usual.",
+  "settings": [
+    { "key": "languages", "label": "Languages to polish", "hint": "Spanish, French" },
+    { "key": "first_language", "label": "Your first language", "hint": "English", "optional": true }
+  ],
+  "cleanup": {
+    "instructions": "The speaker is not fluent in these languages and speaks them as a second language: {setting.languages}. Their first language: {setting.first_language}.\nWhen the dictation, or a part of it, is in one of those languages, go further than the light cleanup above, for that language only: correct the grammar (gender and number agreement, verb forms and tenses, articles, prepositions, word order, accents and spelling) and reword phrasing that is unclear, or that was carried over word for word from their first language, into what a fluent speaker would naturally write. Keep their meaning, their tone and how formal or casual they were. Keep it as short as they made it: add no ideas, greetings or politeness they didn't say. Never translate: the text stays in the language it was spoken in.\nDictation in any other language is cleaned exactly as usual."
+  }
+}

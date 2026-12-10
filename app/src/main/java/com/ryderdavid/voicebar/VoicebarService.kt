@@ -1,5 +1,7 @@
 package com.ryderdavid.voicebar
 
+import com.ryderdavid.voicebar.tuning.T
+
 import android.Manifest
 import com.ryderdavid.voicebar.voice.ScreenContext
 import android.content.ClipboardManager
@@ -531,6 +533,19 @@ class VoicebarService : InputMethodService(), Bar.Listener {
     }
 
     /** The bar is up (between onStartInputView and onFinishInputView). */
+    /** A tuning profile was switched or changed: the next key reads the new values; some need the word lists rebuilt. */
+    private val tuningListener = com.ryderdavid.voicebar.tuning.Tuning.Listener { rebuild ->
+        pauseHandler.post {
+            if (destroyed) return@post
+            AppLog.log("tuning", "settings changed" + if (rebuild) "; rebuilding the word lists" else "")
+            clearCorrectionPreview(); lastKeyState = null
+            if (rebuild && lexiconReady) {
+                if (mayLearnTyping()) Prefs.get(this).edit().putString(Prefs.TYPED_WORDS, suggester.save()).commit()
+                loadLexicon()
+            } else if (keysOpen) updateKeys()
+        }
+    }
+
     private var inputShown = false
     private var inputViewSession = 0L
 
@@ -540,9 +555,12 @@ class VoicebarService : InputMethodService(), Bar.Listener {
         NativeHeapLog.event("ime.create")
         Prefs.retireSettings(this)
         learnedFixes.load(Prefs.get(this).getString(Prefs.LEARNED_FIXES, null))
+        com.ryderdavid.voicebar.voice.ClaudeCleanupRequest.extensionInstructions = { extensions.cleanupInstructions() }
+        com.ryderdavid.voicebar.voice.CleanupGuard.rewording = { extensions.cleanupInstructions().isNotBlank() }
         typingDiagnostics.enabled = Prefs.get(this).getBoolean("typing_diagnostics", false)
         tapDecodingEnabled = Prefs.get(this).getBoolean("tap_accuracy_decoding", true)
         loadLexicon()
+        com.ryderdavid.voicebar.tuning.Tuning.addListener(tuningListener)
         Prefs.get(this).registerOnSharedPreferenceChangeListener(typingPrefsListener)
         // the clipboard history is gone (1.7): what an earlier version kept goes too
         runCatching { deleteSharedPreferences("clip_history") }
@@ -551,6 +569,7 @@ class VoicebarService : InputMethodService(), Bar.Listener {
 
     override fun onDestroy() {
         destroyed = true
+        com.ryderdavid.voicebar.tuning.Tuning.removeListener(tuningListener)
         cancelSemanticCheck()
         clearCorrectionPreview()
         contextWork.cancelPending()
@@ -1949,7 +1968,7 @@ class VoicebarService : InputMethodService(), Bar.Listener {
                             val g = guard ?: com.ryderdavid.voicebar.voice.FutoContextLm.load(this).also { guard = it }
                             g.score(before, candidates)
                         } else null
-                    val swipeWeight = if (p.bySwipe) swiper?.first?.lmAlpha ?: 0.7 else 0.7
+                    val swipeWeight = if (p.bySwipe) swiper?.first?.lmAlpha ?: T.swipeNextWordWeight.v.toDouble() else T.swipeNextWordWeight.v.toDouble()
                     com.ryderdavid.voicebar.voice.NextWordCheck.choose(p, next, m::score, confirm, swipeWeight, corroborate = search)
                 } finally {
                     // The corroborating model is needed only for a proposed initial contraction.
@@ -3639,6 +3658,7 @@ class VoicebarService : InputMethodService(), Bar.Listener {
     }
 
     override fun onOpenSettingsPage(page: String) {
+        if (page == Bar.TUNE_PAGE) { startActivity(TuneActivity.intent(this)); return }
         startActivity(Intent(this, SettingsActivity::class.java).putExtra(SettingsActivity.EXTRA_PAGE, page).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
     }
 
@@ -4186,7 +4206,10 @@ class VoicebarService : InputMethodService(), Bar.Listener {
         val timed = online?.let { com.ryderdavid.voicebar.voice.TimedCleaner(it, choice?.model ?: "", perf::record) }
         val cleaner = when (plan) {
             com.ryderdavid.voicebar.voice.OfflineCleanup.Plan.LOCAL -> local()
-            com.ryderdavid.voicebar.voice.OfflineCleanup.Plan.ONLINE_THEN_LOCAL -> com.ryderdavid.voicebar.voice.FallbackCleaner(timed ?: return null, local())
+            com.ryderdavid.voicebar.voice.OfflineCleanup.Plan.ONLINE_THEN_LOCAL -> com.ryderdavid.voicebar.voice.FallbackCleaner(timed ?: return null, local()) { service, why ->
+                // voicebar-h1rk: say so in the pill while the phone's model takes over, as a failure is said at the end
+                android.os.Handler(mainLooper).post { bar?.showWarning(getString(R.string.cleanup_fell_back, service, why)) }
+            }
             else -> timed ?: return null
         }
         if (forField) fieldCleaner = cleaner
@@ -4370,28 +4393,28 @@ internal fun stickMovingEnd(anchor: Int, target: Int, start: Int, end: Int): Int
 }
 
 /** Your personal dictionary's words, in the swipe dictionary: as common as a fairly common word (of 255). */
-private const val PERSONAL_WORD_FREQ = 160
+private val PERSONAL_WORD_FREQ get() = T.swipePersonalWordFreq.v
 /** How much text before the word the word model gets (it reads a few sentences at most). */
 private const val LM_CONTEXT_CHARS = 400
 /** How long typing rests before the cleanup key takes the space bar's right end (voicebar-bw3). */
 /** The wider (two-slip) search's shortest word: [com.ryderdavid.voicebar.voice.PrefixIndex.near]'s for two edits. */
-private const val WIDER_MIN_LENGTH = 4
-private const val CLEAN_KEY_PAUSE_MS = 1000L
+private val WIDER_MIN_LENGTH get() = T.autocorrectWiderMinLength.v
+private val CLEAN_KEY_PAUSE_MS get() = T.typingAiCleanKeyPauseMs.v.toLong()
 /** How long typing rests before words not in the dictionary are underlined (voicebar-bw3). */
-private const val MARK_PAUSE_MS = 700L
+private val MARK_PAUSE_MS get() = T.typingAiMarkPauseMs.v.toLong()
 /** What a repeat tap on the period and the comma goes round (voicebar-67q). */
 private val MARK_CYCLES = mapOf('.' to ".!?", ',' to ",;:")
 /** A swipe's words kept: the one typed and the others it might have been (the strip shows three). */
 private const val SWIPE_WORDS = 6
 /** Typing paused this long with a whole word at the cursor: the word before is weighed with it. */
-private const val PAUSE_CHECK_MS = 450L
+private val PAUSE_CHECK_MS get() = T.contextPauseCheckMs.v.toLong()
 /** A number tapped inside a word at a smoothed gap under this many ms is read as a slip (about 3 keys a second). */
-private const val DIGIT_SLIP_GAP_MS = 380L
+private val DIGIT_SLIP_GAP_MS get() = T.spaceDigitSlipGapMs.v.toLong()
 /** Next words asked of the model, before the ones that aren't words are left out. */
 private const val PREDICT_ASK = 12
 
 /** Two taps on space this close together type a period. */
-private const val DOUBLE_SPACE_MS = 450L
+private val DOUBLE_SPACE_MS get() = T.spaceDoubleSpaceMs.v.toLong()
 /** An empty field offers what was copied this recently, and the last dictation this recently. */
 
 /** How much of the text before a tapped space a join compares (enough to be sure it's the same spot). */

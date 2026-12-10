@@ -1,5 +1,7 @@
 package com.ryderdavid.voicebar.voice
 
+import com.ryderdavid.voicebar.tuning.T
+
 import org.json.JSONObject
 import java.util.Locale
 
@@ -285,9 +287,9 @@ class WordSuggester(
         for (i in 1..from.length) for (j in 1..to.length) {
             val a = from[i - 1]; val b = to[j - 1]
             val touch = if (a in 'a'..'z' && b in 'a'..'z') taps[i - 1]?.let {
-                (grid.fit(it, a) - grid.fit(it, b)).coerceIn(-0.35f, 0.35f)
+                (grid.fit(it, a) - grid.fit(it, b)).let { d -> val c = T.tapFitClamp.v; d.coerceIn(-c, c) }
             } ?: 0f else 0f
-            val substitution = if (a == b) 0f else (if (grid.neighbors(a, b)) 1f else 1.5f) + touch
+            val substitution = if (a == b) 0f else (if (grid.neighbors(a, b)) T.autocorrectSubNeighborCost.v else T.autocorrectSubFarCost.v) + touch
             rows[i][j] = minOf(rows[i - 1][j] + EXTRA_COST, rows[i][j - 1] + MISSED_COST,
                 rows[i - 1][j - 1] + substitution)
             if (i > 1 && j > 1 && a == to[j - 2] && from[i - 2] == b)
@@ -327,7 +329,7 @@ class WordSuggester(
         }
         visitSingleEdits(w, grid) { candidate, edit, i ->
             val cost = when (edit) {
-                LetterEdit.NEIGHBOR -> 1f + (taps[i]?.let { (grid.fit(it, w[i]) - grid.fit(it, candidate[i])).coerceIn(-.35f, .35f) } ?: 0f)
+                LetterEdit.NEIGHBOR -> T.autocorrectSubNeighborCost.v + (taps[i]?.let { val c = T.tapFitClamp.v; (grid.fit(it, w[i]) - grid.fit(it, candidate[i])).coerceIn(-c, c) } ?: 0f)
                 LetterEdit.EXTRA -> EXTRA_COST
                 LetterEdit.SWAP -> SWAP_COST
                 LetterEdit.MISSING -> MISSED_COST
@@ -411,7 +413,7 @@ class WordSuggester(
         const val MAX_CANDIDATES = 64
 
         /** Each time you've typed a word counts as much as a fairly common word (about "said"). */
-        const val FREQ_TYPED = 170
+        val FREQ_TYPED get() = T.autocorrectTypedWordWeight.v
 
         /** A word's share of use from its 0-to-255 score: each 46 is about ten times as common. */
         fun weight(freq: Int): Double = Math.pow(10.0, freq / 46.0)
@@ -421,26 +423,26 @@ class WordSuggester(
         /** Legacy minimum usage count retained for explicit keeps; passive counts never protect spelling. */
         const val KNOWN_TYPED = 2
         /** A word at least this common in the list is never corrected (below, it may be a misspelling). */
-        const val KNOWN_FREQ = 40
+        val KNOWN_FREQ get() = T.autocorrectKnownFreq.v
         /** Rarer words than this aren't offered as corrections. */
-        const val MIN_FREQ = 20
+        val MIN_FREQ get() = T.autocorrectMinFreq.v
         /** How much a word's commonness counts (per natural log of its frequency) against a slip's cost. */
-        const val FREQ_WEIGHT = 0.5f
+        val FREQ_WEIGHT get() = T.autocorrectFreqWeight.v
         /** One letter's hit can't be given up by more than this (about a tap in the middle of the key beside it). */
-        const val MAX_LETTER_COST = 3.6f
+        val MAX_LETTER_COST get() = T.autocorrectMaxLetterCost.v
         /** Nor the word's hits in all, more than this. */
-        const val MAX_SLIP_COST = 4.5f
-        const val SWAP_COST = 2.0f
-        const val EXTRA_COST = 3.0f
-        const val MISSED_COST = 3.0f
+        val MAX_SLIP_COST get() = T.autocorrectMaxSlipCost.v
+        val SWAP_COST get() = T.autocorrectSwapCost.v
+        val EXTRA_COST get() = T.autocorrectExtraCost.v
+        val MISSED_COST get() = T.autocorrectMissedCost.v
         /** With a language model: the likeliest this many corrections (by the taps) are weighed in context. */
-        const val LM_CANDIDATES = 8
+        val LM_CANDIDATES get() = T.autocorrectLmCandidates.v
         /** How much the model's say counts (per natural log), against the taps' (whose costs are natural logs too). */
         const val LM_WEIGHT = 1.0f
         /** And how common a word is, a little (the model mostly knows that already). */
-        const val LM_FREQ_WEIGHT = 0.1f
+        val LM_FREQ_WEIGHT get() = T.autocorrectLmFreqWeight.v
         /** A real word gives way only to one this much likelier, taps and context together (about 20 times). */
-        const val WORD_LM_MARGIN = 3.0f
+        val WORD_LM_MARGIN get() = T.autocorrectWordLmMargin.v
         /** A word rare in the list (often a misspelling, like "teh"), to one this much likelier. */
         const val LISTED_LM_MARGIN = 1.5f
         /** In what [save] writes: the words put back after a fix, beside the counts. */
@@ -453,31 +455,31 @@ class WordSuggester(
         const val SPACE_NEIGHBORS = "bnvmcxz"
 
         /** What a slip to this bottom-row key costs: the keys under the thumbs' reach of space are nearly free. */
-        fun spaceSlipCost(c: Char): Float = when (c) { 'b', 'n' -> 0f; 'v', 'm' -> 0.4f; 'c' -> 0.8f; else -> 1.6f }
+        fun spaceSlipCost(c: Char): Float = when (c) { 'b', 'n' -> T.spaceSlipBn.v; 'v', 'm' -> T.spaceSlipVm.v; 'c' -> T.spaceSlipC.v; else -> T.spaceSlipOther.v }
         /** A missed space splits a word only into parts this common (about "typed"). */
-        const val SPLIT_FREQ = 50
+        val SPLIT_FREQ get() = T.spaceSplitFreq.v
         /** And costs this much against a split at a letter above space. */
-        const val MISSED_SPACE_COST = 1.6f
+        val MISSED_SPACE_COST get() = T.spaceMissedCost.v
         /** A run-together word is cut into at most this many words, searching at most this many cuts. */
-        const val MAX_SPLIT_PARTS = 4
+        val MAX_SPLIT_PARTS get() = T.spaceMaxSplitParts.v
         const val SPLIT_SEARCH_BUDGET = 4000
         /** A space where a letter should be (not one of the keys just above it): the letter went missing there. */
-        const val SPACE_FOR_LETTER_COST = 2.0f
+        val SPACE_FOR_LETTER_COST get() = T.spaceForLetterCost.v
         /** A key beside the meant one, when there's no tap to say how far off it was. */
-        const val NEIGHBOR_SLIP_COST = 2.0f
+        val NEIGHBOR_SLIP_COST get() = T.autocorrectNeighborSlipCost.v
 
         /** Two-letter listed words are words by use only this common ("tv", "uk", "dr"; not "pn"). */
-        const val SHORT_KNOWN_FREQ = 100
+        val SHORT_KNOWN_FREQ get() = T.autocorrectShortKnownFreq.v
         /** Common misspellings the usage list has picked up: never words by use. */
         val NOT_WORDS = setOf("alot", "teh", "recieve", "becuase", "definately", "seperate", "wierd", "untill", "thier", "occured")
         /** Long words ([DEEP_MIN_LENGTH] letters up) are searched three slips deep, within this many steps. */
-        const val DEEP_MIN_LENGTH = 8
+        val DEEP_MIN_LENGTH get() = T.autocorrectDeepMinLength.v
         const val DEEP_BUDGET = 40000
         /** A correction's slips can cost at most this much a letter (about one ordinary slip in two letters). */
-        const val SLIP_COST_PER_LETTER = 0.65f
+        val SLIP_COST_PER_LETTER get() = T.autocorrectSlipCostPerLetter.v
 
         /** The best correction has to beat the next by this much. */
-        const val MARGIN = 1.0f
+        val MARGIN get() = T.autocorrectMargin.v
         /** And a listed word, by this much. */
         const val LISTED_MARGIN = 2.0f
 

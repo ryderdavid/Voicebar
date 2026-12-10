@@ -17,6 +17,12 @@ data class Manifest(
     val suggestions: List<Suggestion>,
     /** A built-in extension backed by VoiceBar's own code (one of [NATIVE]); zips can't have one. */
     val native: String? = null,
+    /**
+     * Extra instructions for the dictation cleanup while it's on (a template over its settings).
+     * Built-in extensions only: an instruction to the cleanup model from a zip could rewrite what
+     * someone says.
+     */
+    val cleanup: String? = null,
 ) {
     /**
      * [optional]: its suggestions are simply hidden while it's empty, so it isn't asked for on setup.
@@ -40,7 +46,8 @@ data class Manifest(
     val asksModel get() = lookups.values.any { it.ask != null }
 
     /** The settings its suggestions can't do without. */
-    val needed get() = settings.filter { s -> !s.optional && suggestions.any { "setting.${s.key}" in Template.names(it.text) } }
+    val needed get() = settings.filter { s -> !s.optional &&
+        (suggestions.any { "setting.${s.key}" in Template.names(it.text) } || cleanup?.let { "setting.${s.key}" in Template.names(it) } == true) }
 
     /** Whether any setting can be filled from the phone's own contact card. */
     val fromContactCard get() = settings.any { it.from != null }
@@ -101,7 +108,10 @@ data class Manifest(
             if (native != null && (!builtIn || native !in NATIVE)) problems += "\"native\" is only for VoiceBar's own built-in extensions"
             val suggestions = mutableListOf<Suggestion>()
             val arr = o.optJSONArray("suggestions") ?: JSONArray()
-            if (arr.length() == 0 && native == null) problems += "\"suggestions\" needs at least one entry"
+            val cleanup = o.optJSONObject("cleanup")?.optString("instructions")?.trim()?.ifBlank { null }
+            if (o.has("cleanup") && !builtIn) problems += "\"cleanup\" is only for VoiceBar's own built-in extensions"
+            else if (o.has("cleanup") && cleanup == null) problems += "cleanup: \"instructions\" is missing"
+            if (arr.length() == 0 && native == null && cleanup == null) problems += "\"suggestions\" needs at least one entry"
             for (i in 0 until arr.length()) {
                 val s = arr.optJSONObject(i) ?: run { problems += "suggestions[$i] must be an object"; null } ?: continue
                 val kinds = mutableSetOf<FieldKind>()
@@ -133,8 +143,9 @@ data class Manifest(
                 l.fallback?.let { check("lookups.$k.fallback", it, lookupsAllowed = false) }
             }
             suggestions.forEachIndexed { i, s -> if (s.text.isNotBlank()) check("suggestions[$i].text", s.text, lookupsAllowed = true) }
+            cleanup?.let { check("cleanup.instructions", it, lookupsAllowed = false) }
             if (problems.isNotEmpty()) throw Invalid(problems)
-            return Manifest(id, name, o.optString("version").ifBlank { "1" }, o.optString("description").trim(), settings, lookups, suggestions, native)
+            return Manifest(id, name, o.optString("version").ifBlank { "1" }, o.optString("description").trim(), settings, lookups, suggestions, native, cleanup)
         }
     }
 }

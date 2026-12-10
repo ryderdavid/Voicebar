@@ -115,6 +115,10 @@ class RenderFloatingTest {
             shot("$s-2-recording")
             tap(DockView.Act.MIC); idle(800); dock.hideVoice(); relayout()
             if (style != Prefs.BAR_STYLE_FLOATING) {
+                dock.showCleaning("so let me check the trail first and"); relayout()
+                dock.showWarning(activity.getString(R.string.cleanup_fell_back, "Claude", "no reply in 9 s")); relayout()
+                shot("$s-4a-fell-back")
+                dock.hideVoice(); idle(400); relayout()
                 dock.canPaste = true
                 dock.clipPreview = "Meet at the Camelback trailhead, 6:40 sharp"
                 tap(DockView.Act.MORE); relayout()
@@ -124,6 +128,11 @@ class RenderFloatingTest {
                 shot("$s-6-marks")
                 continue
             }
+            // the cloud model failed and the phone's is taking over: said in the pill while it works
+            dock.showCleaning("so let me check the trail first and"); relayout()
+            dock.showWarning(activity.getString(R.string.cleanup_fell_back, "Claude", "no reply in 9 s")); relayout()
+            shot("$s-4a-fell-back")
+            dock.hideVoice(); idle(400); relayout()
             // its notices: a warning too long for one line, then a short note
             dock.showMessage("Not cleaned up (Claude's reply was far longer than what you said), typed as spoken", null); relayout()
             shot("$s-4-warning")
@@ -145,6 +154,9 @@ class RenderFloatingTest {
             dock.testMenuAt(DockView.MenuItem.COLLAPSE)!!.let { ev(MotionEvent.ACTION_DOWN, it.x, it.y); ev(MotionEvent.ACTION_UP, it.x, it.y) }
             relayout()
             shot("collapsed-1-rest")
+            dock.showWarning(activity.getString(R.string.cleanup_fell_back, "Claude", "no reply in 9 s")); relayout()
+            shot("collapsed-4a-fell-back")
+            dock.hideVoice(); idle(400); relayout()
             dock.showMessage("Couldn't fix it: claude-haiku-5-5", null); relayout()
             shot("collapsed-4-warning")
             dock.hideVoice(); idle(400); relayout()

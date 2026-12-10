@@ -1,0 +1,1171 @@
+{
+ "version": 1,
+ "about": "VoiceBar's built-in tuning. A profile lays its own values over these. Limits (min, max) bound what any profile or the tuning assistant may set.",
+ "areas": [
+  {
+   "id": "autocorrect",
+   "label": "Autocorrect",
+   "about": "When a typed word is changed by itself, and to what."
+  },
+  {
+   "id": "space",
+   "label": "Space bar slips",
+   "about": "Letters hit instead of space, missed spaces, and words run together or split."
+  },
+  {
+   "id": "tap",
+   "label": "Tap targets",
+   "about": "Which key a tap counts as, from where the finger landed and how fast you type."
+  },
+  {
+   "id": "swipe",
+   "label": "Swipe typing",
+   "about": "How a swiped path is read as a word."
+  },
+  {
+   "id": "context",
+   "label": "Word choice in context",
+   "about": "How much the surrounding sentence and your own habits decide between words."
+  },
+  {
+   "id": "cleanup",
+   "label": "Voice cleanup",
+   "about": "How dictated speech is tidied before it is typed."
+  },
+  {
+   "id": "typing_ai",
+   "label": "Typed sentence check",
+   "about": "The check of a typed sentence after you pause."
+  },
+  {
+   "id": "listen",
+   "label": "Voice pickup",
+   "about": "When the microphone treats sound as you talking to the phone."
+  }
+ ],
+ "settings": [
+  {
+   "id": "autocorrect.margin",
+   "area": "autocorrect",
+   "type": "number",
+   "default": 1.0,
+   "min": 0.2,
+   "max": 4,
+   "label": "Lead over the next-best fix",
+   "help": "How far ahead of the second-best correction the best one must be before it goes in by itself. Higher: fewer automatic fixes, more left as typed with choices in the strip. Lower: fixes more eagerly, with more wrong guesses."
+  },
+  {
+   "id": "autocorrect.original_margin",
+   "area": "autocorrect",
+   "type": "number",
+   "default": 2.0,
+   "min": 0.5,
+   "max": 6,
+   "label": "Lead over what you typed",
+   "help": "How much better a correction must score than the word exactly as typed. Higher: your typing is trusted more and changed less. Lower: changed more readily."
+  },
+  {
+   "id": "autocorrect.runner_margin",
+   "area": "autocorrect",
+   "type": "number",
+   "default": 0.9,
+   "min": 0.1,
+   "max": 4,
+   "label": "Lead over a rival repair",
+   "help": "When two different repairs are possible (right or tight), how far ahead the winner must be. Higher: more of these are left for you to pick."
+  },
+  {
+   "id": "autocorrect.compound_margin",
+   "area": "autocorrect",
+   "type": "number",
+   "default": 1.5,
+   "min": 0.3,
+   "max": 5,
+   "label": "Lead needed to join two words and fix a letter",
+   "help": "How sure a fix that both removes a space and changes a letter must be. Higher: these bigger repairs happen less often."
+  },
+  {
+   "id": "autocorrect.freq_weight",
+   "area": "autocorrect",
+   "type": "number",
+   "default": 0.5,
+   "min": 0.1,
+   "max": 1.5,
+   "label": "Pull toward common words",
+   "help": "How much a word being common counts against the cost of the slip needed to reach it. Higher: corrections lean to everyday words, rare words and names get changed more. Lower: the taps count for more."
+  },
+  {
+   "id": "autocorrect.known_freq",
+   "area": "autocorrect",
+   "type": "whole",
+   "default": 40,
+   "min": 10,
+   "max": 120,
+   "label": "How common a word must be to be left alone",
+   "help": "A dictionary word at least this common (0 to 255, each 46 is ten times commoner) is never treated as a typo. Higher: more rare words may be corrected. Lower: more rare words are protected.",
+   "rebuild": true
+  },
+  {
+   "id": "autocorrect.min_freq",
+   "area": "autocorrect",
+   "type": "whole",
+   "default": 20,
+   "min": 0,
+   "max": 80,
+   "label": "Rarest word offered as a fix",
+   "help": "Words rarer than this are never suggested as corrections. Higher: only commoner words are offered.",
+   "rebuild": true
+  },
+  {
+   "id": "autocorrect.short_known_freq",
+   "area": "autocorrect",
+   "type": "whole",
+   "default": 100,
+   "min": 40,
+   "max": 200,
+   "label": "How common a two-letter word must be",
+   "help": "Two-letter entries count as real words only when this common (tv, uk). Higher: more two-letter typos get fixed.",
+   "rebuild": true
+  },
+  {
+   "id": "autocorrect.swap_cost",
+   "area": "autocorrect",
+   "type": "number",
+   "default": 2.0,
+   "min": 0.5,
+   "max": 5,
+   "label": "Cost of two swapped letters",
+   "help": "How unlikely swapped letters (teh for the) are taken to be. Lower: swaps are fixed more readily."
+  },
+  {
+   "id": "autocorrect.extra_cost",
+   "area": "autocorrect",
+   "type": "number",
+   "default": 3.0,
+   "min": 0.5,
+   "max": 6,
+   "label": "Cost of an extra letter",
+   "help": "How unlikely a letter typed by accident is taken to be. Lower: stray extra letters are removed more readily."
+  },
+  {
+   "id": "autocorrect.missed_cost",
+   "area": "autocorrect",
+   "type": "number",
+   "default": 3.0,
+   "min": 0.5,
+   "max": 6,
+   "label": "Cost of a missing letter",
+   "help": "How unlikely a skipped letter is taken to be. Lower: missing letters are filled in more readily."
+  },
+  {
+   "id": "autocorrect.neighbor_slip_cost",
+   "area": "autocorrect",
+   "type": "number",
+   "default": 2.0,
+   "min": 0.5,
+   "max": 5,
+   "label": "Cost of hitting the key beside",
+   "help": "Used when there is no tap position to go by (pasted or swiped letters). Lower: neighbouring-key fixes happen more readily."
+  },
+  {
+   "id": "autocorrect.sub_neighbor_cost",
+   "area": "autocorrect",
+   "type": "number",
+   "default": 1.0,
+   "min": 0.3,
+   "max": 3,
+   "label": "Cost of a neighbouring-key letter with tap data",
+   "help": "Base cost of reading a letter as the key next to it, before where the tap landed adjusts it. Lower: more such fixes."
+  },
+  {
+   "id": "autocorrect.sub_far_cost",
+   "area": "autocorrect",
+   "type": "number",
+   "default": 1.5,
+   "min": 0.5,
+   "max": 4,
+   "label": "Cost of a letter from a far key",
+   "help": "Cost of reading a letter as a key that is not next to it. Higher: only neighbouring-key slips are fixed."
+  },
+  {
+   "id": "autocorrect.max_slip_cost",
+   "area": "autocorrect",
+   "type": "number",
+   "default": 4.5,
+   "min": 2,
+   "max": 9,
+   "label": "Most slips forgiven in a short word",
+   "help": "The total slip cost a correction may carry. Higher: messier typing still gets fixed, with more wrong guesses."
+  },
+  {
+   "id": "autocorrect.max_letter_cost",
+   "area": "autocorrect",
+   "type": "number",
+   "default": 3.6,
+   "min": 1.5,
+   "max": 6,
+   "label": "Most one letter may be off",
+   "help": "In the older correction path, the most a single letter's hit can be given up by."
+  },
+  {
+   "id": "autocorrect.slip_cost_per_letter",
+   "area": "autocorrect",
+   "type": "number",
+   "default": 0.65,
+   "min": 0.3,
+   "max": 1.5,
+   "label": "Slips forgiven per letter",
+   "help": "The slip cost allowed for each letter of the word (0.65 is about one slip in two letters). Higher: longer messy words are still fixed."
+  },
+  {
+   "id": "autocorrect.real_word_gap",
+   "area": "autocorrect",
+   "type": "whole",
+   "default": 46,
+   "min": 0,
+   "max": 150,
+   "label": "How much commoner a word must be to replace a real word",
+   "help": "A correctly spelled word is changed only for one this much commoner (46 is ten times). Higher: real words are left alone more (form stays form)."
+  },
+  {
+   "id": "autocorrect.real_word_cost",
+   "area": "autocorrect",
+   "type": "number",
+   "default": 2.0,
+   "min": 0,
+   "max": 6,
+   "label": "Extra cost of changing a real word",
+   "help": "Added when the typed word is itself a word, so the sentence has to want the other one. Higher: fewer real-word swaps."
+  },
+  {
+   "id": "autocorrect.word_lm_margin",
+   "area": "autocorrect",
+   "type": "number",
+   "default": 3.0,
+   "min": 0.5,
+   "max": 8,
+   "label": "Sentence evidence needed to change a real word",
+   "help": "How much likelier (taps and sentence together) the other word must be before a real word gives way. Higher: fewer such changes."
+  },
+  {
+   "id": "autocorrect.two_edit_cost",
+   "area": "autocorrect",
+   "type": "number",
+   "default": 0.35,
+   "min": 0,
+   "max": 3,
+   "label": "Extra cost of a two-slip fix",
+   "help": "Added when two letters both have to change. Higher: two-slip fixes are rarer."
+  },
+  {
+   "id": "autocorrect.wider_auto_min_length",
+   "area": "autocorrect",
+   "type": "whole",
+   "default": 6,
+   "min": 4,
+   "max": 12,
+   "label": "Shortest word fixed for two slips by itself",
+   "help": "Shorter words with two slips are only offered in the strip, since they land near several words. Higher: fewer automatic two-slip fixes."
+  },
+  {
+   "id": "autocorrect.wider_min_length",
+   "area": "autocorrect",
+   "type": "whole",
+   "default": 4,
+   "min": 4,
+   "max": 8,
+   "label": "Shortest word searched for two slips",
+   "help": "Words shorter than this are never searched for two-slip repairs."
+  },
+  {
+   "id": "autocorrect.deep_min_length",
+   "area": "autocorrect",
+   "type": "whole",
+   "default": 8,
+   "min": 6,
+   "max": 16,
+   "label": "Shortest word searched for three slips",
+   "help": "Long words from this length up are searched three slips deep."
+  },
+  {
+   "id": "autocorrect.typed_word_weight",
+   "area": "autocorrect",
+   "type": "whole",
+   "default": 170,
+   "min": 60,
+   "max": 255,
+   "label": "Weight of words you have typed before",
+   "help": "How common each word you have typed is counted as (0 to 255). Higher: your own words win more often over dictionary words.",
+   "rebuild": true
+  },
+  {
+   "id": "autocorrect.lm_candidates",
+   "area": "autocorrect",
+   "type": "whole",
+   "default": 8,
+   "min": 2,
+   "max": 16,
+   "label": "Fixes weighed against the sentence",
+   "help": "How many candidate corrections the word model compares in context. Higher: slightly slower, a little more accurate."
+  },
+  {
+   "id": "autocorrect.lm_freq_weight",
+   "area": "autocorrect",
+   "type": "number",
+   "default": 0.1,
+   "min": 0,
+   "max": 1,
+   "label": "Commonness weight when the sentence is read",
+   "help": "How much plain word frequency still counts once the word model has scored the sentence."
+  },
+  {
+   "id": "autocorrect.context_swing",
+   "area": "autocorrect",
+   "type": "number",
+   "default": 12,
+   "min": 0,
+   "max": 20,
+   "label": "Most the sentence may move a score",
+   "help": "The cap on how far the word model can raise or lower a candidate. Lower: the taps decide more, the sentence less."
+  },
+  {
+   "id": "autocorrect.kept_first_bonus",
+   "area": "autocorrect",
+   "type": "number",
+   "default": 0.25,
+   "min": 0,
+   "max": 1.5,
+   "label": "Bonus for keeping the word before the space",
+   "help": "Favors leaving the previous word alone when weighing a join across the space."
+  },
+  {
+   "id": "autocorrect.kept_word_bonus",
+   "area": "autocorrect",
+   "type": "number",
+   "default": 0.5,
+   "min": 0,
+   "max": 2,
+   "label": "Bonus for keeping a known word",
+   "help": "Favors leaving a known word as typed. Higher: known words are changed less."
+  },
+  {
+   "id": "autocorrect.split_score",
+   "area": "autocorrect",
+   "type": "number",
+   "default": 2.0,
+   "min": 0,
+   "max": 5,
+   "label": "Score of splitting a run-together word",
+   "help": "How readily a word typed without its spaces is cut into words. Higher: splits win more often."
+  },
+  {
+   "id": "space.slip_bn",
+   "area": "space",
+   "type": "number",
+   "default": 0.0,
+   "min": 0,
+   "max": 3,
+   "label": "Cost of b or n typed for space",
+   "help": "The keys right above the thumbs. 0 means it is taken as a near-certain space slip. Higher: b and n inside a word are trusted as letters more."
+  },
+  {
+   "id": "space.slip_vm",
+   "area": "space",
+   "type": "number",
+   "default": 0.4,
+   "min": 0,
+   "max": 3,
+   "label": "Cost of v or m typed for space",
+   "help": "Higher: v and m are trusted as letters more."
+  },
+  {
+   "id": "space.slip_c",
+   "area": "space",
+   "type": "number",
+   "default": 0.8,
+   "min": 0,
+   "max": 3,
+   "label": "Cost of c typed for space",
+   "help": "Higher: c is trusted as a letter more."
+  },
+  {
+   "id": "space.slip_other",
+   "area": "space",
+   "type": "number",
+   "default": 1.6,
+   "min": 0,
+   "max": 4,
+   "label": "Cost of x or z typed for space",
+   "help": "Higher: these are trusted as letters more."
+  },
+  {
+   "id": "space.missed_cost",
+   "area": "space",
+   "type": "number",
+   "default": 1.6,
+   "min": 0.3,
+   "max": 5,
+   "label": "Cost of a missed space",
+   "help": "How unlikely a space left out between two words is taken to be. Lower: run-together words are split more readily."
+  },
+  {
+   "id": "space.split_freq",
+   "area": "space",
+   "type": "whole",
+   "default": 50,
+   "min": 20,
+   "max": 150,
+   "label": "How common the parts of a split must be",
+   "help": "A run-together word is cut only into words this common. Higher: fewer splits, only into everyday words."
+  },
+  {
+   "id": "space.max_split_parts",
+   "area": "space",
+   "type": "whole",
+   "default": 4,
+   "min": 2,
+   "max": 5,
+   "label": "Most words one run is cut into",
+   "help": "The most words a single run-together string is split into."
+  },
+  {
+   "id": "space.for_letter_cost",
+   "area": "space",
+   "type": "number",
+   "default": 2.0,
+   "min": 0.5,
+   "max": 5,
+   "label": "Cost of a space typed for a letter",
+   "help": "When a space landed where a letter belongs. Lower: such words are rejoined more readily."
+  },
+  {
+   "id": "space.edge_cost",
+   "area": "space",
+   "type": "number",
+   "default": 0.45,
+   "min": 0,
+   "max": 3,
+   "label": "Cost of doubting a space tapped off-centre",
+   "help": "A space bar tap near its top edge may have been meant as a letter. Lower: those spaces are removed more readily."
+  },
+  {
+   "id": "space.center_cost",
+   "area": "space",
+   "type": "number",
+   "default": 1.25,
+   "min": 0.3,
+   "max": 4,
+   "label": "Cost of doubting a space tapped in the middle",
+   "help": "A space bar tap in the middle is nearly always meant. Higher: such spaces are almost never removed."
+  },
+  {
+   "id": "space.join_neighbor_extra",
+   "area": "space",
+   "type": "number",
+   "default": 0.6,
+   "min": 0,
+   "max": 3,
+   "label": "Extra cost: join plus a neighbouring-key fix",
+   "help": "Added to a repair that removes a space and changes a letter to its neighbour."
+  },
+  {
+   "id": "space.join_weak_extra",
+   "area": "space",
+   "type": "number",
+   "default": 0.55,
+   "min": 0,
+   "max": 3,
+   "label": "Cost of a quick stray letter beside the space",
+   "help": "A fast, off-centre extra letter right at the space is cheap to drop. Higher: it is kept more often."
+  },
+  {
+   "id": "space.join_swap_extra",
+   "area": "space",
+   "type": "number",
+   "default": 0.7,
+   "min": 0,
+   "max": 3,
+   "label": "Extra cost: join plus swapped letters",
+   "help": "Added to a repair that removes a space and swaps two letters."
+  },
+  {
+   "id": "space.double_space_ms",
+   "area": "space",
+   "type": "whole",
+   "default": 450,
+   "min": 150,
+   "max": 900,
+   "label": "Double-space period window",
+   "help": "Two taps on space this close together (milliseconds) type a period. Lower: fewer accidental periods."
+  },
+  {
+   "id": "space.digit_slip_gap_ms",
+   "area": "space",
+   "type": "whole",
+   "default": 380,
+   "min": 0,
+   "max": 800,
+   "label": "Speed below which a digit in a word is a slip",
+   "help": "A number typed inside a word faster than this gap (milliseconds between keys) is read as the letter below it. 0 turns it off. Higher: more digits are read as letter slips."
+  },
+  {
+   "id": "tap.spread",
+   "area": "tap",
+   "type": "number",
+   "default": 0.45,
+   "min": 0.25,
+   "max": 0.8,
+   "label": "How far taps scatter around a key",
+   "help": "The expected scatter of taps aimed at a key, as a share of its size. Higher: off-centre taps are doubted more and neighbouring keys considered more. Lower: where you tapped is trusted more."
+  },
+  {
+   "id": "tap.core",
+   "area": "tap",
+   "type": "number",
+   "default": 0.35,
+   "min": 0.1,
+   "max": 0.5,
+   "label": "Sure zone in the middle of a key",
+   "help": "A tap this close to a letter's middle (share of its size) always types that letter. Higher: fewer taps are re-read as a neighbour."
+  },
+  {
+   "id": "tap.space_core",
+   "area": "tap",
+   "type": "number",
+   "default": 0.35,
+   "min": 0.1,
+   "max": 0.5,
+   "label": "Sure zone of the space bar",
+   "help": "The middle band of the space bar that is always space; only taps above it are weighed against the letters. Higher: fewer space taps become letters."
+  },
+  {
+   "id": "tap.reach",
+   "area": "tap",
+   "type": "number",
+   "default": 0.5,
+   "min": 0.2,
+   "max": 1.0,
+   "label": "How far a tap reaches to other keys",
+   "help": "Letters whose edge is within this many key widths of the tap are considered. Higher: more neighbours are weighed."
+  },
+  {
+   "id": "tap.language",
+   "area": "tap",
+   "type": "number",
+   "default": 0.6,
+   "min": 0,
+   "max": 2,
+   "label": "Pull of the likely next letter",
+   "help": "How much the letter that would make a word counts against where the tap landed. Higher: borderline taps snap to the letter that spells a word. Lower: the key under the finger wins."
+  },
+  {
+   "id": "tap.floor",
+   "area": "tap",
+   "type": "number",
+   "default": 0.05,
+   "min": 0.005,
+   "max": 0.3,
+   "label": "Allowance for unusual letters",
+   "help": "The share of likelihood spread evenly over all letters. Higher: unusual spellings and names are resisted less."
+  },
+  {
+   "id": "tap.roll_keys",
+   "area": "tap",
+   "type": "number",
+   "default": 0.5,
+   "min": 0.3,
+   "max": 1.2,
+   "label": "Slide before the next key takes over",
+   "help": "How far (key widths) a finger must slide before the key under it replaces the one it came down on. Higher: sliding taps keep their first key."
+  },
+  {
+   "id": "tap.roll_weight",
+   "area": "tap",
+   "type": "number",
+   "default": 0.55,
+   "min": 0.2,
+   "max": 1,
+   "label": "Trust in a tap that slid",
+   "help": "How much a rolled tap's position counts compared with a clean one. Lower: slid taps are doubted more."
+  },
+  {
+   "id": "tap.fn_edge_top",
+   "area": "tap",
+   "type": "number",
+   "default": 0.12,
+   "min": 0,
+   "max": 0.3,
+   "label": "Top edge of Shift and Delete given to letters",
+   "help": "The top share of the Shift and Delete keys that types the letter above instead. Higher: fewer accidental Shift or Delete presses."
+  },
+  {
+   "id": "tap.fn_edge_side",
+   "area": "tap",
+   "type": "number",
+   "default": 0.1,
+   "min": 0,
+   "max": 0.3,
+   "label": "Inner edge of Shift and Delete given to letters",
+   "help": "The inner share of the Shift and Delete keys that types the letter beside instead."
+  },
+  {
+   "id": "tap.space_top_guard_dp",
+   "area": "tap",
+   "type": "number",
+   "default": 6,
+   "min": 0,
+   "max": 14,
+   "label": "Top strip of space weighed against letters",
+   "help": "How much of the space bar's upper edge (dp) may count as the letter above it. Higher: more low taps on the bottom row are read as letters, fewer as spaces."
+  },
+  {
+   "id": "tap.fit_clamp",
+   "area": "tap",
+   "type": "number",
+   "default": 0.35,
+   "min": 0,
+   "max": 1,
+   "label": "Most a tap's position may sway a letter's cost",
+   "help": "How much where the finger landed can raise or lower a neighbouring-key correction's cost. Higher: tap position matters more in corrections."
+  },
+  {
+   "id": "tap.min_plausible_gain",
+   "area": "tap",
+   "type": "number",
+   "default": -0.95,
+   "min": -3,
+   "max": 0,
+   "label": "How poor a fit a neighbour key may be",
+   "help": "A neighbouring key is considered only if the tap fits it no worse than this. Lower (more negative): more neighbours are considered."
+  },
+  {
+   "id": "tap.min_supported_gain",
+   "area": "tap",
+   "type": "number",
+   "default": -0.22,
+   "min": -2,
+   "max": 0,
+   "label": "When a tap counts as leaning to the neighbour",
+   "help": "At or above this the tap is taken as support for the neighbouring key. Lower: more taps count as leaning."
+  },
+  {
+   "id": "tap.neighbor_cost_floor",
+   "area": "tap",
+   "type": "number",
+   "default": 0.2,
+   "min": 0,
+   "max": 1.5,
+   "label": "Least a neighbouring-key fix can cost",
+   "help": "Even a tap squarely on the neighbour costs this much to re-read. Higher: fewer such fixes."
+  },
+  {
+   "id": "tap.cadence_fast_ms",
+   "area": "tap",
+   "type": "whole",
+   "default": 70,
+   "min": 30,
+   "max": 150,
+   "label": "Fast typing below this gap",
+   "help": "Keys closer together than this (milliseconds) count as fast typing, where slips are likelier."
+  },
+  {
+   "id": "tap.cadence_medium_ms",
+   "area": "tap",
+   "type": "whole",
+   "default": 140,
+   "min": 80,
+   "max": 300,
+   "label": "Medium typing below this gap",
+   "help": "Keys closer together than this count as medium speed."
+  },
+  {
+   "id": "tap.aim_x",
+   "area": "tap",
+   "type": "number",
+   "default": 0.0,
+   "min": -0.3,
+   "max": 0.3,
+   "label": "Sideways aim correction",
+   "help": "Shifts where taps are judged to land, in key widths. Positive when you tend to hit right of the key you mean. 0 for none."
+  },
+  {
+   "id": "tap.aim_y",
+   "area": "tap",
+   "type": "number",
+   "default": 0.0,
+   "min": -0.3,
+   "max": 0.3,
+   "label": "Up and down aim correction",
+   "help": "Shifts where taps are judged to land, in key heights. Positive when you tend to hit below the key you mean. 0 for none."
+  },
+  {
+   "id": "tap.hold_ms",
+   "area": "tap",
+   "type": "whole",
+   "default": 380,
+   "min": 200,
+   "max": 800,
+   "label": "Hold time for a key's second meaning",
+   "help": "How long a key is held (milliseconds) before its hold action. Higher: fewer accidental holds."
+  },
+  {
+   "id": "tap.space_hold_ms",
+   "area": "tap",
+   "type": "whole",
+   "default": 450,
+   "min": 250,
+   "max": 900,
+   "label": "Hold time on space for the cursor pad",
+   "help": "How long space is held still before the cursor pad opens."
+  },
+  {
+   "id": "swipe.start_keys",
+   "area": "swipe",
+   "type": "number",
+   "default": 1.4,
+   "min": 0.6,
+   "max": 3,
+   "label": "Movement that starts a swipe",
+   "help": "How far (key widths) a finger must travel on the letters before it counts as swiping. Higher: sloppy taps are less often taken for swipes."
+  },
+  {
+   "id": "swipe.gamma",
+   "area": "swipe",
+   "type": "number",
+   "default": 0.5949,
+   "min": 0,
+   "max": 3,
+   "label": "Word-frequency weight (no sentence model)",
+   "help": "How much common words are favored when reading a swipe without the word model."
+  },
+  {
+   "id": "swipe.lambda",
+   "area": "swipe",
+   "type": "number",
+   "default": 0.0134,
+   "min": 0,
+   "max": 0.2,
+   "label": "Length weight (no sentence model)",
+   "help": "A small per-letter adjustment for longer words."
+  },
+  {
+   "id": "swipe.beta",
+   "area": "swipe",
+   "type": "number",
+   "default": 0.7271,
+   "min": 0,
+   "max": 5,
+   "label": "Path-fit weight (no sentence model)",
+   "help": "How strictly the path must match the word's keys."
+  },
+  {
+   "id": "swipe.gamma_prune",
+   "area": "swipe",
+   "type": "number",
+   "default": 0.1902,
+   "min": 0,
+   "max": 3,
+   "label": "Search frequency weight",
+   "help": "Frequency weight used while searching for candidate words."
+  },
+  {
+   "id": "swipe.beta_prune",
+   "area": "swipe",
+   "type": "number",
+   "default": 1.2727,
+   "min": 0,
+   "max": 5,
+   "label": "Search path-fit weight",
+   "help": "Path-fit weight used while searching for candidate words."
+  },
+  {
+   "id": "swipe.lm_gamma",
+   "area": "swipe",
+   "type": "number",
+   "default": 0.1017,
+   "min": 0,
+   "max": 3,
+   "label": "Word-frequency weight (with sentence model)",
+   "help": "As above, when the word model also scores the sentence."
+  },
+  {
+   "id": "swipe.lm_lambda",
+   "area": "swipe",
+   "type": "number",
+   "default": 0.0059,
+   "min": 0,
+   "max": 0.2,
+   "label": "Length weight (with sentence model)",
+   "help": "As above, with the word model."
+  },
+  {
+   "id": "swipe.lm_beta",
+   "area": "swipe",
+   "type": "number",
+   "default": 2.3241,
+   "min": 0,
+   "max": 6,
+   "label": "Path-fit weight (with sentence model)",
+   "help": "As above, with the word model."
+  },
+  {
+   "id": "swipe.lm_alpha",
+   "area": "swipe",
+   "type": "number",
+   "default": 0.7016,
+   "min": 0,
+   "max": 2,
+   "label": "Sentence weight for swipes",
+   "help": "How much the sentence decides between words a swipe could be. Higher: the word that fits the sentence wins more often over the closest path."
+  },
+  {
+   "id": "swipe.lm_rerank",
+   "area": "swipe",
+   "type": "whole",
+   "default": 12,
+   "min": 4,
+   "max": 24,
+   "label": "Swipe candidates weighed in context",
+   "help": "How many possible words the word model compares for each swipe."
+  },
+  {
+   "id": "swipe.beam",
+   "area": "swipe",
+   "type": "whole",
+   "default": 100,
+   "min": 30,
+   "max": 300,
+   "label": "Search width",
+   "help": "How many partial words are kept while reading a swipe. Higher: slower, finds more unusual words."
+  },
+  {
+   "id": "swipe.loop_bonus",
+   "area": "swipe",
+   "type": "number",
+   "default": 12,
+   "min": 0,
+   "max": 30,
+   "label": "Bonus for a loop on a doubled letter",
+   "help": "How much a small loop over a key favors words with that letter doubled (tool, letter)."
+  },
+  {
+   "id": "swipe.plain_margin",
+   "area": "swipe",
+   "type": "whole",
+   "default": 25,
+   "min": 0,
+   "max": 80,
+   "label": "When the spelling without an apostrophe wins",
+   "help": "The apostrophe spelling (we'll) is used unless the plain one (well) is this much commoner."
+  },
+  {
+   "id": "swipe.personal_word_freq",
+   "area": "swipe",
+   "type": "whole",
+   "default": 160,
+   "min": 60,
+   "max": 255,
+   "label": "Weight of your dictionary words in swipes",
+   "help": "How common your personal dictionary's words are counted as when swiping. Higher: they win more often.",
+   "rebuild": true
+  },
+  {
+   "id": "swipe.next_word_weight",
+   "area": "swipe",
+   "type": "number",
+   "default": 0.7,
+   "min": 0,
+   "max": 1.5,
+   "label": "Weight of the following word on a swipe",
+   "help": "How much the word typed after a swipe counts when rechecking it."
+  },
+  {
+   "id": "swipe.margin",
+   "area": "swipe",
+   "type": "number",
+   "default": 1.0,
+   "min": 0.2,
+   "max": 4,
+   "label": "Lead needed to change a swiped word afterwards",
+   "help": "How much the following word must favor another reading before a swiped word is changed. Higher: fewer after-the-fact changes."
+  },
+  {
+   "id": "swipe.alternatives",
+   "area": "swipe",
+   "type": "whole",
+   "default": 4,
+   "min": 1,
+   "max": 8,
+   "label": "Other readings kept for a swipe",
+   "help": "How many other words a swipe is rechecked against."
+  },
+  {
+   "id": "context.mixup_margin",
+   "area": "context",
+   "type": "number",
+   "default": 2.0,
+   "min": 0.5,
+   "max": 6,
+   "label": "Evidence needed to swap a commonly confused word",
+   "help": "How much likelier the other word of a pair (their/there, form/from) must be in the sentence before it replaces what you typed. Higher: fewer swaps."
+  },
+  {
+   "id": "context.initial_confirm_margin",
+   "area": "context",
+   "type": "number",
+   "default": 1.0,
+   "min": 0.3,
+   "max": 5,
+   "label": "Sentence-start swap, with a second opinion",
+   "help": "Evidence needed to change the first word of a sentence when a second model agrees."
+  },
+  {
+   "id": "context.initial_fallback_margin",
+   "area": "context",
+   "type": "number",
+   "default": 3.0,
+   "min": 0.5,
+   "max": 8,
+   "label": "Sentence-start swap, without one",
+   "help": "Evidence needed to change the first word of a sentence with no second model."
+  },
+  {
+   "id": "context.habit_max_boost",
+   "area": "context",
+   "type": "number",
+   "default": 3.0,
+   "min": 0,
+   "max": 6,
+   "label": "Most your habits may favor a word",
+   "help": "The cap on the bonus for word pairs you often type. Higher: your usual phrases win more strongly. 0 turns habits off."
+  },
+  {
+   "id": "context.habit_pair_weight",
+   "area": "context",
+   "type": "number",
+   "default": 0.5,
+   "min": 0,
+   "max": 1,
+   "label": "Weight of two-word habits",
+   "help": "How much a habit seen as a pair counts, next to one seen as three words in a row."
+  },
+  {
+   "id": "context.habit_min_evidence",
+   "area": "context",
+   "type": "number",
+   "default": 0.69,
+   "min": 0.3,
+   "max": 3,
+   "label": "Evidence before a habit suggests a word",
+   "help": "How often a pair must have been typed before it is offered as the next word (0.69 is a pair seen twice). Higher: only firm habits are offered."
+  },
+  {
+   "id": "context.pause_check_ms",
+   "area": "context",
+   "type": "whole",
+   "default": 450,
+   "min": 200,
+   "max": 1500,
+   "label": "Pause before the previous word is rechecked",
+   "help": "How long typing rests (milliseconds) before the word before the cursor is weighed again with what followed."
+  },
+  {
+   "id": "context.learned_times",
+   "area": "context",
+   "type": "whole",
+   "default": 2,
+   "min": 1,
+   "max": 5,
+   "label": "Times you redo a fix before it is offered as a rule",
+   "help": "After you replace the keyboard's word with your own this many times, it offers to always do so."
+  },
+  {
+   "id": "cleanup.extra_instructions",
+   "area": "cleanup",
+   "type": "text",
+   "default": "",
+   "max": 2000,
+   "label": "Your cleanup preferences",
+   "help": "Extra instructions added to the cleanup of dictated speech, in plain sentences: tone, punctuation habits, what to keep or drop. They cannot change the reply format. Empty for none."
+  },
+  {
+   "id": "cleanup.drop_base",
+   "area": "cleanup",
+   "type": "whole",
+   "default": 4,
+   "min": 0,
+   "max": 12,
+   "label": "Words a cleanup may drop without reason",
+   "help": "A cleanup that leaves out more words than this (plus the share below) is refused and the plain transcript typed. Higher: heavier trimming is accepted. Lower: cleanups stay closer to what was said."
+  },
+  {
+   "id": "cleanup.drop_per_100",
+   "area": "cleanup",
+   "type": "whole",
+   "default": 8,
+   "min": 0,
+   "max": 30,
+   "label": "Extra droppable words per hundred",
+   "help": "Further words a cleanup may drop for every hundred spoken."
+  },
+  {
+   "id": "cleanup.correction_window",
+   "area": "cleanup",
+   "type": "whole",
+   "default": 12,
+   "min": 4,
+   "max": 30,
+   "label": "Words a spoken correction may replace",
+   "help": "How far back 'no wait' or 'I mean' may reach to replace what was said."
+  },
+  {
+   "id": "cleanup.correction_cap",
+   "area": "cleanup",
+   "type": "whole",
+   "default": 24,
+   "min": 8,
+   "max": 60,
+   "label": "Most words all spoken corrections may replace",
+   "help": "The total, across the whole dictation."
+  },
+  {
+   "id": "cleanup.before_chars",
+   "area": "cleanup",
+   "type": "whole",
+   "default": 1000,
+   "min": 200,
+   "max": 3000,
+   "label": "Text before the cursor shown to cleanup",
+   "help": "How many characters before the cursor the cleanup reads to fit the dictation in. Higher: better fit, slightly slower and costlier."
+  },
+  {
+   "id": "cleanup.after_chars",
+   "area": "cleanup",
+   "type": "whole",
+   "default": 400,
+   "min": 100,
+   "max": 1500,
+   "label": "Text after the cursor shown to cleanup",
+   "help": "How many characters after the cursor the cleanup reads."
+  },
+  {
+   "id": "typing_ai.extra_instructions",
+   "area": "typing_ai",
+   "type": "text",
+   "default": "",
+   "max": 2000,
+   "label": "Your preferences for the typed-sentence check",
+   "help": "Extra instructions for the check of a typed sentence, in plain sentences. They cannot change the reply format. Empty for none."
+  },
+  {
+   "id": "typing_ai.idle_ms",
+   "area": "typing_ai",
+   "type": "whole",
+   "default": 2000,
+   "min": 800,
+   "max": 6000,
+   "label": "Pause before a typed sentence is checked",
+   "help": "How long typing rests (milliseconds) before the sentence check runs. Lower: checks sooner, and more often mid-thought."
+  },
+  {
+   "id": "typing_ai.phrase_pause_ms",
+   "area": "typing_ai",
+   "type": "whole",
+   "default": 400,
+   "min": 200,
+   "max": 1500,
+   "label": "Pause before the quick phrase check",
+   "help": "How long typing rests before the last few words are checked."
+  },
+  {
+   "id": "typing_ai.mark_pause_ms",
+   "area": "typing_ai",
+   "type": "whole",
+   "default": 700,
+   "min": 300,
+   "max": 3000,
+   "label": "Pause before unknown words are underlined",
+   "help": "How long typing rests before words not in the dictionary are underlined."
+  },
+  {
+   "id": "typing_ai.clean_key_pause_ms",
+   "area": "typing_ai",
+   "type": "whole",
+   "default": 1000,
+   "min": 400,
+   "max": 4000,
+   "label": "Pause before the cleanup key appears",
+   "help": "How long typing rests before the cleanup key takes the end of the space bar."
+  },
+  {
+   "id": "listen.margin",
+   "area": "listen",
+   "type": "number",
+   "default": 0.15,
+   "min": 0.05,
+   "max": 0.4,
+   "label": "How much quieter than usual still counts as you",
+   "help": "Speech within this much of your usual level is taken as talking to the phone. Higher: softer speech and more background voices start a dictation."
+  },
+  {
+   "id": "listen.loud_for_ms",
+   "area": "listen",
+   "type": "whole",
+   "default": 200,
+   "min": 60,
+   "max": 800,
+   "label": "How long sound must last to count",
+   "help": "Sound must stay loud this long (milliseconds) to count as speech, not a clatter. Higher: fewer false starts, slower pickup."
+  },
+  {
+   "id": "listen.dip_ms",
+   "area": "listen",
+   "type": "whole",
+   "default": 400,
+   "min": 150,
+   "max": 1200,
+   "label": "Longest dip that is still one stretch of speech",
+   "help": "A quiet gap shorter than this is a dip mid-sentence, not the end of it."
+  },
+  {
+   "id": "listen.start_window_ms",
+   "area": "listen",
+   "type": "whole",
+   "default": 8000,
+   "min": 3000,
+   "max": 20000,
+   "label": "How long a box waits for you to start",
+   "help": "After a text box opens, how long auto-listen waits for speech before giving up."
+  },
+  {
+   "id": "listen.voice_leeway",
+   "area": "listen",
+   "type": "number",
+   "default": 0.05,
+   "min": 0,
+   "max": 0.2,
+   "label": "Leeway once your voice is recognised",
+   "help": "Once it is you, how much below the match threshold a word may fall and still be kept. Higher: soft words are kept, more of other voices get through."
+  },
+  {
+   "id": "listen.first_voice_ease",
+   "area": "listen",
+   "type": "number",
+   "default": 0.04,
+   "min": 0,
+   "max": 0.15,
+   "label": "Leeway for a voice learned on the spot",
+   "help": "Without a saved voiceprint the first voice is learned from a second and a half; this much extra leeway is given."
+  },
+  {
+   "id": "listen.learn_seconds",
+   "area": "listen",
+   "type": "number",
+   "default": 1.5,
+   "min": 0.8,
+   "max": 4,
+   "label": "Speech used to learn the first voice",
+   "help": "Seconds of speech taken as the first voice when there is no voiceprint. Higher: a better likeness, later filtering."
+  }
+ ]
+}

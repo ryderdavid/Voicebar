@@ -30,6 +30,12 @@ class Palette private constructor(
     val dark: Boolean,
     /** 0 to 1: how far the keys take the accent's hue instead of the approved blue (1 while matching an app). */
     val tint: Float = 0f,
+    /**
+     * Dark mode with a warm snapped accent (orange, gold): the dark key surfaces stay a near-neutral
+     * charcoal and only the light parts (text, the strong keys) carry the hue, because orange and gold
+     * at a deep tone are brown and olive.
+     */
+    val neutralDark: Boolean = false,
 ) {
     constructor(context: Context) : this(
         disc = context.getColor(R.color.bk_surface_container),
@@ -82,6 +88,7 @@ class Palette private constructor(
             m(outline, to.outline),
             if (t < 0.5f) dark else to.dark,
             tint + (to.tint - tint) * t,
+            if (t < 0.5f) neutralDark else to.neutralDark,
         )
     }
 
@@ -97,7 +104,9 @@ class Palette private constructor(
                 val lab = Lab.of(c)
                 val a = lab.c * cos(lab.h) * (1 - source.tint) + lab.c * cos(target) * source.tint
                 val b = lab.c * sin(lab.h) * (1 - source.tint) + lab.c * sin(target) * source.tint
-                return Lab.color(lab.l, hypot(a, b), atan2(b, a))
+                // a warm hue at a deep tone is brown: such a key keeps only a trace of it
+                val chroma = if (dark && source.neutralDark && lab.l < 50) minOf(hypot(a, b), NEUTRAL_DARK_CHROMA) else hypot(a, b)
+                return Lab.color(lab.l, chroma, atan2(b, a))
             }
             return Palette(
                 disc = source.disc, cardinal = source.cardinal, navStrip = source.navStrip,
@@ -116,6 +125,7 @@ class Palette private constructor(
                 onLetters = color(0xFFFFFFFF, 0xFF14265B),
                 onCardinal = KeyContrast.inkFor(color(0xFF202B42, 0xFFE2E8F5), source.disc),
                 dark = dark,
+                neutralDark = source.neutralDark && dark,
             )
         }
     
@@ -149,11 +159,15 @@ class Palette private constructor(
             }
             // a found accent can be neon: its hue is kept, its strength eased (warm hues, which go
             // brown and muddy at a deep tone, a little more when snapping)
-            val cap = if (snap && Math.toDegrees(accent.h).let { (it + 360) % 360 } in 50.0..125.0) SNAP_WARM_CAP else ACCENT_CHROMA_CAP
+            val cap = if (snap && warmHue(accent.h)) SNAP_WARM_CAP else ACCENT_CHROMA_CAP
             val ac = if (accentSeed != null) minOf(accent.c, cap) else accent.c
             val h = accent.h
-            val tert = h + Math.toRadians(60.0)
-            fun tone(l: Double, c: Double, hue: Double = s.h) = Lab.color(l.coerceIn(0.0, 100.0), c, hue)
+            // dark mode, snapped to orange or gold: the deep tones go charcoal instead of brown and olive
+            val neutral = snap && dark && warmHue(h)
+            // the letters' hue sits 60° on; from gold that is olive-green, so a warm snap keeps the accent's own
+            val tert = if (neutral) h else h + Math.toRadians(60.0)
+            fun tone(l: Double, c: Double, hue: Double = s.h) =
+                Lab.color(l.coerceIn(0.0, 100.0), if (neutral && l < 50) minOf(c, NEUTRAL_DARK_CHROMA) else c, hue)
             val sc = s.c
             // the menus' surface (cardinal): a gray app would leave it plain gray beside tinted keys,
             // so it takes a light tint of the accent hue
@@ -199,13 +213,23 @@ class Palette private constructor(
                 outline = tone(s.l + 12, sc * 0.6),
                 dark = true,
                 tint = 1f,
+                neutralDark = neutral,
             )
         }
 
-        /** CIELAB hues (degrees) that look good as a keyboard's accent; olive and lime are left out on purpose. */
-        private val SNAP_HUES = doubleArrayOf(30.0, 55.0, 85.0, 135.0, 175.0, 215.0, 255.0, 285.0, 315.0, 345.0)
+        /**
+         * CIELAB hues (degrees) that look good as a keyboard's accent. Gold, olive and lime are left out on
+         * purpose: gold (85°) looked ugly in light and dark alike, so orange-yellow icons (Firefox's
+         * flame) round to the terracotta at 55° instead.
+         */
+        private val SNAP_HUES = doubleArrayOf(30.0, 55.0, 135.0, 175.0, 215.0, 255.0, 285.0, 315.0, 345.0)
         const val SNAP_SURFACE_CHROMA = 14.0
         const val SNAP_WARM_CAP = 32.0
+        /** The most chroma a deep-toned key keeps in dark mode under a warm snapped accent: a warm charcoal. */
+        const val NEUTRAL_DARK_CHROMA = 4.0
+
+        /** Orange to gold (CIELAB 50° to 125°): hues that go brown and muddy at a deep tone. */
+        internal fun warmHue(h: Double) = Math.toDegrees(h).let { (it % 360 + 360) % 360 } in 50.0..125.0
 
         /** [h] (radians) rounded to the nearest pleasant hue. */
         internal fun snapHue(h: Double): Double {

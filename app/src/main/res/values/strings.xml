@@ -430,7 +430,7 @@
     <string name="vp_model_summary">%1$s · %2$d MB download, runs on the phone</string>
     <string name="vp_model_ready">Downloaded · nothing you say leaves the phone for this</string>
     <string name="vp_record_title">Record your voiceprint</string>
-    <string name="vp_record_help">Somewhere quiet, hold the phone as you usually do and read these aloud at your normal pace. Only you should be talking.</string>
+    <string name="vp_record_help">Somewhere quiet, with no TV or music on, hold the phone as you do when you dictate and read these aloud in your normal voice. Only you should be talking. It stops by itself after 20 seconds of speech, and you can record again any time.</string>
     <string name="vp_record_start">Start reading</string>
     <string name="vp_record_again">Record again</string>
     <string name="vp_record_stop">Stop</string>
@@ -447,6 +447,11 @@
     <string name="vp_check_listening">Listening…</string>
     <string name="vp_check_me">Sounds like you · heard</string>
     <string name="vp_check_other">Not you · silenced</string>
+    <string name="vp_room_checking">Listening to the room… stay quiet for a second</string>
+    <string name="vp_room_noisy">It\'s loud here: a TV, music or other voices would end up in your sample. Move somewhere quieter and try again.</string>
+    <string name="vp_room_anyway">Record here anyway</string>
+    <string name="vp_play">Hear my sample</string>
+    <string name="vp_play_summary">Plays back what you recorded, so you know what Voicebar listens for</string>
     <string name="vp_forget">Forget my voiceprint</string>
     <string name="vp_footnote">Your voiceprint stays on this phone and is never uploaded. Voices talking at the very same moment as you can\'t be separated.</string>
     <string name="bar_side_group">On wide screens</string>
@@ -606,6 +611,7 @@
     <string name="chat_care">Extra care in messaging apps</string>
     <string name="chat_care_summary">In messaging and email apps, auto-listened words wait in the bar until you finish.</string>
     <string name="held_tap_to_add">Tap to add: “%1$s”</string>
+    <string name="cleanup_fell_back">%1$s failed (%2$s). Cleaning up on the phone…</string>
     <string name="not_cleaned">Not cleaned up (%1$s), typed as spoken</string>
     <string name="not_cleaned_not_sent">Not cleaned up (%1$s), so not sent: typed as spoken</string>
     <string name="cleanup_problem_group">Cleanup</string>

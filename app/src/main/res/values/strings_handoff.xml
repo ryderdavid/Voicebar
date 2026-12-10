@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="handoff_copy">Copy my setup from Voicebar</string>
+    <string name="handoff_copy_summary">Settings, dictionary, voiceprint and API keys from the Voicebar on this phone. Replaces what\'s set here.</string>
+    <string name="handoff_copy_old">The Voicebar on this phone is too old to hand over its setup. Update it first.</string>
+    <string name="handoff_copied">Copied: %1$d settings, %2$d dictionary words, %3$d keys.</string>
+    <string name="handoff_failed">Couldn\'t copy from Voicebar: %1$s</string>
+</resources>

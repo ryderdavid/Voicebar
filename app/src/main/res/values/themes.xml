@@ -4,5 +4,13 @@
     <style name="Theme.Voicebar" parent="@android:style/Theme.Material.Light.NoActionBar">
         <item name="android:windowBackground">@color/bk_settings_background</item>
     </style>
+    <!-- Tune Voicebar: a sheet over the app you're in, which stays visible behind it -->
+    <style name="Theme.Voicebar.Sheet" parent="@android:style/Theme.Material.Light.NoActionBar">
+        <item name="android:windowIsTranslucent">true</item>
+        <item name="android:windowBackground">@android:color/transparent</item>
+        <item name="android:windowContentOverlay">@null</item>
+        <item name="android:windowAnimationStyle">@null</item>
+        <item name="android:backgroundDimEnabled">false</item>
+    </style>
     <color name="launcher_background">#D6E3FF</color>
 </resources>

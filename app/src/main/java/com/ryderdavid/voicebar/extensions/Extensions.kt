@@ -34,6 +34,16 @@ class Extensions private constructor(private val context: Context) {
     /** The enabled extensions, in the order listed. */
     fun active() = all().filter { enabled(it.manifest.id) }
 
+    /**
+     * What the extensions that are on add to the dictation cleanup's instructions, one paragraph
+     * each; "" when none does. One whose needed settings are empty adds nothing.
+     */
+    fun cleanupInstructions(): String = active().mapNotNull { e ->
+        val template = e.manifest.cleanup ?: return@mapNotNull null
+        if (missing(e.manifest.id).isNotEmpty()) return@mapNotNull null
+        Template.render(template, empty = "not given") { n -> if (n.startsWith("setting.")) setting(e.manifest.id, n.removePrefix("setting.")) else null }
+    }.joinToString("\n\n")
+
     fun setEnabled(id: String, on: Boolean) { prefs.edit().putBoolean("on.$id", on).apply(); changed() }
 
     fun setting(id: String, key: String): String =

@@ -37,6 +37,13 @@ object Backup {
             .put("prefs", prefs)
         File(context.filesDir, DICTIONARY).takeIf { it.exists() }?.let { out.put("dictionary", JSONArray(it.readText())) }
         File(context.filesDir, VOICEPRINT).takeIf { it.exists() }?.let { out.put("voiceprint", Base64.encodeToString(it.readBytes(), Base64.NO_WRAP)) }
+        // voicebar-h1rk: the tuning versions, and which one is in use
+        runCatching {
+            val store = com.ryderdavid.voicebar.tuning.TuningBoot.store(context)
+            val profiles = store.list()
+            if (profiles.isNotEmpty()) out.put("tuning", JSONObject().put("active", store.activeId())
+                .put("profiles", JSONArray().also { a -> for (p in profiles) a.put(p.toJson()) }))
+        }
         return out.toString(1)
     }
 
@@ -59,6 +66,15 @@ object Backup {
         }
         val print = root.optString("voiceprint").takeIf { it.isNotEmpty() }?.let { Base64.decode(it, Base64.NO_WRAP) }
         if (print != null) File(context.filesDir, VOICEPRINT).writeBytes(print)
+        root.optJSONObject("tuning")?.let { tuning ->
+            runCatching {
+                val store = com.ryderdavid.voicebar.tuning.TuningBoot.store(context)
+                val profiles = tuning.optJSONArray("profiles") ?: JSONArray()
+                for (i in 0 until profiles.length()) store.save(com.ryderdavid.voicebar.tuning.TuningStore.parse(profiles.getJSONObject(i)))
+                store.activate(tuning.optString("active"))
+                com.ryderdavid.voicebar.tuning.Tuning.apply(store.activeValues())
+            }
+        }
         return Summary(settings, words, print != null)
     }
 

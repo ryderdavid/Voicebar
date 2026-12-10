@@ -1,5 +1,7 @@
 package com.ryderdavid.voicebar.voice
 
+import com.ryderdavid.voicebar.tuning.T
+
 import java.io.File
 import kotlin.math.ln
 
@@ -110,10 +112,10 @@ class NGram(private val file: File? = null) {
         private const val MAX_ENTRIES = 40_000
         private const val MAX_COUNT = 10_000
         /** The most a bonus can be: a habit nudges the model, it doesn't overrule it. */
-        const val MAX_BOOST = 3f
-        private const val HALF = 0.5f
+        val MAX_BOOST get() = T.contextHabitMaxBoost.v
+        private val HALF get() = T.contextHabitPairWeight.v
         /** A suggestion needs at least one pair seen twice, or a triple seen once. */
-        private const val MIN_EVIDENCE = 0.69f
+        private val MIN_EVIDENCE get() = T.contextHabitMinEvidence.v
     }
 }
 

@@ -134,7 +134,7 @@ class SettingsActivity : ComponentActivity() {
 }
 
 enum class Page {
-    HOME, BAR, TYPING, GBOARD, VOICE, EXPERIMENTS, APPS, CLEANUP, KEYS, DICTIONARY, HELP, TRY, VOICEPRINT, LOGS, NOTICES, COST_TRACKING, EXTENSIONS, EXTENSION;
+    HOME, BAR, TYPING, GBOARD, VOICE, EXPERIMENTS, APPS, CLEANUP, KEYS, DICTIONARY, HELP, TRY, VOICEPRINT, LOGS, NOTICES, COST_TRACKING, EXTENSIONS, EXTENSION, TUNING;
 
     /** Where back goes: the page this one is opened from. */
     val parent: Page get() = when (this) {
@@ -186,6 +186,7 @@ fun SettingsApp(setup: SettingsActivity.Setup, refresh: () -> Unit, start: Page 
             Page.GBOARD -> GboardPage(setup, back)
             Page.VOICE -> VoicePage(setup, refresh, back, openKeys = { page = Page.KEYS }) { page = Page.VOICEPRINT }
             Page.EXPERIMENTS -> ExperimentsPage(back)
+            Page.TUNING -> TuningPage(back)
             Page.APPS -> AppsPage(back)
             Page.VOICEPRINT -> VoiceprintPage { page = Page.VOICE }
             Page.CLEANUP -> CleanupPage(back, openKeys = { page = Page.KEYS }) { page = Page.LOGS }
@@ -268,6 +269,7 @@ private fun HomePage(setup: SettingsActivity.Setup, open: (Page) -> Unit) {
             { NavRow(stringResource(R.string.page_voice), voiceSummary, FluentIcons.Mic, cs.tertiaryContainer, cs.onTertiaryContainer) { open(Page.VOICE) } },
             { NavRow(stringResource(R.string.page_cleanup), cleanupSummary(context), FluentIcons.AutoAwesome, cs.tertiaryContainer, cs.onTertiaryContainer) { open(Page.CLEANUP) } },
             { NavRow(stringResource(R.string.page_apps), stringResource(R.string.page_apps_summary), FluentIcons.Apps, cs.tertiaryContainer, cs.onTertiaryContainer) { open(Page.APPS) } },
+            { NavRow(stringResource(R.string.page_tuning), stringResource(R.string.home_tuning_summary), FluentIcons.AutoFixHigh, cs.tertiaryContainer, cs.onTertiaryContainer) { open(Page.TUNING) } },
         ))
         group(rows = listOf(
             { NavRow(stringResource(R.string.page_keys), keysSummary(context), FluentIcons.Key, cs.secondaryContainer, cs.onSecondaryContainer) { open(Page.KEYS) } },
@@ -277,6 +279,18 @@ private fun HomePage(setup: SettingsActivity.Setup, open: (Page) -> Unit) {
         group(rows = listOf(
             { NavRow(stringResource(R.string.page_experiments), stringResource(R.string.page_experiments_summary), FluentIcons.Science, cs.surfaceContainerHighest, cs.onSurfaceVariant) { open(Page.EXPERIMENTS) } },
         ))
+        if (Handoff.mainInstalled(context)) group(rows = listOf({
+            SettingRow(stringResource(R.string.handoff_copy), stringResource(R.string.handoff_copy_summary),
+                leading = { RowIcon(FluentIcons.Download, cs.primaryContainer, cs.onPrimaryContainer) },
+                onClick = {
+                    val msg = if (!Handoff.available(context)) resources.getString(R.string.handoff_copy_old) else runCatching {
+                        val c = Handoff.copyFromMain(context)
+                        Prefs.get(context).edit().putBoolean(Migration.IMPORTED, true).apply()
+                        resources.getString(R.string.handoff_copied, c.settings, c.words, c.keys)
+                    }.getOrElse { resources.getString(R.string.handoff_failed, it.message ?: it.javaClass.simpleName) }
+                    Toast.makeText(context, msg, Toast.LENGTH_LONG).show()
+                })
+        }))
         group(R.string.data_group, listOf(
             {
                 SettingRow(stringResource(R.string.backup_export), stringResource(R.string.backup_export_summary),
@@ -405,6 +419,7 @@ private fun BarPage(onBack: () -> Unit) {
     var barKeyRight by remember { mutableStateOf(str(Prefs.BAR_KEY_RIGHT, Prefs.DEFAULT_BAR_KEY_RIGHT)) }
     var barKeyEnter by remember { mutableStateOf(str(Prefs.BAR_KEY_ENTER, Prefs.DEFAULT_BAR_KEY_ENTER)) }
     var barKeyFloat by remember { mutableStateOf(str(Prefs.BAR_KEY_FLOAT, Prefs.DEFAULT_BAR_KEY_FLOAT)) }
+    var layout by remember { mutableStateOf(BarLayout.parse(prefs.getString(Prefs.BAR_LAYOUT, null))) }
     var googleFont by remember { mutableStateOf(prefs.getBoolean(Prefs.GOOGLE_FONT, Prefs.DEFAULT_GOOGLE_FONT)) }
     var matchAppColor by remember { mutableStateOf(prefs.getBoolean(Prefs.MATCH_APP_COLOR, Prefs.DEFAULT_MATCH_APP_COLOR)) }
     fun save(key: String, v: String) = prefs.edit { putString(key, v) }
@@ -416,6 +431,14 @@ private fun BarPage(onBack: () -> Unit) {
             { BarStyleOption(stringResource(R.string.bar_style_floating), stringResource(R.string.bar_style_floating_summary), Prefs.BAR_STYLE_FLOATING, barStyle == Prefs.BAR_STYLE_FLOATING) { barStyle = Prefs.BAR_STYLE_FLOATING; save(Prefs.BAR_STYLE, barStyle) } },
             {
                 SwitchRow(stringResource(R.string.google_font), stringResource(R.string.google_font_summary), googleFont) { googleFont = it; prefs.edit { putBoolean(Prefs.GOOGLE_FONT, it) } }
+            },
+            {
+                var texture by remember { mutableStateOf(prefs.getBoolean(Prefs.TOUCH_TEXTURE, Prefs.DEFAULT_TOUCH_TEXTURE)) }
+                SwitchRow(stringResource(R.string.touch_texture), stringResource(R.string.touch_texture_summary), texture) { texture = it; prefs.edit { putBoolean(Prefs.TOUCH_TEXTURE, it) } }
+            },
+            {
+                var onKeys by remember { mutableStateOf(prefs.getBoolean(Prefs.TOUCH_TEXTURE_KEYS, Prefs.DEFAULT_TOUCH_TEXTURE_KEYS)) }
+                SwitchRow(stringResource(R.string.touch_texture_keys), stringResource(R.string.touch_texture_keys_summary), onKeys) { onKeys = it; prefs.edit { putBoolean(Prefs.TOUCH_TEXTURE_KEYS, it) } }
             },
             {
                 // the bar and keyboard in the app's own color (read off the screen by the way-back service)
@@ -431,8 +454,8 @@ private fun BarPage(onBack: () -> Unit) {
                 Surface(shape = RoundedCornerShape(16.dp), color = MaterialTheme.colorScheme.surfaceContainerHigh,
                     modifier = Modifier.fillMaxWidth().padding(16.dp)) {
                     androidx.compose.ui.viewinterop.AndroidView(
-                        factory = { ctx -> DockView(ctx, null).apply { showAsPreview(key = barKey, rightKey = barKeyRight, enterKey = barKeyEnter, style = barStyle, floatKey = barKeyFloat) } },
-                        update = { it.showAsPreview(key = barKey, rightKey = barKeyRight, enterKey = barKeyEnter, style = barStyle, floatKey = barKeyFloat) },
+                        factory = { ctx -> DockView(ctx, null).apply { showAsPreview(key = barKey, rightKey = barKeyRight, enterKey = barKeyEnter, style = barStyle, floatKey = barKeyFloat, layout = layout) } },
+                        update = { it.showAsPreview(key = barKey, rightKey = barKeyRight, enterKey = barKeyEnter, style = barStyle, floatKey = barKeyFloat, layout = layout) },
                         modifier = Modifier.fillMaxWidth(),
                     )
                 }
@@ -442,6 +465,39 @@ private fun BarPage(onBack: () -> Unit) {
             { OwnKeyRow(stringResource(R.string.bar_key_slot_enter), Bar.ExtraKey.of(barKeyEnter, Bar.ExtraKey.ENTER)) { barKeyEnter = it; save(Prefs.BAR_KEY_ENTER, it) } },
             { OwnKeyRow(stringResource(R.string.bar_key_slot_float), Bar.ExtraKey.of(barKeyFloat, Bar.ExtraKey.BACKSPACE)) { barKeyFloat = it; save(Prefs.BAR_KEY_FLOAT, it) } },
         ), footnote = R.string.bar_key_right_footnote)
+        // voicebar-h1rk: the docked row's order, widths, and which own keys it has
+        if (barStyle != Prefs.BAR_STYLE_FLOATING) group(R.string.bar_layout_group, listOf<@Composable () -> Unit>({
+          Column {
+            val ownKey = mapOf(BarLayout.Slot.KEY_A to Bar.ExtraKey.of(barKey), BarLayout.Slot.KEY_B to Bar.ExtraKey.of(barKeyRight, Bar.ExtraKey.BACKSPACE),
+                BarLayout.Slot.KEY_C to Bar.ExtraKey.of(barKeyEnter, Bar.ExtraKey.ENTER))
+            val labels = OWN_KEY_CHOICES.toMap()
+            // the row as it will be, right above the list that lays it out
+            Surface(shape = RoundedCornerShape(16.dp), color = MaterialTheme.colorScheme.surfaceContainerHigh,
+                modifier = Modifier.fillMaxWidth().padding(start = 16.dp, end = 16.dp, top = 16.dp)) {
+                androidx.compose.ui.viewinterop.AndroidView(
+                    factory = { ctx -> DockView(ctx, null).apply { showAsPreview(key = barKey, rightKey = barKeyRight, enterKey = barKeyEnter, style = Prefs.BAR_STYLE_DOCKED, layout = layout) } },
+                    update = { it.showAsPreview(key = barKey, rightKey = barKeyRight, enterKey = barKeyEnter, style = Prefs.BAR_STYLE_DOCKED, layout = layout) },
+                    modifier = Modifier.fillMaxWidth(),
+                )
+            }
+            BarLayoutEditor(layout,
+                name = { s -> when (s) {
+                    BarLayout.Slot.MENU -> stringResource(R.string.bar_layout_menu)
+                    BarLayout.Slot.CURSOR -> stringResource(R.string.bar_layout_cursor)
+                    BarLayout.Slot.ABC -> stringResource(R.string.bar_layout_abc)
+                    BarLayout.Slot.VOICE -> stringResource(R.string.bar_layout_voice)
+                    else -> stringResource(labels.getValue(ownKey.getValue(s)).first)
+                } },
+                icon = { s -> when (s) {
+                    BarLayout.Slot.MENU -> FluentIcons.MoreVert
+                    BarLayout.Slot.CURSOR -> FluentIcons.SwapHoriz
+                    BarLayout.Slot.ABC -> FluentIcons.Keyboard
+                    BarLayout.Slot.VOICE -> FluentIcons.Mic
+                    else -> ownKeyIcon(ownKey.getValue(s))
+                } },
+            ) { layout = it; prefs.edit { if (BarLayout.isDefault(it)) remove(Prefs.BAR_LAYOUT) else putString(Prefs.BAR_LAYOUT, BarLayout.save(it)) } }
+          }
+        }), footnote = R.string.bar_layout_footnote)
         group(R.string.quick_group, quickRows, footnote = R.string.quick_footnote)
         group(R.string.bar_side_group, listOf({ BarSideRow() }))
     }
@@ -603,6 +659,7 @@ private fun ownKeyIcon(key: Bar.ExtraKey) = when (key) {
     Bar.ExtraKey.SELECT_ALL -> FluentIcons.SelectAll
     Bar.ExtraKey.LAST_DICTATION -> FluentIcons.History
     Bar.ExtraKey.FIX_LAST -> FluentIcons.AutoFixHigh
+    Bar.ExtraKey.TUNE -> FluentIcons.Tune
 }
 
 private val OWN_KEY_CHOICES = listOf(
@@ -615,6 +672,7 @@ private val OWN_KEY_CHOICES = listOf(
     Bar.ExtraKey.SELECT_ALL to (R.string.bar_key_select_all to R.string.bar_key_select_all_summary),
     Bar.ExtraKey.LAST_DICTATION to (R.string.bar_key_last to R.string.bar_key_last_summary),
     Bar.ExtraKey.FIX_LAST to (R.string.dock_fix_offer to R.string.bar_key_fix_summary),
+    Bar.ExtraKey.TUNE to (R.string.quick_tune to R.string.bar_key_tune_summary),
 )
 
 @Composable

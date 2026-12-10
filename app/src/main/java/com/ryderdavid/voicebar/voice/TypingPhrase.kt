@@ -1,11 +1,13 @@
 package com.ryderdavid.voicebar.voice
 
+import com.ryderdavid.voicebar.tuning.T
+
 import org.json.JSONObject
 import org.json.JSONTokener
 
 /** The quick pass sees a small window and can return one bounded, exact replacement. */
 object TypingPhrase {
-    const val PAUSE_MS = 400L
+    val PAUSE_MS get() = T.typingAiPhrasePauseMs.v.toLong()
     private const val MAX_WORDS = 6
     private const val MAX_CHARS = 96
     private val token = Regex("\\S+")

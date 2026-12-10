@@ -42,13 +42,20 @@
     </queries>
     <uses-permission android:name="android.permission.REQUEST_DELETE_PACKAGES" />
 
+    <!-- One Voicebar hands its setup (keys included) to another on the same phone: same signing key only (Handoff.kt). -->
+    <permission android:name="com.ryderdavid.voicebar.permission.HANDOFF" android:protectionLevel="signature" />
+    <uses-permission android:name="com.ryderdavid.voicebar.permission.HANDOFF" />
+    <queries>
+        <package android:name="com.ryderdavid.voicebar" />
+    </queries>
+
     <application
         android:name=".VoicebarApp"
         android:allowBackup="true"
         android:fullBackupContent="@xml/backup_rules"
         android:dataExtractionRules="@xml/data_extraction_rules"
         android:icon="@mipmap/ic_launcher"
-        android:label="@string/app_name"
+        android:label="${appLabel}"
         android:supportsRtl="true"
         android:theme="@style/Theme.Voicebar">
 
@@ -62,7 +69,7 @@
         <service
             android:name=".VoicebarService"
             android:exported="true"
-            android:label="@string/ime_name"
+            android:label="${imeLabel}"
             android:permission="android.permission.BIND_INPUT_METHOD">
             <intent-filter>
                 <action android:name="android.view.InputMethod" />
@@ -90,6 +97,14 @@
             android:name=".WelcomeActivity"
             android:exported="false" />
         <activity
+            android:name=".TuneActivity"
+            android:exported="false"
+            android:theme="@style/Theme.Voicebar.Sheet"
+            android:taskAffinity=""
+            android:excludeFromRecents="true"
+            android:launchMode="singleTask"
+            android:windowSoftInputMode="adjustResize" />
+        <activity
             android:name=".SettingsActivity"
             android:exported="true"
             android:windowSoftInputMode="adjustResize">
@@ -98,5 +113,10 @@
                 <category android:name="android.intent.category.LAUNCHER" />
             </intent-filter>
         </activity>
+        <provider
+            android:name=".Handoff"
+            android:authorities="${applicationId}.handoff"
+            android:exported="true"
+            android:readPermission="com.ryderdavid.voicebar.permission.HANDOFF" />
     </application>
 </manifest>

@@ -43,7 +43,7 @@ class CloudTypingSentenceModel(
         val selected = choice(context) ?: return TypingSentenceModel.Reply(null, false)
         val started = android.os.SystemClock.uptimeMillis()
         val openai = selected.provider == CleanupModels.Provider.OPENAI
-        val system = if (phrase) TypingPhrase.SYSTEM else TypingCleanup.SYSTEM
+        val system = if (phrase) TypingPhrase.SYSTEM else TypingCleanup.system()
         val input = TypingCleanup.user(text, preserved, if (phrase) "" else before)
         val body = if (openai) JSONObject().put("model", selected.model)
             .put("instructions", system).put("input", input)

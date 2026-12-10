@@ -1,5 +1,7 @@
 package com.ryderdavid.voicebar.voice
 
+import com.ryderdavid.voicebar.tuning.T
+
 /** Where a finger came down for a letter, in the keyboard's own coordinates. */
 class Tap(val x: Float, val y: Float)
 
@@ -19,18 +21,17 @@ class TapEvidence internal constructor(
         UNKNOWN, FAST, MEDIUM, SLOW;
 
         companion object {
-            fun of(delta: Long?) = when (delta) {
-                null -> UNKNOWN
-                in 0L..69L -> FAST
-                in 70L..139L -> MEDIUM
-                in 140L..1_000L -> SLOW
-                else -> UNKNOWN
+            fun of(delta: Long?) = when {
+                delta == null || delta < 0L || delta > 1_000L -> UNKNOWN
+                delta < T.tapCadenceFastMs.v -> FAST
+                delta < T.tapCadenceMediumMs.v -> MEDIUM
+                else -> SLOW
             }
         }
     }
 
     internal val measured: Tap get() = layout.toPixels(roll ?: down)
-    internal fun fit(letter: Char): Float = layout.fitNormalized(roll ?: down, letter) * if (roll == null) 1f else .55f
+    internal fun fit(letter: Char): Float = layout.fitNormalized(roll ?: down, letter) * if (roll == null) 1f else T.tapRollWeight.v
 }
 
 /**
@@ -51,8 +52,8 @@ class KeyGrid(val centers: FloatArray, val keyW: Float, val keyH: Float) {
         val i = c - 'a'
         if (i !in 0..25) return Float.NEGATIVE_INFINITY
         if (!valid || !t.x.isFinite() || !t.y.isFinite()) return 0f
-        val dx = (t.x - (centers[2 * i] - centers[0]) / keyW) / SIGMA
-        val dy = (t.y - (centers[2 * i + 1] - centers[1]) / keyH) / SIGMA
+        val dx = (t.x - T.tapAimX.v - (centers[2 * i] - centers[0]) / keyW) / SIGMA
+        val dy = (t.y - T.tapAimY.v - (centers[2 * i + 1] - centers[1]) / keyH) / SIGMA
         return -0.5f * (dx * dx + dy * dy)
     }
 
@@ -64,8 +65,8 @@ class KeyGrid(val centers: FloatArray, val keyW: Float, val keyH: Float) {
         val i = c - 'a'
         if (i !in 0..25) return Float.NEGATIVE_INFINITY
         if (!valid || !t.x.isFinite() || !t.y.isFinite()) return 0f
-        val dx = (t.x - centers[2 * i]) / (keyW * SIGMA)
-        val dy = (t.y - centers[2 * i + 1]) / (keyH * SIGMA)
+        val dx = (t.x - T.tapAimX.v * keyW - centers[2 * i]) / (keyW * SIGMA)
+        val dy = (t.y - T.tapAimY.v * keyH - centers[2 * i + 1]) / (keyH * SIGMA)
         return -0.5f * (dx * dx + dy * dy)
     }
 
@@ -79,7 +80,7 @@ class KeyGrid(val centers: FloatArray, val keyW: Float, val keyH: Float) {
     }
 
     companion object {
-        const val SIGMA = 0.45f
+        val SIGMA get() = T.tapSpread.v
     }
 }
 

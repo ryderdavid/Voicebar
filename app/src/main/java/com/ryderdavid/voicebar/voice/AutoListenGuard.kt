@@ -1,5 +1,7 @@
 package com.ryderdavid.voicebar.voice
 
+import com.ryderdavid.voicebar.tuning.T
+
 /**
  * Keeps "listen as soon as a text box opens" from turning a room's conversation into a message.
  *
@@ -81,16 +83,16 @@ class AutoListenGuard {
     fun capped() = careful && !touched
 
     companion object {
-        const val START_WINDOW_MS = 8_000L
+        val START_WINDOW_MS get() = T.listenStartWindowMs.v.toLong()
         const val CAP_MS = 60_000L
         /** Loud for this long (a couple of mic chunks), not one clatter. */
-        const val LOUD_FOR_MS = 200L
+        val LOUD_FOR_MS get() = T.listenLoudForMs.v.toLong()
         /** A quiet gap shorter than this is a dip in someone's speech, not the end of it. */
-        const val DIP_MS = 400L
+        val DIP_MS get() = T.listenDipMs.v.toLong()
         /** The user's dictation sits around here when nothing's known yet (about -22 dBFS). */
         const val DEFAULT_TYPICAL = 0.70f
         /** Talking at the phone: within about 6 dB of the user's usual level. */
-        const val MARGIN = 0.15f
+        val MARGIN get() = T.listenMargin.v
 
         fun nearThreshold(typical: Float) = (typical - MARGIN).coerceIn(0.35f, 0.75f)
 

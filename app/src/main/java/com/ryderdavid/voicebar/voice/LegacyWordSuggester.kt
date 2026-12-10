@@ -252,7 +252,7 @@ internal class LegacyWordSuggester(
         const val MAX_TYPED = 1000
 
         /** Each time you've typed a word counts as much as a fairly common word (about "said"). */
-        const val FREQ_TYPED = 170
+        val FREQ_TYPED get() = WordSuggester.FREQ_TYPED
 
         /** A word's share of use from its 0-to-255 score: each 46 is about ten times as common. */
         fun weight(freq: Int): Double = Math.pow(10.0, freq / 46.0)
@@ -262,33 +262,33 @@ internal class LegacyWordSuggester(
         /** Typed this many times (or put back after a fix), a word is yours: never corrected. */
         const val KNOWN_TYPED = 2
         /** A word at least this common in the list is never corrected (below, it may be a misspelling). */
-        const val KNOWN_FREQ = 40
+        val KNOWN_FREQ get() = WordSuggester.KNOWN_FREQ
         /** Rarer words than this aren't offered as corrections. */
-        const val MIN_FREQ = 20
+        val MIN_FREQ get() = WordSuggester.MIN_FREQ
         /** How much a word's commonness counts (per natural log of its frequency) against a slip's cost. */
-        const val FREQ_WEIGHT = 0.5f
+        val FREQ_WEIGHT get() = WordSuggester.FREQ_WEIGHT
         /** One letter's hit can't be given up by more than this (about a tap in the middle of the key beside it). */
-        const val MAX_LETTER_COST = 3.6f
+        val MAX_LETTER_COST get() = WordSuggester.MAX_LETTER_COST
         /** Nor the word's hits in all, more than this. */
-        const val MAX_SLIP_COST = 4.5f
-        const val SWAP_COST = 2.0f
-        const val EXTRA_COST = 3.0f
-        const val MISSED_COST = 3.0f
+        val MAX_SLIP_COST get() = WordSuggester.MAX_SLIP_COST
+        val SWAP_COST get() = WordSuggester.SWAP_COST
+        val EXTRA_COST get() = WordSuggester.EXTRA_COST
+        val MISSED_COST get() = WordSuggester.MISSED_COST
         /** With a language model: the likeliest this many corrections (by the taps) are weighed in context. */
-        const val LM_CANDIDATES = 8
+        val LM_CANDIDATES get() = WordSuggester.LM_CANDIDATES
         /** How much the model's say counts (per natural log), against the taps' (whose costs are natural logs too). */
         const val LM_WEIGHT = 1.0f
         /** And how common a word is, a little (the model mostly knows that already). */
-        const val LM_FREQ_WEIGHT = 0.1f
+        val LM_FREQ_WEIGHT get() = WordSuggester.LM_FREQ_WEIGHT
         /** A real word gives way only to one this much likelier, taps and context together (about 20 times). */
-        const val WORD_LM_MARGIN = 3.0f
+        val WORD_LM_MARGIN get() = WordSuggester.WORD_LM_MARGIN
         /** A word rare in the list (often a misspelling, like "teh"), to one this much likelier. */
         const val LISTED_LM_MARGIN = 1.5f
         /** In what [save] writes: the words put back after a fix, beside the counts. */
         private const val KEPT_KEY = "\u0000kept"
 
         /** The best correction has to beat the next by this much. */
-        const val MARGIN = 1.0f
+        val MARGIN get() = WordSuggester.MARGIN
         /** And a listed word, by this much. */
         const val LISTED_MARGIN = 2.0f
 

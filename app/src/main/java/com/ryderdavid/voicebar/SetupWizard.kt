@@ -136,8 +136,9 @@ fun SetupWizard(step: WizardStep, state: WizardState, actions: WizardActions) {
             targetState = step,
             transitionSpec = {
                 val forward = targetState.ordinal > initialState.ordinal
-                (slideInHorizontally(tween(260)) { if (forward) it / 5 else -it / 5 } + fadeIn(tween(220))) togetherWith
-                    (slideOutHorizontally(tween(260)) { if (forward) -it / 5 else it / 5 } + fadeOut(tween(160)))
+                // Material 3 Expressive: the page moves on the spatial spring, its fade on the effects one
+                (slideInHorizontally(ExpressiveMotion.spatial()) { if (forward) it / 5 else -it / 5 } + fadeIn(ExpressiveMotion.effects())) togetherWith
+                    (slideOutHorizontally(ExpressiveMotion.spatial()) { if (forward) -it / 5 else it / 5 } + fadeOut(ExpressiveMotion.effects()))
             },
             label = "wizard",
         ) { s ->

@@ -13,7 +13,7 @@ interface TypingSentenceModel {
 class LocalTypingSentenceModel : TypingSentenceModel {
     override fun available(context: Context) = LocalLm.ready(context)
     override fun check(context: Context, text: String, preserved: Collection<String>, before: String, active: () -> Boolean): TypingSentenceModel.Reply {
-        val reply = LocalLm.generate(context, TypingCleanup.SYSTEM,
+        val reply = LocalLm.generate(context, TypingCleanup.system(),
             TypingCleanup.user(text, preserved, before), 512, 12_000, active)
         return TypingSentenceModel.Reply(reply.text, reply.text != null)
     }

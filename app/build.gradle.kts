@@ -14,12 +14,18 @@ android {
         applicationId = "com.ryderdavid.voicebar"
         // Exercise native semantic checks without stopping or replacing the user's keyboard.
         if (project.hasProperty("semanticProbe")) applicationIdSuffix = ".semanticprobe"
+        // -Pdev: "Voicebar Dev", installed beside the real keyboard under its own id, for trying
+        // unfinished work without replacing the keyboard in daily use.
+        val dev = project.hasProperty("dev")
+        if (dev) { applicationIdSuffix = ".dev"; versionNameSuffix = "-dev" }
+        manifestPlaceholders["appLabel"] = if (dev) "Voicebar Dev" else "@string/app_name"
+        manifestPlaceholders["imeLabel"] = if (dev) "Voicebar Dev" else "@string/ime_name"
         if (project.hasProperty("keyboardProbe")) testApplicationId = "com.ryderdavid.voicebar.keyboardprobe"
         minSdk = 26
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
         targetSdk = 37
-        versionCode = 278
-        versionName = "1.10.128"
+        versionCode = 281
+        versionName = "1.10.131"
         // sherpa-onnx native code: 64-bit ARM phones only (the Fold and every recent phone)
         ndk { abiFilters += "arm64-v8a" }
     }
@@ -123,6 +129,9 @@ dependencies {
     testImplementation("org.robolectric:robolectric:4.16.1")
     testImplementation("androidx.test:core:1.7.0")
     testImplementation("com.squareup.okhttp3:mockwebserver:4.12.0")
+    // voicebar-h1rk: the tuning settings are read with org.json wherever the code runs, plain JVM tests
+    // included, where Android's own org.json is only a stub
+    testImplementation("org.json:json:20240303")
 }
 
 // Wiktionary's names (how "English", "FYI", "iPhone" are written) are fetched again with a release

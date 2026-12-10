@@ -1,5 +1,7 @@
 package com.ryderdavid.voicebar.voice
 
+import com.ryderdavid.voicebar.tuning.T
+
 import android.content.Context
 import java.util.concurrent.Executors
 
@@ -45,7 +47,7 @@ class VoiceGate(
     private val resetSilence = sampleRate / 2           // a pause this long may be a new speaker
     private val maxHeld = 2
     /** Once it's you, a little leeway, so a soft word mid-sentence isn't dropped. */
-    private val leeway = 0.05f
+    private val leeway get() = T.listenVoiceLeeway.v
 
     private class Block(val pcm: ByteArray, val speech: Int, val near: Int)
 
@@ -143,9 +145,9 @@ class VoiceGate(
 
     companion object {
         /** Speech at the phone taken as the first voice before others are judged against it. */
-        const val LEARN_SECONDS = 1.5f
+        val LEARN_SECONDS get() = T.listenLearnSeconds.v
         /** A voice learned from a second and a half is a rougher likeness than a voiceprint: this much leeway. */
-        const val FIRST_VOICE_EASE = 0.04f
+        val FIRST_VOICE_EASE get() = T.listenFirstVoiceEase.v
     }
 }
 

@@ -1,5 +1,7 @@
 package com.ryderdavid.voicebar.voice
 
+import com.ryderdavid.voicebar.tuning.T
+
 import org.json.JSONArray
 import org.json.JSONObject
 
@@ -101,7 +103,7 @@ class LearnedFixes {
 
     companion object {
         /** The same replacement this many times is offered. */
-        const val TIMES = 2
+        val TIMES get() = T.contextLearnedTimes.v
         /** A word the keyboard put in is watched this long for being replaced. */
         const val WINDOW_MS = 5 * 60_000L
         /** And at most this many at once. */
