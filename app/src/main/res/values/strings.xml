@@ -128,7 +128,7 @@
     <string name="voice_elevenlabs_help">Create one at elevenlabs.io under Developers → API keys, with speech-to-text access, and paste it here.</string>
     <string name="voice_anthropic_help">Create one at console.anthropic.com under API keys and paste it here.</string>
     <string name="help_talk_title">Talk</string>
-    <string name="help_talk">Tap Voice and talk; the words go straight into the field. Pause and what you\'ve said is polished while it keeps listening. Tap the pill to finish (always polished), swipe it right and hold until it thunks to finish and send, or swipe it left and hold to throw it away. ⌫ keeps working while you talk. Or say “voice bar, done” (or send, keyboard, clean up, cancel) at the end. It also finishes by itself after a stretch of silence. Slide sideways on the idle Voice pill to move the cursor.</string>
+    <string name="help_talk">Tap Voice and talk; the words go straight into the field. Pause and what you\'ve said is polished while it keeps listening. Tap the pill to finish (always polished), swipe it right and hold until it thunks to finish and send, or swipe it left and hold to throw it away. ⌫ keeps working while you talk. Or say “voice bar, done” (or send, keyboard, clean up, cancel) at the end. It also finishes by itself after a stretch of silence. Slide sideways on the idle Voice pill to move the cursor. Hold Voice to talk only while it’s held: let go and it’s polished and sent.
     <string name="help_edit_title">Delete</string>
     <string name="help_edit">Tap ⌫ to delete a character. Hold it to keep deleting. ☰ opens the main menu. Flick up from Space, ⌫, or ↵ to change what that key does.</string>
     <string name="try_tip">Tap Voice and talk; tap ABC to type, or hold it for Gboard.</string>
@@ -532,7 +532,7 @@
     <string name="auto_listen_keyboard_note">Not listening by itself: a keyboard is connected and the phone is lying still. Tap Voice to talk, or pick the phone up.</string>
     <string name="dock_fix_offer">Fix last dictation</string>
     <string name="dock_fix_hint">Say what to fix</string>
-    <string name="bar_key_fix_summary">Say what\'s wrong (“drop the okay at the end”) and it\'s fixed. Holding Voice does this too</string>
+    <string name="bar_key_fix_summary">Say what\'s wrong (“drop the okay at the end”) and it\'s fixed.</string>
     <string name="fix_nothing_yet">Nothing in the box to fix yet</string>
     <string name="fix_no_box">No text box to fix here</string>
     <string name="fix_too_long">Too much in this box to fix by voice</string>

@@ -382,7 +382,12 @@ class DockView(context: Context, attrs: AttributeSet?) : View(context, attrs), K
 
     // ---------------------------------------------------------------- talking
 
-    override fun startVoice() = startTalk()
+    override fun startVoice() {
+        // push to talk let go while the box was still being found: nothing to say, so don't listen
+        if (pttWaiting && !pushToTalk) { pttWaiting = false; return }
+        pttWaiting = false
+        startTalk()
+    }
 
     /** The keyboard up, as when ABC is tapped (not while talking). */
     override fun openKeys(remember: Boolean) {
@@ -1555,13 +1560,36 @@ class DockView(context: Context, attrs: AttributeSet?) : View(context, attrs), K
         get() = keys.pad
         set(v) { keys.pad = v }
 
-    /** Voice held at rest: straight into fixing what's in the box, by voice. */
+    /**
+     * Voice held at rest: push to talk. It listens while held; letting go polishes and sends, as a
+     * swipe right does. With no text box, the service focuses the app's box first (see onTalkStart).
+     */
     private val micHoldRunnable = Runnable {
         val p = pressed ?: return@Runnable
         if (p.act != Act.MIC || sliding || talking || voice != Bar.Voice.OFF || drawer != Drawer.NONE) return@Runnable
         consumed = true
         performHapticFeedback(HapticFeedbackConstants.LONG_PRESS)
-        startFix()
+        pushToTalk = true
+        AppLog.log("bar", "voice held: push to talk")
+        startTalk()
+        // no box yet: the service is focusing one and starts listening (startVoice) once it's there
+        if (!talking) pttWaiting = true
+    }
+
+    /** Push to talk: the Voice key is held down and listening; letting go sends. */
+    private var pushToTalk = false
+    /** Push to talk is waiting for the app's box to be focused before it listens. */
+    private var pttWaiting = false
+
+    /** Push to talk let go: polish and send (a sideways slide on the way decides for itself). */
+    private fun pushToTalkUp() {
+        pushToTalk = false
+        if (swiping) swipeEnd(commit = true)
+        if (!talking) { invalidate(); return }
+        AppLog.log("bar", "push to talk let go: send once it's typed")
+        endTalk(cancel = false, polish = true)
+        listener?.onSendAfterTalk()
+        invalidate()
     }
 
     private val abcHoldRunnable = Runnable {
@@ -3424,6 +3452,7 @@ class DockView(context: Context, attrs: AttributeSet?) : View(context, attrs), K
             invalidate()
             return
         }
+        if (pushToTalk) { pushToTalkUp(); return }
         if (swiping) { swipeEnd(commit = true); return }
         if (p == null) { invalidate(); return }
         if (p.act == Act.PAD) { padUp(); return }
@@ -3452,6 +3481,8 @@ class DockView(context: Context, attrs: AttributeSet?) : View(context, attrs), K
         removeCallbacks(abcHoldRunnable)
         removeCallbacks(micHoldRunnable)
         pickerTap = false
+        // the system took the touch: still listening, finished by hand as usual
+        pushToTalk = false
         if (swiping) swipeEnd(commit = false)
         if (padActive) endPad()
         pressed = null

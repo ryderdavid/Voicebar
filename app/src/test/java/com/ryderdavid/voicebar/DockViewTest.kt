@@ -575,22 +575,34 @@ class DockViewTest {
         assertFalse(dock.testFixMode)
     }
 
-    @Test fun holdingVoiceGoesStraightIntoAFix() {
+    @Test fun holdingVoiceIsPushToTalkAndLettingGoSends() {
         val v = at(DockView.Act.MIC)
         touch(MotionEvent.ACTION_DOWN, v); idle(300)
         assertEquals(emptyList(), talk, "not yet: a press is still a press")
         idle(200)
-        assertEquals(listOf("fix"), talk, "held: listening for what to fix")
-        assertTrue(dock.testFixMode)
+        assertEquals(listOf("start"), talk, "held: listening")
+        assertFalse(dock.testFixMode)
+        assertTrue(dock.testTalking)
         touch(MotionEvent.ACTION_UP, v); idle(20)
-        assertTrue(dock.testTalking && dock.testFixMode, "letting go doesn't end it")
-        // a plain tap still dictates
+        assertEquals(listOf("start", "polish", "send"), talk, "let go: polished and sent, like a swipe right")
+        assertFalse(dock.testTalking)
+        // a plain tap still dictates, and doesn't send
         dock.reset()
         talk.clear()
         relayout()
         tap(DockView.Act.MIC)
         assertEquals(listOf("start"), talk)
-        assertFalse(dock.testFixMode)
+    }
+
+    @Test fun pushToTalkSlidLeftStillCancels() {
+        val v = at(DockView.Act.MIC)
+        touch(MotionEvent.ACTION_DOWN, v); idle(500)
+        relayout()
+        val p = at(DockView.Act.MIC)
+        val to = PointF(p.x - dock.testSwipeMark() - 20 * d, p.y)
+        touch(MotionEvent.ACTION_MOVE, to); idle(SWIPE_HOLD_MS + 50)
+        touch(MotionEvent.ACTION_UP, to); idle(20)
+        assertEquals(listOf("start", "cancel"), talk)
     }
 
     @Test fun theScreenStaysOnWhileListening() {
