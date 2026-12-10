@@ -93,7 +93,7 @@ class PaletteTest {
         val p = Palette.seeded(0xFFEEEED8.toInt(), theme, accentSeed = olive, snap = true)
         readable(p)
         val deg = Math.toDegrees(DoubleArray(3).also { ColorUtils.colorToLAB(p.pressed, it) }.let { Math.atan2(it[2], it[1]) }).let { (it + 360) % 360 }
-        assertEquals(85.0, deg, 4.0) // olive lands on gold, not left muddy
+        assertEquals(135.0, deg, 4.0) // olive (past 95°) lands on green; gold is no longer a snap hue
         for (h in 0 until 360 step 7) readable(Palette.seeded(Palette.Lab.color(92.0, 14.0, Math.toRadians(h.toDouble())), theme, snap = true))
     }
 
@@ -124,5 +124,8 @@ class PaletteTest {
     @Test fun snapHueRoundsToTheNearestPleasantHue() {
         assertEquals(55.0, Math.toDegrees(Palette.snapHue(Math.toRadians(62.0))), 0.01)
         assertEquals(345.0, Math.toDegrees(Palette.snapHue(Math.toRadians(2.0))), 0.01)
+        // Firefox's icon accent (#B38A36, hue 82°) and other orange-yellows go to terracotta, not gold
+        assertEquals(55.0, Math.toDegrees(Palette.snapHue(Math.toRadians(82.0))), 0.01)
+        assertEquals(55.0, Math.toDegrees(Palette.snapHue(Math.toRadians(90.0))), 0.01)
     }
 }

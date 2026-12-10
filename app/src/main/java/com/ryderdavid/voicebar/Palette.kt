@@ -217,8 +217,12 @@ class Palette private constructor(
             )
         }
 
-        /** CIELAB hues (degrees) that look good as a keyboard's accent; olive and lime are left out on purpose. */
-        private val SNAP_HUES = doubleArrayOf(30.0, 55.0, 85.0, 135.0, 175.0, 215.0, 255.0, 285.0, 315.0, 345.0)
+        /**
+         * CIELAB hues (degrees) that look good as a keyboard's accent. Gold, olive and lime are left out on
+         * purpose: gold (85°) looked ugly in light and dark alike, so orange-yellow icons (Firefox's
+         * flame) round to the terracotta at 55° instead.
+         */
+        private val SNAP_HUES = doubleArrayOf(30.0, 55.0, 135.0, 175.0, 215.0, 255.0, 285.0, 315.0, 345.0)
         const val SNAP_SURFACE_CHROMA = 14.0
         const val SNAP_WARM_CAP = 32.0
         /** The most chroma a deep-toned key keeps in dark mode under a warm snapped accent: a warm charcoal. */
