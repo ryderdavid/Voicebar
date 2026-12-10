@@ -239,7 +239,7 @@
     <string name="dock_let_go_send">Let go to send</string>
     <string name="dock_let_go_cancel">Let go to cancel</string>
     <string name="match_app_color">Match the app’s color</string>
-    <string name="match_app_color_summary">The bar and keyboard take the app\'s colors. Apps that block screenshots keep the usual ones.</string>
+    <string name="match_app_color_summary">The bar and keyboard take the app\'s colors. Apps that block screenshots can\'t be read, so they get the usual background with an accent from the app\'s icon.</string>
     <string name="match_app_color_needs_service">Needs the way-back service, under Gboard. Until then the bar keeps the usual colors.</string>
     <string name="send_hold">Hold to send</string>
     <string name="send_hold_on">Swipe the dictating pill right and hold until it thunks, then let go to send. Cancel (left) works the same way.</string>

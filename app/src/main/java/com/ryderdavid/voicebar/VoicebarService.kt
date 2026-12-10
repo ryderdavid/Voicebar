@@ -1391,13 +1391,16 @@ class VoicebarService : InputMethodService(), Bar.Listener {
             if (color == null) appColors.remove(key) else appColors[key] = color
             AppLog.log("look", "app color: " + (color?.let { String.format("#%06X", it and 0xFFFFFF) } ?: "none (the screen couldn't be read)"))
             // the app's icon first, when it has a color; else what the screen showed
-            val fromIcon = iconAccent.takeIf { color != null }
+            // an app that blocks screenshots: nothing on screen to go by, so its icon's color stands in
+            // (whether or not icons are otherwise used), on the theme's own surface
+            val blocked = color == null
+            val fromIcon = iconAccent ?: if (blocked) AppIconAccent.of(this, currentInputEditorInfo?.packageName) else null
             var accent = fromIcon ?: svc.lastAccent.takeIf { color != null }
             // too little color on this screen at this moment (not a photo screen): keep what this app showed before
             val remembered = fromIcon == null && accent == null && color != null && svc.lastAccentWhy.startsWith("no vivid") && appAccents[key] != null
             if (remembered) accent = appAccents[key]
             if (accent == null) appAccents.remove(key) else appAccents[key] = accent
-            if (fromIcon != null) AppLog.log("look", "app accent: " + String.format("#%06X", fromIcon and 0xFFFFFF) + " from the app's icon")
+            if (fromIcon != null) AppLog.log("look", "app accent: " + String.format("#%06X", fromIcon and 0xFFFFFF) + " from the app's icon" + if (blocked) " (its screen can't be read)" else "")
             else if (Prefs.get(this).getBoolean(Prefs.APP_COLOR_ACCENT, false))
                 AppLog.log("look", when {
                     remembered -> "app accent: " + String.format("#%06X", (accent ?: 0) and 0xFFFFFF) + " kept from before (${svc.lastAccentWhy})"

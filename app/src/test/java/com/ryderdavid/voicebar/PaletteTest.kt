@@ -25,6 +25,16 @@ class PaletteTest {
         assertTrue(contrast(p.onCenter, p.center) >= 4.5, "notes")
     }
 
+    @Test fun anAppThatBlocksScreenshotsKeepsTheThemesSurfaceWithItsIconsAccent() {
+        val green = 0xFF1B8E3A.toInt() // a banking app's icon
+        val p = Palette.accented(green, theme)
+        assertEquals(theme.disc or 0xFF000000.toInt(), p.disc, "the surface stays the theme's")
+        assertEquals(theme.dark, p.dark)
+        readable(p)
+        val lab = DoubleArray(3).also { ColorUtils.colorToLAB(p.pressed, it) }
+        assertTrue(lab[1] < -5, "the strong color is the icon's green, not the theme's blue")
+    }
+
     @Test fun aLightAppGivesALightKeyboardInItsColor() {
         val seed = 0xFFE2ECE4.toInt() // a pale green chat app
         val p = Palette.seeded(seed, theme)
