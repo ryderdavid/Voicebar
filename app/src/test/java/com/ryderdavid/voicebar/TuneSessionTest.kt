@@ -92,6 +92,41 @@ class TuneSessionTest {
         } finally { session.close(); server.shutdown(); session.store.activate(TuningStore.BUILT_IN) }
     }
 
+    /**
+     * The real speech service, on request: VOICEBAR_EVAL_VOICE_KEY_FILE holds an ElevenLabs key and
+     * VOICEBAR_EVAL_VOICE_PCM a spoken complaint (16 kHz, 16-bit mono). The clip is played into the
+     * session as the microphone would deliver it; what comes out is what the assistant is sent.
+     */
+    @Test fun `live - a spoken complaint reaches the assistant as text`() {
+        val key = System.getenv("VOICEBAR_EVAL_VOICE_KEY_FILE")?.let { java.io.File(it) }?.takeIf { it.exists() }?.readText()?.trim()
+        val pcm = System.getenv("VOICEBAR_EVAL_VOICE_PCM")?.let { java.io.File(it) }?.takeIf { it.exists() }?.readBytes()
+        org.junit.Assume.assumeTrue("set VOICEBAR_EVAL_VOICE_KEY_FILE and VOICEBAR_EVAL_VOICE_PCM", key != null && pcm != null)
+        val context = ApplicationProvider.getApplicationContext<android.content.Context>()
+        assertTrue(Secrets.put(context, Secrets.ANTHROPIC, "test-key"))
+        assertTrue(Secrets.put(context, Secrets.ELEVENLABS, key!!))
+        val server = MockWebServer()
+        server.enqueue(MockResponse().setBody("""{"stop_reason":"end_turn","content":[{"type":"text","text":"{\"reply\":\"Heard you.\",\"name\":\"\",\"summary\":\"\",\"changes\":[]}"}]}"""))
+        server.start()
+        val mic = FakeMic()
+        val session = TuneSession(context, mapOf(com.ryderdavid.voicebar.tuning.TuneAssistant.Brain.OPUS to server.url("/v1/messages").toString()), microphone = { mic })
+        try {
+            session.startListening()
+            assertTrue(session.listening)
+            var partials = 0; var last = ""
+            for (i in 0 until pcm!!.size step 3200) {
+                mic.chunk!!(pcm.copyOfRange(i, minOf(i + 3200, pcm.size)))
+                Thread.sleep(100); shadowOf(Looper.getMainLooper()).idle()
+                if (session.heard != last) { last = session.heard; partials++ }
+            }
+            session.finishListening()
+            idle { session.messages.any { it is TuneSession.Msg.Assistant || it is TuneSession.Msg.Problem } }
+            val said = (session.messages.firstOrNull() as? TuneSession.Msg.User)?.text.orEmpty()
+            System.getenv("VOICEBAR_EVAL_OUT")?.let { java.io.File(it).writeText("heard while talking: $partials updates\nsent: $said\nmessages: " + session.messages.joinToString { it.javaClass.simpleName } + "\n") }
+            assertTrue(said.contains("autocorrect", ignoreCase = true), "sent: $said")
+            assertTrue(partials > 0, "words showed while talking")
+        } finally { session.close(); server.shutdown() }
+    }
+
     @Test fun `stopping without sending says nothing to the assistant`() {
         val context = ApplicationProvider.getApplicationContext<android.content.Context>()
         assertTrue(Secrets.put(context, Secrets.ELEVENLABS, "test-key"))
