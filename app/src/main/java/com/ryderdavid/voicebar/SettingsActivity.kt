@@ -279,6 +279,18 @@ private fun HomePage(setup: SettingsActivity.Setup, open: (Page) -> Unit) {
         group(rows = listOf(
             { NavRow(stringResource(R.string.page_experiments), stringResource(R.string.page_experiments_summary), FluentIcons.Science, cs.surfaceContainerHighest, cs.onSurfaceVariant) { open(Page.EXPERIMENTS) } },
         ))
+        if (Handoff.mainInstalled(context)) group(rows = listOf({
+            SettingRow(stringResource(R.string.handoff_copy), stringResource(R.string.handoff_copy_summary),
+                leading = { RowIcon(FluentIcons.Download, cs.primaryContainer, cs.onPrimaryContainer) },
+                onClick = {
+                    val msg = if (!Handoff.available(context)) resources.getString(R.string.handoff_copy_old) else runCatching {
+                        val c = Handoff.copyFromMain(context)
+                        Prefs.get(context).edit().putBoolean(Migration.IMPORTED, true).apply()
+                        resources.getString(R.string.handoff_copied, c.settings, c.words, c.keys)
+                    }.getOrElse { resources.getString(R.string.handoff_failed, it.message ?: it.javaClass.simpleName) }
+                    Toast.makeText(context, msg, Toast.LENGTH_LONG).show()
+                })
+        }))
         group(R.string.data_group, listOf(
             {
                 SettingRow(stringResource(R.string.backup_export), stringResource(R.string.backup_export_summary),
