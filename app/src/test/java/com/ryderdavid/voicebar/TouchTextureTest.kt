@@ -57,4 +57,18 @@ class TouchTextureTest {
         assertFalse(texture.active)
         assertEquals(0, asked)
     }
+
+    @Test fun theSystemRippleGrowsToHalfHoldsWhileHeldAndRunsOutAfterRelease() {
+        val p = RippleSparkle.Companion::progress
+        assertEquals(0f, p(0f, -1f), 0.001f)
+        assertEquals(0.5f, p(450f, -1f), 0.001f)
+        assertEquals(0.5f, p(5000f, -1f), 0.001f) // held: it waits at half
+        // a quick tap, let go at 100 ms: it still finishes growing before it runs out
+        assertTrue(p(300f, 200f) < 0.5f)
+        assertEquals(0.5f, p(450f, 350f), 0.001f)
+        assertEquals(0.75f, p(450f + 187.5f, 350f + 187.5f), 0.001f)
+        assertEquals(1f, p(450f + 375f, 350f + 375f), 0.001f)
+        // let go after a long hold: the second half starts at once
+        assertEquals(0.75f, p(2000f + 187.5f, 187.5f), 0.001f)
+    }
 }

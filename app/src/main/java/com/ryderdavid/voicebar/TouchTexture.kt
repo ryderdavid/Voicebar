@@ -17,7 +17,12 @@ import kotlin.math.sin
  * shape, in its ink color. Pure drawing: the owner calls [touch] on a press and [draw] each frame.
  */
 class TouchTexture(private val invalidate: () -> Unit) {
-    private class Burst(val key: Any, val x: Float, val y: Float, val reach: Float, val at: Long, val seed: Int) { var releasedAt = 0L }
+    private class Burst(val key: Any, val x: Float, val y: Float, val reach: Float, val at: Long, val seed: Int) { var releasedAt = 0L; var ripple: Any? = null }
+
+    /** The system ripple's shaders, kept for the next touch (Android 13+; null entries never go in). */
+    private val spare = ArrayList<Any>()
+    /** False once the shader couldn't be made here: the drawn sparkles stand in from then on. */
+    private var shaderWorks = android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.TIRAMISU
 
     var enabled = true
     private val bursts = ArrayList<Burst>()
@@ -34,7 +39,7 @@ class TouchTexture(private val invalidate: () -> Unit) {
         invalidate()
     }
 
-    fun clear() = bursts.clear()
+    fun clear() { for (b in bursts) b.ripple?.let { spare += it }; bursts.clear() }
 
     /** Whether anything's still spreading or fading (for a test). */
     val active get() = bursts.isNotEmpty()
@@ -53,6 +58,31 @@ class TouchTexture(private val invalidate: () -> Unit) {
             if (b.key != key) continue
             val age = (now - b.at).toFloat()
             if (!held && b.releasedAt == 0L) b.releasedAt = now
+            // Android 13+, on a hardware canvas: the system's own ripple shader (RippleSparkle), so a touch
+            // looks as it does in Google's apps. Elsewhere, the drawn wash and sparkles below.
+            if (shaderWorks && canvas.isHardwareAccelerated && android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.TIRAMISU) {
+                val ripple = (b.ripple ?: (spare.removeLastOrNull() ?: runCatching { RippleSparkle() }.getOrNull())?.also { b.ripple = it }) as RippleSparkle?
+                if (ripple == null) { shaderWorks = false; AppLog.log("touch", "the system ripple shader couldn't be made here: drawing sparkles instead") }
+                else {
+                    val since = if (b.releasedAt == 0L) -1f else (now - b.releasedAt).toFloat()
+                    val live = age <= MAX_MS && ripple.set(b.x, b.y, bounds.centerX(), bounds.centerY(), bounds.width(), bounds.height(),
+                        hypot(bounds.width() / 2f, bounds.height() / 2f), withAlpha(ink, RIPPLE * alpha), withAlpha(RippleSparkle.SPARKLE, alpha),
+                        age, since, (b.seed ushr 8 and 0x3fff).toFloat())
+                    if (!live) { spare += ripple; it.remove(); continue }
+                    if (!clipped) {
+                        saved = canvas.save()
+                        clip.rewind()
+                        if (radii != null) clip.addRoundRect(bounds, radii, Path.Direction.CW) else clip.addRoundRect(bounds, radius, radius, Path.Direction.CW)
+                        canvas.clipPath(clip)
+                        clipped = true
+                    }
+                    paint.color = Color.WHITE
+                    paint.shader = ripple.shader
+                    canvas.drawRect(bounds, paint)
+                    paint.shader = null
+                    continue
+                }
+            }
             // a press held for a long time settles to the wash alone
             val fade = if (b.releasedAt == 0L) 1f else 1f - ((now - b.releasedAt) / FADE_MS).coerceIn(0f, 1f)
             if (fade <= 0f || age > MAX_MS) { it.remove(); continue }
@@ -105,6 +135,8 @@ class TouchTexture(private val invalidate: () -> Unit) {
         const val SPARKLE_MS = 420f
         const val FADE_MS = 260f
         const val MAX_MS = 6_000f
+        /** How strong the system ripple's wash is, of the ink (the platform's highlight is about this). */
+        const val RIPPLE = 0.2f
         const val WASH = 0.13f
         const val SPARK = 0.9f
         private const val TWO_PI = 6.2831855f
