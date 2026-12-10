@@ -1156,7 +1156,8 @@ class GboardButtonService : AccessibilityService() {
             }
             animator = ValueAnimator.ofFloat(progress, target).apply {
                 duration = durationMs
-                interpolator = LinearInterpolator()
+                // coming in, the drawing eases itself (bloom, then settle); going out it gathers speed, as Material's emphasized exit does
+                interpolator = if (leaving) android.view.animation.PathInterpolator(0.3f, 0f, 0.8f, 0.15f) else LinearInterpolator()
                 addUpdateListener { progress = it.animatedValue as Float; view.invalidate() }
                 addListener(object : AnimatorListenerAdapter() {
                     override fun onAnimationEnd(animation: Animator) {

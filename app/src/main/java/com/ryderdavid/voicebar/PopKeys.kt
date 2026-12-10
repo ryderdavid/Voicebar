@@ -1868,7 +1868,13 @@ class PopKeys(private val host: Host) {
         try { drawKey(canvas, pal, al * (local * 1.8f).coerceIn(0f, 1f), k, down = false) } finally { canvas.restoreToCount(saved) }
     }
 
-    private fun backOut(x: Float): Float { val c1 = 1.70158f; val c3 = c1 + 1f; val y = x - 1f; return 1f + c3 * y * y * y + c1 * y * y }
+    /** A spring's way from 0 to 1 over x in 0..1: Material 3 Expressive's fast spatial spring (damping 0.6), one small overshoot, settled by the end. */
+    private fun backOut(x: Float): Float {
+        val t = x * 7.5f; val z = 0.6f; val wd = kotlin.math.sqrt(1f - z * z)
+        val raw = 1f - kotlin.math.exp(-z * t) * (kotlin.math.cos(wd * t) + z / wd * kotlin.math.sin(wd * t))
+        // the last of the ringing is blended out so it lands exactly on 1
+        return raw + (1f - raw) * (x * x * x)
+    }
 
     /** The resize grip: a wider pill in the command color, ⌃ and ⌄ either side of the height. */
     private fun drawGrip(canvas: Canvas, pal: Palette, al: Float) {

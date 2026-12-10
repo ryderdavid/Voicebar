@@ -115,14 +115,17 @@ private fun QuickKeyOrder(keys: List<QuickKey>, enabled: Boolean, onChange: (Lis
                 }
             }
             val lifted = i == dragging
+            // picked up and put down on a spring, not a snap
+            val lift by androidx.compose.animation.core.animateFloatAsState(if (lifted) 1f else 0f, ExpressiveMotion.fastSpatial(), label = "lift")
+            val tint by androidx.compose.animation.animateColorAsState(if (lifted) cs.secondaryContainer else cs.secondaryContainer.copy(alpha = 0f), ExpressiveMotion.effects(), label = "tint")
             val up = stringResource(R.string.quick_move_up, stringResource(k.label))
             val down = stringResource(R.string.quick_move_down, stringResource(k.label))
             Surface(
                 shape = RoundedCornerShape(16.dp),
-                color = if (lifted) cs.secondaryContainer else androidx.compose.ui.graphics.Color.Transparent,
-                shadowElevation = if (lifted) 6.dp else 0.dp,
+                color = tint,
+                shadowElevation = (6f * lift.coerceIn(0f, 1f)).dp,
                 modifier = Modifier.fillMaxWidth().height(ROW_DP).padding(horizontal = 8.dp)
-                    .graphicsLayer { translationY = if (lifted) offset else 0f; scaleX = if (lifted) 1.02f else 1f; scaleY = if (lifted) 1.02f else 1f }
+                    .graphicsLayer { translationY = if (lifted) offset else 0f; scaleX = 1f + 0.03f * lift; scaleY = 1f + 0.03f * lift }
                     .then(drag)
                     // the same moves without dragging, for a screen reader
                     .semantics {

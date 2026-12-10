@@ -94,7 +94,7 @@ fun VoiceprintRows(openPage: () -> Unit): List<@Composable () -> Unit> {
 
 sealed class Rec {
     data object Idle : Rec()
-    data class Listening(val seconds: Float) : Rec()
+    data class Listening(val seconds: Float, val level: Float = 0f) : Rec()
     data object Working : Rec()
     data class Done(val noisy: Boolean) : Rec()
     data object Short : Rec()
@@ -136,7 +136,7 @@ fun VoiceprintPage(onBack: () -> Unit) {
             override fun record() {
                 if (!micOk) { rec = Rec.Problem(R.string.vp_need_mic); return }
                 host.stopCheck(); check = null
-                host.record(onProgress = { rec = Rec.Listening(it) }, onWorking = { rec = Rec.Working }) { result ->
+                host.record(onProgress = { s, l -> rec = Rec.Listening(s, l) }, onWorking = { rec = Rec.Working }) { result ->
                     rec = result; has = Voiceprint.has(context)
                 }
             }
@@ -163,7 +163,7 @@ private class Host(private val context: android.content.Context) {
 
     private fun worker() = work ?: Executors.newSingleThreadExecutor().also { work = it }
 
-    fun record(onProgress: (Float) -> Unit, onWorking: () -> Unit, onDone: (Rec) -> Unit) {
+    fun record(onProgress: (Float, Float) -> Unit, onWorking: () -> Unit, onDone: (Rec) -> Unit) {
         stopAll()
         val w = worker()
         var speech: SileroSpeechTest? = null
@@ -173,6 +173,7 @@ private class Host(private val context: android.content.Context) {
             en = Enrollment(speech!!, embed = { Voiceprint.Engine.embed(context, it) })
         }
         var done = false
+        val loud = java.util.concurrent.atomic.AtomicReference(0f)
         // the raw audio too, kept as the voice sample (voicebar-332)
         val raw = java.io.ByteArrayOutputStream()
         val finish = {
@@ -202,13 +203,13 @@ private class Host(private val context: android.content.Context) {
                     if (raw.size() < com.ryderdavid.voicebar.voice.VoiceReference.MAX_SECONDS * MicRecorder.SAMPLE_RATE * 2) raw.write(pcm)
                     e.accept(com.ryderdavid.voicebar.voice.pcmToFloats(pcm))
                     val s = e.seconds
-                    main.post { if (!done) onProgress(s) }
+                    main.post { if (!done) onProgress(s, loud.get()) }
                     if (e.enough) finish()
                 }
-            }, onLevel = {})
+            }, onLevel = { loud.set(it) })
             if (!ok) { main.post { onDone(Rec.Problem(R.string.vp_need_mic)) }; done = true }
         }
-        onProgress(0f)
+        onProgress(0f, 0f)
     }
 
     fun stopRecording() { finishing?.invoke(); finishing = null }
@@ -304,14 +305,31 @@ private fun RecordCard(state: VoiceprintState, ready: Boolean, actions: Voicepri
         Text(stringResource(R.string.vp_record_help), style = MaterialTheme.typography.bodyMedium, color = cs.onSurfaceVariant)
         Spacer(Modifier.height(16.dp))
         val listening = rec is Rec.Listening
+        // while recording, the sentence to read now stands out; the ones already read fade back
+        val per = Voiceprint.ENROLL_SECONDS.toFloat() / Voiceprint.SENTENCES.size
+        val at = (rec as? Rec.Listening)?.let { (it.seconds / per).toInt().coerceAtMost(Voiceprint.SENTENCES.lastIndex) }
         Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-            Voiceprint.SENTENCES.forEach {
-                Text("“$it”", style = MaterialTheme.typography.bodyLarge, color = if (listening) cs.onSurface else cs.onSurfaceVariant)
+            Voiceprint.SENTENCES.forEachIndexed { i, line ->
+                val tone by androidx.compose.animation.animateColorAsState(
+                    when { at == null -> cs.onSurfaceVariant; i == at -> cs.onSurface; i < at -> cs.outline; else -> cs.onSurfaceVariant },
+                    ExpressiveMotion.effects(), label = "sentence")
+                Text("“$line”", style = MaterialTheme.typography.bodyLarge, color = tone,
+                    fontWeight = if (i == at) androidx.compose.ui.text.font.FontWeight.SemiBold else null)
             }
         }
         Spacer(Modifier.height(18.dp))
         when (rec) {
             is Rec.Listening -> {
+                // the microphone's level: proof it hears you, and a nudge when it barely does
+                val heard by androidx.compose.animation.core.animateFloatAsState(rec.level.coerceIn(0f, 1f), ExpressiveMotion.fastSpatial(), label = "level")
+                val bar = cs.tertiary; val rail = cs.surfaceContainerHighest
+                Canvas(Modifier.fillMaxWidth().height(6.dp)) {
+                    val r = CornerRadius(size.height / 2)
+                    drawRoundRect(rail, cornerRadius = r)
+                    val w = size.width * heard.coerceIn(0f, 1f)
+                    if (w > size.height) drawRoundRect(bar, topLeft = Offset((size.width - w) / 2, 0f), size = Size(w, size.height), cornerRadius = r)
+                }
+                Spacer(Modifier.height(10.dp))
                 LinearProgressIndicator(progress = { (rec.seconds / Voiceprint.ENROLL_SECONDS).coerceIn(0f, 1f) }, modifier = Modifier.fillMaxWidth())
                 Spacer(Modifier.height(8.dp))
                 Status(stringResource(R.string.vp_record_progress, rec.seconds.toInt(), Voiceprint.ENROLL_SECONDS), cs.primary)

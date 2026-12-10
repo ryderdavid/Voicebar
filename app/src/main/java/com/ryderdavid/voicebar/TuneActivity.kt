@@ -143,7 +143,13 @@ class TuneActivity : ComponentActivity() {
 }
 
 /** The conversation and its work, kept across a rotation. */
-class TuneSession(private val context: Context) {
+class TuneSession(
+    private val context: Context,
+    private val assistantUrl: String = "https://api.anthropic.com",
+    /** The recognizer for a spoken request; swapped in tests. */
+    private val recognizer: ((key: String, client: OkHttpClient) -> Transcriber)? = null,
+    private val microphone: (() -> com.ryderdavid.voicebar.voice.AudioSource)? = null,
+) {
     enum class State { PENDING, ACCEPTED, DECLINED, UNDONE }
 
     sealed class Msg {
@@ -190,7 +196,7 @@ class TuneSession(private val context: Context) {
             val inUse = store.activeValues()
             val evidence = if (Prefs.get(context).getBoolean(Prefs.TAP_LOG, true)) TapStats.read(File(context.filesDir, "taplog.jsonl")).evidence() else ""
             val situation = TuneAssistant.situation(store.get(store.activeId())?.name ?: "built-in", inUse, evidence)
-            val result = TuneAssistant.ask(client, key, turns, situation, inUse)
+            val result = TuneAssistant.ask(client, key, turns, situation, inUse, assistantUrl)
             if (result is TuneAssistant.Result.Ok) UsageLog.of(context).addClaude(TuneAssistant.MODEL, result.inputTokens, result.outputTokens)
             main.post {
                 if (closed) return@post
@@ -252,7 +258,7 @@ class TuneSession(private val context: Context) {
 
     // ---- speaking instead of typing
 
-    private var mic: MicRecorder? = null
+    private var mic: com.ryderdavid.voicebar.voice.AudioSource? = null
     private var transcriber: Transcriber? = null
     private var committed = ""
 
@@ -260,13 +266,13 @@ class TuneSession(private val context: Context) {
         if (listening || busy) return
         val key = Secrets.get(context, Secrets.ELEVENLABS) ?: return
         committed = ""; heard = ""
-        val t = ElevenLabsTranscriber(key, client, onAudio = { ms -> UsageLog.of(context).addAudio(ms) })
+        val t = recognizer?.invoke(key, client) ?: ElevenLabsTranscriber(key, client, onAudio = { ms -> UsageLog.of(context).addAudio(ms) })
         t.start(object : Transcriber.Listener {
             override fun onPartial(text: String) { main.post { if (listening) heard = join(committed, text) } }
             override fun onCommitted(text: String) { main.post { committed = join(committed, text); heard = committed } }
             override fun onError(message: String) { main.post { if (listening) { stopCapture(); messages += Msg.Problem(message) } } }
         })
-        val recorder = MicRecorder.forSettings(context)
+        val recorder = microphone?.invoke() ?: MicRecorder.forSettings(context)
         if (!recorder.start({ pcm -> t.send(pcm) }, { l -> main.post { level = l } })) {
             t.cancel(); messages += Msg.Problem(context.getString(R.string.tune_mic_busy)); return
         }

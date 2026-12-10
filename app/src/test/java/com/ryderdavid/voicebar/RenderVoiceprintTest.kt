@@ -54,7 +54,7 @@ class RenderVoiceprintTest {
         val frames = listOf(
             "1-fresh" to VoiceprintState(),
             "2-downloading" to VoiceprintState(model = ModelPack.State.Downloading(11_000_000, 26_485_263)),
-            "3-recording" to VoiceprintState(model = ModelPack.State.Ready, rec = Rec.Listening(12.4f)),
+            "3-recording" to VoiceprintState(model = ModelPack.State.Ready, rec = Rec.Listening(12.4f, 0.55f)),
             "4-saved-me" to VoiceprintState(model = ModelPack.State.Ready, hasPrint = true, rec = Rec.Done(false), check = Check(0.71f, true, 0.46f)),
             "5-check-other" to VoiceprintState(model = ModelPack.State.Ready, hasPrint = true, check = Check(0.18f, false, 0.46f)),
         )

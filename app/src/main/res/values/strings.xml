@@ -430,7 +430,7 @@
     <string name="vp_model_summary">%1$s · %2$d MB download, runs on the phone</string>
     <string name="vp_model_ready">Downloaded · nothing you say leaves the phone for this</string>
     <string name="vp_record_title">Record your voiceprint</string>
-    <string name="vp_record_help">Somewhere quiet, hold the phone as you usually do and read these aloud at your normal pace. Only you should be talking.</string>
+    <string name="vp_record_help">Somewhere quiet, with no TV or music on, hold the phone as you do when you dictate and read these aloud in your normal voice. Only you should be talking. It stops by itself after 20 seconds of speech, and you can record again any time.</string>
     <string name="vp_record_start">Start reading</string>
     <string name="vp_record_again">Record again</string>
     <string name="vp_record_stop">Stop</string>
