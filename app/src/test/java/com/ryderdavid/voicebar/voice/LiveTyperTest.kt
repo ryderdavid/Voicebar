@@ -64,6 +64,25 @@ class LiveTyperTest {
         assertEquals(field.text.length, field.cursor)
     }
 
+    @Test fun aBoxThatRestartsButKeepsOurWordsStaysOneDraft() {
+        typer.begin()
+        typer.live("lots of problems"); report()
+        field.appFinishesDraft() // the restart drops the draft region, the words stay
+        assertTrue(typer.readopt())
+        assertEquals(" lots of problems", field.draft)
+        typer.live("lots of problems with the UI"); report()
+        typer.result("Lots of problems with the UI.")
+        assertEquals("Hi there Lots of problems with the UI.", field.toString())
+    }
+
+    @Test fun aRestartThatChangedTheWordsIsNotReadopted() {
+        typer.begin()
+        typer.live("lots of problems"); report()
+        field.appFinishesDraft()
+        field.typeByUser("!")
+        assertFalse(typer.readopt())
+    }
+
     @Test fun noLeadingSpaceAfterWhitespaceOrAtTheStart() {
         val empty = FakeField("")
         val t = LiveTyper({ empty })

@@ -3080,6 +3080,7 @@ class VoicebarService : InputMethodService(), Bar.Listener {
             if (fieldKey != key || !dictation.dictating) return@post
             if (sentByApp()) return@post
             if (liveTyper.typedWords() == 0) return@post
+            if (liveTyper.readopt()) { AppLog.log("dictation", "the box restarted mid-dictation and kept our words: carrying on as one piece"); return@post }
             AppLog.log("dictation", "the box restarted mid-dictation with text in it: what's typed stays, later words follow")
             // not keyDuringDictation: that counts as the user touching the bar (the auto-listen guard)
             liveTyper.interrupt(newSegment = dictation.markBoundary(liveTyper.typedWords()))

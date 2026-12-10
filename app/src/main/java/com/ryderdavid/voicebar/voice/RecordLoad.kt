@@ -24,8 +24,10 @@ object RecordLoad {
             var lastCpu = Process.getElapsedCpuTime()
             var lastAt = SystemClock.elapsedRealtime()
             var lastF = faults()
-            while (active()) {
+            // the first check comes after a reading: the caller starts this a moment before it counts as listening
+            while (true) {
                 Thread.sleep(2000)
+                if (!active()) break
                 val cpu = Process.getElapsedCpuTime(); val at = SystemClock.elapsedRealtime()
                 val f = faults()
                 val pct = (cpu - lastCpu) * 100 / (at - lastAt).coerceAtLeast(1)

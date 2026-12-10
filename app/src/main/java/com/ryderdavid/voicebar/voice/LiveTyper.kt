@@ -111,6 +111,23 @@ class LiveTyper(
         }
     }
 
+    /**
+     * The box restarted its connection but kept our words (some apps restart on every change): the
+     * draft is taken back as a draft, so the dictation goes on as one piece instead of splitting
+     * here. False when the words before the cursor aren't ours any more.
+     */
+    fun readopt(): Boolean {
+        if (!active || frozen || shown.isEmpty()) return false
+        val f = field() ?: return false
+        if (f.textBefore(shown.length)?.toString() != shown) return false
+        f.beginBatch()
+        f.deleteBefore(shown.length)
+        f.setComposing(shown)
+        f.endBatch()
+        confirmed = false
+        return true
+    }
+
     /** The finished (possibly polished) text replaces the raw words. */
     fun result(text: String) {
         val f = field() ?: return reset()
