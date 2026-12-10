@@ -62,8 +62,10 @@ class Segmenter(
         }
         sincePreview += samples.size
         drain()
-        // a preview, spaced out by at least twice what the last one took (slow phones preview less often)
-        val gap = maxOf(previewEveryMs, lastPreviewCost * 2) * sampleRate / 1000
+        // a preview, spaced out by at least four times what the last one took: each preview re-reads the
+        // whole stretch, so a long one costs more, and previews then come less often (at most a fifth of
+        // the time goes to them; at twice the cost, a long dictation kept several cores busy)
+        val gap = maxOf(previewEveryMs, lastPreviewCost * PREVIEW_COST_SPACING) * sampleRate / 1000
         if (gate.speaking && currentSamples > 0 && sincePreview >= gap) {
             sincePreview = 0
             val t = now()
@@ -99,6 +101,10 @@ class Segmenter(
     }
 
     private fun add(s: FloatArray) { current += s; currentSamples += s.size }
+
+    companion object {
+        const val PREVIEW_COST_SPACING = 4L
+    }
 
     private fun reset() {
         current.clear(); currentSamples = 0; sincePreview = 0; shown = ""

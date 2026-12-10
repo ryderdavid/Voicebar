@@ -47,7 +47,7 @@ class SegmenterTest {
         val partials = ArrayList<String>()
         val seg = Segmenter(gate, decode = { s -> t += 1000; "${s.size}" }, onPartial = { partials += it }, onCommitted = {}, now = { t })
         repeat(30) { seg.accept(audio(0.5f)) }                // 3 s, previews cost 1 s each
-        assertTrue(partials.size <= 2, "spaced by twice the cost: ${partials.size}")
+        assertTrue(partials.size <= 2, "spaced by four times the cost: ${partials.size}")
     }
 
     @Test fun commitAlwaysReports() {

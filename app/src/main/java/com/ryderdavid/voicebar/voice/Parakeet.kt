@@ -75,7 +75,9 @@ object Parakeet {
             rec ?: run {
                 com.ryderdavid.voicebar.NativeHeapLog.event("parakeet.load.begin")
                 val d = dir(context)
-                val threads = Runtime.getRuntime().availableProcessors().coerceIn(2, 4)
+                // two threads: four made each decode only a little quicker, and the extra threads' busy-waiting
+                // showed up as several cores in use for the whole of a long dictation
+                val threads = 2
                 OfflineRecognizer(null, OfflineRecognizerConfig(
                     featConfig = FeatureConfig(sampleRate = 16000, featureDim = 80),
                     modelConfig = OfflineModelConfig(
