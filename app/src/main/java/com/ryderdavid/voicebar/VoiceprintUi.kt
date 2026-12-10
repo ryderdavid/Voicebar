@@ -154,7 +154,7 @@ fun VoiceprintPage(onBack: () -> Unit) {
             override fun stopRecording() = host.stopRecording()
             override fun check() {
                 if (!micOk) { rec = Rec.Problem(R.string.vp_need_mic); return }
-                val th = Voiceprint.threshold(Voiceprint.strength(context))
+                val th = com.ryderdavid.voicebar.tuning.T.listenVoiceMatch.v
                 check = Check(threshold = th)
                 host.check(th) { s, me -> check = Check(s, if (s == null) null else me, th) }
             }

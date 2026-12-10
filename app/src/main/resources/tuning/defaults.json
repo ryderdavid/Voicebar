@@ -1138,6 +1138,16 @@
    "help": "After a text box opens, how long auto-listen waits for speech before giving up."
   },
   {
+   "id": "listen.voice_match",
+   "area": "listen",
+   "type": "number",
+   "default": 0.46,
+   "min": 0.25,
+   "max": 0.65,
+   "label": "How alike a voice must sound to yours",
+   "help": "Only my voice: how closely speech must match your voiceprint to be kept. Lower: less of your own voice is cut off, more of other voices get through. Higher: stricter."
+  },
+  {
    "id": "listen.voice_leeway",
    "area": "listen",
    "type": "number",

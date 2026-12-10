@@ -187,7 +187,7 @@ class VoiceFilterTranscriber(private val context: Context, private val inner: Tr
                 Voiceprint.Engine.embed(context, FloatArray(8000)) // loads the model now, not on the first word
                 val v = SileroSpeechTest(context).also { vad = it }
                 // no voiceprint: the first voice at the phone is the one kept, judged with a little leeway
-                val threshold = Voiceprint.threshold(Voiceprint.strength(context)) - if (print == null) VoiceGate.FIRST_VOICE_EASE else 0f
+                val threshold = com.ryderdavid.voicebar.tuning.T.listenVoiceMatch.v - if (print == null) VoiceGate.FIRST_VOICE_EASE else 0f
                 val near = AutoListenGuard.nearThreshold(com.ryderdavid.voicebar.Prefs.get(context)
                     .getFloat(com.ryderdavid.voicebar.Prefs.NEAR_LEVEL, AutoListenGuard.DEFAULT_TYPICAL))
                 if (print == null) com.ryderdavid.voicebar.AppLog.log("filter", "only my voice: no voiceprint, keeping the first voice at the phone (level ${"%.2f".format(near)}+)")
@@ -279,7 +279,7 @@ class VoiceFilterTranscriber(private val context: Context, private val inner: Tr
             val voxlock = VoxLock.active(context)
             com.ryderdavid.voicebar.AppLog.log("filter", "recognizer ${if (t is ParakeetTranscriber) "Parakeet" else "ElevenLabs"}; " +
                 "children's voices ${if (children) "on (strength ${ChildVoices.strength(context)})" else "off"}; " +
-                "only my voice ${if (mine) "on (strength ${Voiceprint.strength(context)})" else "off"}; " +
+                "only my voice ${if (mine) "on (match ${com.ryderdavid.voicebar.tuning.T.listenVoiceMatch.v})" else "off"}; " +
                 "VoxLock ${if (voxlock) "on" else "off"}")
             return if (children || mine || voxlock) VoiceFilterTranscriber(context.applicationContext, t, firstVoice) else t
         }
