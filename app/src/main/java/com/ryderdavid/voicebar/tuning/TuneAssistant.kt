@@ -27,7 +27,7 @@ object TuneAssistant {
      */
     enum class Brain(val id: String, val label: String, val maker: String, val model: String, val secret: String, val url: String) {
         OPUS("opus", "Opus", "Claude", "claude-opus-5-5", com.ryderdavid.voicebar.voice.Secrets.ANTHROPIC, "https://api.anthropic.com/v1/messages"),
-        SOL("sol", "Sol", "OpenAI", "gpt-6.1-sol", com.ryderdavid.voicebar.voice.Secrets.OPENAI, "https://api.openai.com/v1/responses"),
+        SOL("sol", "Sol", "OpenAI", "gpt-6.2-sol", com.ryderdavid.voicebar.voice.Secrets.OPENAI, "https://api.openai.com/v1/responses"),
         NEON("neon", "Neon", "Gemini", "gemini-4-neon", com.ryderdavid.voicebar.voice.Secrets.GEMINI, "https://generativelanguage.googleapis.com/v1beta/interactions");
 
         companion object {

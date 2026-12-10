@@ -98,7 +98,7 @@ class TuneAssistantTest {
             val sol = server.takeRequest()
             assertEquals("/sol", sol.path); assertEquals("Bearer ko", sol.getHeader("Authorization"))
             val body = JSONObject(sol.body.readUtf8())
-            assertEquals("gpt-6.1-sol", body.getString("model"))
+            assertEquals("gpt-6.2-sol", body.getString("model"))
             assertEquals("high", body.getJSONObject("reasoning").getString("effort"))
             val format = body.getJSONObject("text").getJSONObject("format")
             assertEquals("json_schema", format.getString("type")); assertTrue(format.getBoolean("strict"))
