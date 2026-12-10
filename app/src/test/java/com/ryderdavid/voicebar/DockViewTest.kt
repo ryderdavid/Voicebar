@@ -594,15 +594,16 @@ class DockViewTest {
         assertEquals(listOf("start"), talk)
     }
 
-    @Test fun pushToTalkSlidLeftStillCancels() {
+    @Test fun pushToTalkDoesNotSlideThePill() {
         val v = at(DockView.Act.MIC)
         touch(MotionEvent.ACTION_DOWN, v); idle(500)
         relayout()
         val p = at(DockView.Act.MIC)
         val to = PointF(p.x - dock.testSwipeMark() - 20 * d, p.y)
         touch(MotionEvent.ACTION_MOVE, to); idle(SWIPE_HOLD_MS + 50)
+        assertTrue(dock.testTalking, "a wandering finger doesn't cancel")
         touch(MotionEvent.ACTION_UP, to); idle(20)
-        assertEquals(listOf("start", "cancel"), talk)
+        assertEquals(listOf("start", "polish", "send"), talk, "letting go still sends")
     }
 
     @Test fun theScreenStaysOnWhileListening() {

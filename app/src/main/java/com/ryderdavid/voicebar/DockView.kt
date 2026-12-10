@@ -3369,6 +3369,8 @@ class DockView(context: Context, attrs: AttributeSet?) : View(context, attrs), K
             invalidate()
             return
         }
+        // push to talk: the finger is only holding; it doesn't slide the pill
+        if (pushToTalk) return
         // upright, the round mic stretches instead: up to send, down to cancel
         if (p.act == Act.MIC && talking && vert && p.id == "voice") {
             if (!swiping && abs(y - downY) > dp(SLIDE_START_DP)) swiping = true
@@ -3805,7 +3807,7 @@ class DockView(context: Context, attrs: AttributeSet?) : View(context, attrs), K
         val s = 0.35f + 0.65f * (own / a.full).coerceAtMost(1f)
         val down = pressed?.id == a.id
         // pressed: it widens and rounds, sprung (Material 3 Expressive); the voice pill swiping doesn't
-        val p = pressSpring(a.id, down && !(a.act == Act.MIC && swiping), now)
+        val p = pressSpring(a.id, down && !(a.act == Act.MIC && (swiping || pushToTalk)), now)
         canvas.scale(s * (1f + PRESS_WIDEN * p), s * (1f + PRESS_LIFT * p), r.centerX(), r.centerY())
         shape = groupShape(a.id, r, p)
         when (a.act) {
@@ -4024,7 +4026,7 @@ class DockView(context: Context, attrs: AttributeSet?) : View(context, attrs), K
 
     private fun drawVoicePill(canvas: Canvas, r: RectF, rad: Float, al: Float, now: Long, down: Boolean) {
         val sw = swipeOffset(now)
-        if (sw == 0f) { drawVoicePillBody(canvas, r, rad, al, now, down && !swiping); return }
+        if (sw == 0f) { drawVoicePillBody(canvas, r, rad, al, now, down && !swiping && !pushToTalk); return }
         // sliding: the pill squeezes away from the finger's side, uncovering where it's headed;
         // past the mark it says what letting go will do
         drawSwipeTrack(canvas, r, rad, al, sw)
