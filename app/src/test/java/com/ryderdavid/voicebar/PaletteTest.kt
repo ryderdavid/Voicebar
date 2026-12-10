@@ -97,6 +97,30 @@ class PaletteTest {
         for (h in 0 until 360 step 7) readable(Palette.seeded(Palette.Lab.color(92.0, 14.0, Math.toRadians(h.toDouble())), theme, snap = true))
     }
 
+    @Test fun aWarmSnapInDarkModeKeepsTheDeepKeysCharcoalNotBrown() {
+        fun lch(c: Int) = DoubleArray(3).also { ColorUtils.colorToLAB(c, it) }.let { Triple(it[0], Math.hypot(it[1], it[2]), (Math.toDegrees(Math.atan2(it[2], it[1])) + 360) % 360) }
+        // a dark app (follow the app's light or dark) with an orange-gold icon accent: the case that went olive
+        for (accent in intArrayOf(0xFFFF9F1C.toInt(), 0xFFD87654.toInt(), 0xFFE0B040.toInt())) {
+            val seeded = Palette.seeded(0xFF202125.toInt(), theme, followApp = true, accentSeed = accent, snap = true)
+            assertTrue(seeded.dark && seeded.neutralDark)
+            readable(seeded)
+            val keys = Palette.keyboardPalette(seeded)
+            readable(keys)
+            for ((name, c) in listOf("keys" to keys.bloomKey, "function keys" to keys.diagonal, "notes" to keys.center,
+                    "bar keys" to seeded.bloomKey, "bar function keys" to seeded.diagonal, "bar letters" to seeded.letters, "bar notes" to seeded.center)) {
+                assertTrue(lch(c).second <= Palette.NEUTRAL_DARK_CHROMA + 1.0, "$name stay near-neutral, not brown: " + String.format("#%06X", c and 0xFFFFFF))
+            }
+            // the strong key still carries the warm hue, light
+            val (l, ch, h) = lch(keys.pressed)
+            assertTrue(l > 70 && ch > 15 && Palette.warmHue(Math.toRadians(h)), "↵ stays a light warm color")
+        }
+        // a cool snap in dark mode keeps its tinted keys, and a warm snap in light mode its cream ones
+        assertFalse(Palette.seeded(0xFF202125.toInt(), theme, followApp = true, accentSeed = 0xFF3D7BE0.toInt(), snap = true).neutralDark)
+        assertFalse(Palette.seeded(0xFFF2F2F4.toInt(), theme, followApp = true, accentSeed = 0xFFFF9F1C.toInt(), snap = true).neutralDark)
+        // and without snapping nothing changes
+        assertFalse(Palette.seeded(0xFF202125.toInt(), theme, followApp = true, accentSeed = 0xFFFF9F1C.toInt()).neutralDark)
+    }
+
     @Test fun snapHueRoundsToTheNearestPleasantHue() {
         assertEquals(55.0, Math.toDegrees(Palette.snapHue(Math.toRadians(62.0))), 0.01)
         assertEquals(345.0, Math.toDegrees(Palette.snapHue(Math.toRadians(2.0))), 0.01)
