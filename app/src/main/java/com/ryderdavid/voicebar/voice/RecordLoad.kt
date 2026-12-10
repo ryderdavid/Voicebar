@@ -19,7 +19,8 @@ object RecordLoad {
     }.getOrNull()
 
     fun watch(label: String, active: () -> Boolean) {
-        val t0 = SystemClock.elapsedRealtime()
+        // off a phone (a plain JVM test) there's no clock to read and nothing worth logging
+        val t0 = runCatching { SystemClock.elapsedRealtime() }.getOrNull() ?: return
         Thread({
             var lastCpu = Process.getElapsedCpuTime()
             var lastAt = SystemClock.elapsedRealtime()
