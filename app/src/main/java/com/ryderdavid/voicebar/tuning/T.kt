@@ -114,6 +114,7 @@ object T {
     @JvmField val listenLoudForMs = Tuning.whole("listen.loud_for_ms")
     @JvmField val listenDipMs = Tuning.whole("listen.dip_ms")
     @JvmField val listenStartWindowMs = Tuning.whole("listen.start_window_ms")
+    @JvmField val listenVoiceMatch = Tuning.num("listen.voice_match")
     @JvmField val listenVoiceLeeway = Tuning.num("listen.voice_leeway")
     @JvmField val listenFirstVoiceEase = Tuning.num("listen.first_voice_ease")
     @JvmField val listenLearnSeconds = Tuning.num("listen.learn_seconds")
