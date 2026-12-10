@@ -44,6 +44,8 @@ object Prefs {
     const val DEFAULT_TOUCH_TEXTURE = true
     /** The same on the tap keyboard's keys. Off unless asked for: it redraws the keyboard for half a second after each tap. */
     const val TOUCH_TEXTURE_KEYS = "touch_texture_keys"
+    /** The thinking model the tuning assistant asks first: "opus", "sol" or "neon". */
+    const val TUNE_MODEL = "tune_model"
     const val DEFAULT_TOUCH_TEXTURE_KEYS = false
     const val GOOGLE_FONT = "google_font"
     const val DEFAULT_GOOGLE_FONT = false

@@ -25,7 +25,7 @@
     <string name="tune_undone">Undone. The version before is back in use.</string>
     <string name="tune_show_details">Show the numbers</string>
     <string name="tune_hide_details">Hide the numbers</string>
-    <string name="tune_no_key">The tuning assistant uses Claude to work out what to change. Add a Claude key to use it.</string>
+    <string name="tune_no_key">The tuning assistant uses a thinking model (Claude Opus, OpenAI Sol or Gemini Neon) to work out what to change. Add a key for any of them to use it.</string>
     <string name="tune_open_keys">Add a key</string>
     <string name="tune_mic_busy">The microphone is in use. Type it instead, or try again.</string>
 
@@ -87,4 +87,8 @@
     <string name="touch_texture_keys_summary">Off, a key\'s press is drawn once and stays light on the battery. On, the keyboard redraws for a moment after each tap.</string>
     <string name="tuning_noticed_forget">Forget these taps</string>
     <string name="tuning_noticed_forget_summary">Deletes the record of where your taps landed. Your tuning versions stay.</string>
+    <string name="tune_answered_by">%1$s answered: %2$s couldn\'t be reached</string>
+    <string name="tuning_model_title">Thinking model</string>
+    <string name="tuning_model_summary">Asked first. If it can\'t answer, the others you have a key for are tried in turn.</string>
+    <string name="tuning_model_no_key">%1$s · no key</string>
 </resources>

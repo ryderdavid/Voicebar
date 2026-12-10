@@ -21,6 +21,9 @@ object Pricing {
     private val claude = listOf(
         // OpenAI, for cleanup with GPT-6 Luna
         "gpt-6-luna" to TokenPrice(0.10, 0.50),
+        // the tuning assistant's other thinking models (list prices; thinking is billed as output)
+        "gpt-6.1-sol" to TokenPrice(2.0, 10.0),
+        "gemini-4-neon" to TokenPrice(3.0, 15.0),
         // Google, for cleanup with Gemini 3.5 Flash-Lite (output includes its thinking)
         "gemini-3.5-flash-lite" to TokenPrice(0.30, 2.50),
         // OpenRouter's suggested models (OpenRouter's list prices; a provider may charge a little differently)

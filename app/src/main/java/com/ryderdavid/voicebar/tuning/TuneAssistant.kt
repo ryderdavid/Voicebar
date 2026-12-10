@@ -20,6 +20,22 @@ object TuneAssistant {
     /** Decisions about someone's keyboard deserve the careful model; a turn is a few cents. */
     const val MODEL = "claude-opus-5-5"
     const val EFFORT = "high"
+
+    /**
+     * The thinking models that can answer. Whichever the person picks goes first; the others they
+     * have a key for stand behind it, so one service being down doesn't stop the tuning.
+     */
+    enum class Brain(val id: String, val label: String, val maker: String, val model: String, val secret: String, val url: String) {
+        OPUS("opus", "Opus", "Claude", "claude-opus-5-5", com.ryderdavid.voicebar.voice.Secrets.ANTHROPIC, "https://api.anthropic.com/v1/messages"),
+        SOL("sol", "Sol", "OpenAI", "gpt-6.1-sol", com.ryderdavid.voicebar.voice.Secrets.OPENAI, "https://api.openai.com/v1/responses"),
+        NEON("neon", "Neon", "Gemini", "gemini-4-neon", com.ryderdavid.voicebar.voice.Secrets.GEMINI, "https://generativelanguage.googleapis.com/v1beta/interactions");
+
+        companion object {
+            fun of(id: String?) = entries.firstOrNull { it.id == id } ?: OPUS
+            /** [first], then the rest in their usual order. */
+            fun order(first: Brain) = listOf(first) + entries.filter { it != first }
+        }
+    }
     const val MAX_TOKENS = 16000
 
     data class Change(val id: String, val value: Any, val note: String)
@@ -36,9 +52,11 @@ object TuneAssistant {
     data class Turn(val fromUser: Boolean, val text: String)
 
     sealed class Result {
-        data class Ok(val reply: Reply, val inputTokens: Long, val outputTokens: Long) : Result()
+        /** [instead]: the model asked first, when it couldn't answer and [brain] did. */
+        data class Ok(val reply: Reply, val inputTokens: Long, val outputTokens: Long, val brain: Brain = Brain.OPUS, val instead: Brain? = null) : Result()
         /** [detail] is for the log, never shown: how the answer ended and how it began. */
-        data class Failed(val message: String, val detail: String = "", val retry: Boolean = false) : Result()
+        /** [declined]: the model chose not to answer, so asking another one is not the fix. */
+        data class Failed(val message: String, val detail: String = "", val retry: Boolean = false, val declined: Boolean = false) : Result()
     }
 
     val SYSTEM = """
@@ -167,7 +185,12 @@ object TuneAssistant {
         val content = root.optJSONArray("content") ?: return null
         val text = (0 until content.length()).map { content.getJSONObject(it) }
             .filter { it.optString("type") == "text" }.joinToString("") { it.optString("text") }
-        val answer = runCatching { JSONObject(text) }.getOrNull() ?: return null
+        return read(text, inUse)
+    }
+
+    /** The answer itself (the JSON every model is asked for), whichever service it came from. */
+    fun read(text: String, inUse: Map<String, Any>): Reply? {
+        val answer = runCatching { JSONObject(text.trim().removePrefix("```json").removePrefix("```").removeSuffix("```").trim()) }.getOrNull() ?: return null
         val reply = answer.optString("reply").trim().ifBlank { return null }
         val raw = answer.optJSONArray("changes") ?: JSONArray()
         val changes = (0 until raw.length()).mapNotNull { i ->
@@ -182,44 +205,145 @@ object TuneAssistant {
         return Reply(reply, proposal)
     }
 
-    /** Asks the model. Blocking: call it off the main thread. */
-    fun ask(client: OkHttpClient, apiKey: String, turns: List<Turn>, situation: String, inUse: Map<String, Any>, baseUrl: String = "https://api.anthropic.com"): Result {
-        val first = askOnce(client, apiKey, turns, situation, inUse, baseUrl)
-        // an answer that came back whole but unreadable is rare and random: one more try
-        return if (first is Result.Failed && first.retry) askOnce(client, apiKey, turns, situation, inUse, baseUrl) else first
+    private fun conversation(turns: List<Turn>, situation: String): List<Pair<Boolean, String>> {
+        val out = ArrayList<Pair<Boolean, String>>()
+        turns.forEachIndexed { i, t ->
+            val text = if (i == turns.lastIndex && t.fromUser) situation + "\n" + t.text else t.text
+            val last = out.lastOrNull()
+            if (last != null && last.first == t.fromUser) out[out.lastIndex] = last.first to last.second + "\n\n" + text else out += t.fromUser to text
+        }
+        return out
     }
 
-    private fun askOnce(client: OkHttpClient, apiKey: String, turns: List<Turn>, situation: String, inUse: Map<String, Any>, baseUrl: String): Result {
-        val request = Request.Builder()
-            .url("$baseUrl/v1/messages")
-            .header("x-api-key", apiKey)
-            .header("anthropic-version", "2023-06-01")
-            .post(body(turns, situation).toRequestBody("application/json".toMediaType()))
-            .build()
+    /** The same request for OpenAI's Responses API (Sol): high reasoning, the answer held to the schema. */
+    fun solBody(turns: List<Turn>, situation: String): String {
+        val input = JSONArray()
+            .put(JSONObject().put("role", "system").put("content", SYSTEM))
+            .put(JSONObject().put("role", "system").put("content", "The settings you can change:\n" + catalog()))
+        for ((user, text) in conversation(turns, situation)) input.put(JSONObject().put("role", if (user) "user" else "assistant").put("content", text))
+        return JSONObject()
+            .put("model", Brain.SOL.model)
+            .put("input", input)
+            .put("reasoning", JSONObject().put("effort", EFFORT))
+            .put("text", JSONObject().put("format", JSONObject().put("type", "json_schema").put("name", "tuning_reply").put("strict", true).put("schema", SCHEMA)))
+            .put("max_output_tokens", MAX_TOKENS)
+            .put("store", false)
+            .toString()
+    }
+
+    /** The same request for Google's Interactions API (Neon): high thinking, the answer held to the schema. */
+    fun neonBody(turns: List<Turn>, situation: String): String {
+        val said = conversation(turns, situation)
+        // one text: the earlier turns as a transcript, then the newest message
+        val input = if (said.size == 1) said[0].second else buildString {
+            append("The conversation so far:\n")
+            for ((user, text) in said.dropLast(1)) append(if (user) "Person: " else "You: ").append(text).append("\n\n")
+            append("Their newest message:\n").append(said.last().second)
+        }
+        return JSONObject()
+            .put("model", Brain.NEON.model)
+            .put("system_instruction", SYSTEM + "\n\nThe settings you can change:\n" + catalog())
+            .put("input", input)
+            .put("response_format", JSONObject().put("type", "text").put("mime_type", "application/json").put("schema", SCHEMA))
+            .put("generation_config", JSONObject().put("thinking_level", EFFORT).put("max_output_tokens", MAX_TOKENS))
+            .put("store", false)
+            .toString()
+    }
+
+    private class Read(val text: String?, val ended: String?, val input: Long, val output: Long)
+
+    private fun readClaude(body: String): Read {
+        val root = runCatching { JSONObject(body) }.getOrNull() ?: return Read(null, null, 0, 0)
+        val usage = root.optJSONObject("usage")
+        val input = usage?.let { it.optLong("input_tokens") + it.optLong("cache_creation_input_tokens") + it.optLong("cache_read_input_tokens") } ?: 0L
+        val stop = root.optString("stop_reason")
+        val content = root.optJSONArray("content")
+        val text = if (content == null || stop !in setOf("end_turn", "stop_sequence")) null else (0 until content.length()).map { content.getJSONObject(it) }
+            .filter { it.optString("type") == "text" }.joinToString("") { it.optString("text") }
+        return Read(text, when (stop) { "refusal" -> "declined"; "max_tokens" -> "cut"; else -> stop }, input, usage?.optLong("output_tokens") ?: 0L)
+    }
+
+    private fun readSol(body: String): Read {
+        val root = runCatching { JSONObject(body) }.getOrNull() ?: return Read(null, null, 0, 0)
+        val usage = root.optJSONObject("usage")
+        val sb = StringBuilder(); var declined = false
+        val output = root.optJSONArray("output") ?: JSONArray()
+        for (i in 0 until output.length()) {
+            val item = output.optJSONObject(i) ?: continue
+            if (item.optString("type") != "message") continue
+            val content = item.optJSONArray("content") ?: continue
+            for (j in 0 until content.length()) {
+                val c = content.optJSONObject(j) ?: continue
+                when (c.optString("type")) { "output_text" -> sb.append(c.optString("text")); "refusal" -> declined = true }
+            }
+        }
+        val status = root.optString("status")
+        val ended = when {
+            declined -> "declined"
+            status == "incomplete" -> if (root.optJSONObject("incomplete_details")?.optString("reason") == "max_output_tokens") "cut" else "incomplete"
+            else -> status
+        }
+        return Read(sb.toString().takeIf { status == "completed" && !declined && it.isNotBlank() }, ended, usage?.optLong("input_tokens") ?: 0L, usage?.optLong("output_tokens") ?: 0L)
+    }
+
+    private fun readNeon(body: String): Read {
+        val g = com.ryderdavid.voicebar.voice.GeminiRequest
+        val usage = g.usage(body)
+        val status = g.status(body)
+        return Read(g.text(body)?.takeIf { status == "completed" }, if (status == "incomplete") "cut" else status, usage?.first ?: 0L, usage?.second ?: 0L)
+    }
+
+    /**
+     * Asks [keys]' models in order (the person's pick first) until one answers. A model that declines
+     * ends it: another would only be asked the same thing. Blocking: call it off the main thread.
+     * [urls] replaces a service's address (tests).
+     */
+    fun ask(client: OkHttpClient, keys: List<Pair<Brain, String>>, turns: List<Turn>, situation: String, inUse: Map<String, Any>, urls: Map<Brain, String> = emptyMap()): Result {
+        var firstFailure: Result.Failed? = null
+        for ((brain, key) in keys) {
+            var result = askBrain(client, brain, key, turns, situation, inUse, urls[brain] ?: brain.url)
+            // an answer that came back whole but unreadable is rare and random: one more try
+            if (result is Result.Failed && result.retry) result = askBrain(client, brain, key, turns, situation, inUse, urls[brain] ?: brain.url)
+            when (result) {
+                is Result.Ok -> return result.copy(instead = keys.first().first.takeIf { it != brain })
+                is Result.Failed -> { if (firstFailure == null) firstFailure = result; if (result.declined) break }
+            }
+        }
+        return firstFailure ?: Result.Failed("Add a key for Claude, OpenAI or Gemini to use the tuning assistant.")
+    }
+
+    private fun askBrain(client: OkHttpClient, brain: Brain, key: String, turns: List<Turn>, situation: String, inUse: Map<String, Any>, url: String): Result {
+        val json = "application/json".toMediaType()
+        val request = when (brain) {
+            Brain.OPUS -> Request.Builder().url(url).header("x-api-key", key).header("anthropic-version", "2023-06-01").post(body(turns, situation).toRequestBody(json))
+            Brain.SOL -> Request.Builder().url(url).header("Authorization", "Bearer $key").post(solBody(turns, situation).toRequestBody(json))
+            Brain.NEON -> Request.Builder().url(url).header("x-goog-api-key", key).post(neonBody(turns, situation).toRequestBody(json))
+        }.build()
+        val who = "${brain.maker} ${brain.label}"
         return runCatching {
             client.newCall(request).execute().use { response ->
                 val text = response.body?.string().orEmpty()
-                val usage = runCatching { JSONObject(text).optJSONObject("usage") }.getOrNull()
-                val input = usage?.let { it.optLong("input_tokens") + it.optLong("cache_creation_input_tokens") + it.optLong("cache_read_input_tokens") } ?: 0L
-                val output = usage?.optLong("output_tokens") ?: 0L
                 if (!response.isSuccessful) {
                     val why = runCatching { JSONObject(text).getJSONObject("error").getString("message") }.getOrNull()
                     return@use Result.Failed(when (response.code) {
-                        401, 403 -> "The Claude key was refused. Check it in Settings, under Keys."
-                        429 -> "Claude is busy or the key is out of credit. Try again in a moment."
-                        else -> "Claude answered ${response.code}" + (why?.let { ": $it" } ?: "")
-                    })
+                        401, 403 -> "The ${brain.maker} key was refused. Check it in Settings, under Keys."
+                        429 -> "$who is busy or the key is out of credit. Try again in a moment."
+                        else -> "$who answered ${response.code}" + (why?.let { ": $it" } ?: "")
+                    }, "${brain.id} http ${response.code}")
                 }
-                val reply = parse(text, inUse) ?: run {
-                    val stop = runCatching { JSONObject(text).optString("stop_reason") }.getOrNull()
-                    return@use Result.Failed(when (stop) {
-                        "refusal" -> "Claude declined to answer that. Try describing the typing problem another way."
-                        "max_tokens" -> "The answer was cut short. Try again, or say it more briefly."
-                        else -> "The answer couldn't be read. Try again."
-                    }, "stop_reason=$stop, $output tokens out, body starts: " + text.take(600), retry = stop != "refusal" && stop != "max_tokens")
-                }
-                Result.Ok(reply, input, output)
+                val read = when (brain) { Brain.OPUS -> readClaude(text); Brain.SOL -> readSol(text); Brain.NEON -> readNeon(text) }
+                val reply = read.text?.let { read(it, inUse) } ?: return@use Result.Failed(when (read.ended) {
+                    "declined" -> "$who declined to answer that. Try describing the typing problem another way."
+                    "cut" -> "The answer was cut short. Try again, or say it more briefly."
+                    else -> "The answer couldn't be read. Try again."
+                }, "${brain.id} ended=${read.ended}, ${read.output} tokens out, body starts: " + text.take(600),
+                    retry = read.ended != "declined" && read.ended != "cut", declined = read.ended == "declined")
+                Result.Ok(reply, read.input, read.output, brain)
             }
-        }.getOrElse { Result.Failed(if (it is java.io.InterruptedIOException) "That took too long. Check the connection and try again." else "Couldn't reach Claude: ${it.message ?: it.javaClass.simpleName}") }
+        }.getOrElse { Result.Failed(if (it is java.io.InterruptedIOException) "That took too long. Check the connection and try again." else "Couldn't reach $who: ${it.message ?: it.javaClass.simpleName}", "${brain.id} ${it.javaClass.simpleName}") }
     }
+
+    /** Asks Opus alone. */
+    fun ask(client: OkHttpClient, apiKey: String, turns: List<Turn>, situation: String, inUse: Map<String, Any>, baseUrl: String = "https://api.anthropic.com"): Result =
+        ask(client, listOf(Brain.OPUS to apiKey), turns, situation, inUse, mapOf(Brain.OPUS to "$baseUrl/v1/messages"))
 }

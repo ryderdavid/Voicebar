@@ -74,6 +74,72 @@ class TuneAssistantTest {
         } finally { server.shutdown() }
     }
 
+    private val inner = """{"reply":"Done.","name":"Gentler autocorrect","summary":"Changes fewer words.","changes":[{"id":"autocorrect.original_margin","value":"3","note":"Trusts you more."}]}"""
+    private fun solAnswer() = JSONObject().put("status", "completed").put("usage", JSONObject().put("input_tokens", 50).put("output_tokens", 9))
+        .put("output", JSONArray().put(JSONObject().put("type", "reasoning")).put(JSONObject().put("type", "message").put("content",
+            JSONArray().put(JSONObject().put("type", "output_text").put("text", inner))))).toString()
+    private fun neonAnswer() = JSONObject().put("status", "completed").put("usage", JSONObject().put("total_input_tokens", 40).put("total_output_tokens", 5).put("total_thought_tokens", 7))
+        .put("steps", JSONArray().put(JSONObject().put("type", "thought")).put(JSONObject().put("type", "model_output").put("content",
+            JSONArray().put(JSONObject().put("type", "text").put("text", inner))))).toString()
+
+    @Test fun `when the first model is down the next one with a key answers`() {
+        val server = MockWebServer()
+        server.enqueue(MockResponse().setResponseCode(529).setBody("""{"error":{"message":"overloaded"}}"""))
+        server.enqueue(MockResponse().setBody(solAnswer()))
+        server.start()
+        try {
+            val urls = mapOf(TuneAssistant.Brain.OPUS to server.url("/claude").toString(), TuneAssistant.Brain.SOL to server.url("/sol").toString(), TuneAssistant.Brain.NEON to server.url("/neon").toString())
+            val result = TuneAssistant.ask(OkHttpClient(), listOf(TuneAssistant.Brain.OPUS to "ka", TuneAssistant.Brain.SOL to "ko", TuneAssistant.Brain.NEON to "kg"), listOf(TuneAssistant.Turn(true, "too pushy")), "s", emptyMap(), urls)
+            assertIs<TuneAssistant.Result.Ok>(result)
+            assertEquals(TuneAssistant.Brain.SOL, result.brain); assertEquals(TuneAssistant.Brain.OPUS, result.instead)
+            assertEquals("Gentler autocorrect", result.reply.proposal?.name)
+            assertEquals(50, result.inputTokens)
+            assertEquals("/claude", server.takeRequest().path)
+            val sol = server.takeRequest()
+            assertEquals("/sol", sol.path); assertEquals("Bearer ko", sol.getHeader("Authorization"))
+            val body = JSONObject(sol.body.readUtf8())
+            assertEquals("gpt-6.1-sol", body.getString("model"))
+            assertEquals("high", body.getJSONObject("reasoning").getString("effort"))
+            val format = body.getJSONObject("text").getJSONObject("format")
+            assertEquals("json_schema", format.getString("type")); assertTrue(format.getBoolean("strict"))
+            assertEquals("user", body.getJSONArray("input").getJSONObject(2).getString("role"))
+            assertEquals(2, server.requestCount, "Neon wasn't needed")
+        } finally { server.shutdown() }
+    }
+
+    @Test fun `Neon is asked through the Interactions API and its thinking counts as output`() {
+        val server = MockWebServer()
+        server.enqueue(MockResponse().setBody(neonAnswer()))
+        server.start()
+        try {
+            val turns = listOf(TuneAssistant.Turn(true, "too pushy"), TuneAssistant.Turn(false, "Which words?"), TuneAssistant.Turn(true, "names"))
+            val result = TuneAssistant.ask(OkHttpClient(), listOf(TuneAssistant.Brain.NEON to "kg"), turns, "s", emptyMap(), mapOf(TuneAssistant.Brain.NEON to server.url("/neon").toString()))
+            assertIs<TuneAssistant.Result.Ok>(result)
+            assertEquals(TuneAssistant.Brain.NEON, result.brain); assertEquals(null, result.instead)
+            assertEquals(12, result.outputTokens)
+            val sent = server.takeRequest()
+            assertEquals("kg", sent.getHeader("x-goog-api-key"))
+            val body = JSONObject(sent.body.readUtf8())
+            assertEquals("gemini-4-neon", body.getString("model"))
+            assertEquals("high", body.getJSONObject("generation_config").getString("thinking_level"))
+            assertEquals("application/json", body.getJSONObject("response_format").getString("mime_type"))
+            assertTrue(body.getString("input").contains("Which words?") && body.getString("input").trimEnd().endsWith("names"))
+        } finally { server.shutdown() }
+    }
+
+    @Test fun `a model that declines ends it without asking the others`() {
+        val server = MockWebServer()
+        server.enqueue(MockResponse().setBody("""{"stop_reason":"refusal","content":[]}"""))
+        server.start()
+        try {
+            val urls = mapOf(TuneAssistant.Brain.OPUS to server.url("/claude").toString(), TuneAssistant.Brain.SOL to server.url("/sol").toString())
+            val result = TuneAssistant.ask(OkHttpClient(), listOf(TuneAssistant.Brain.OPUS to "ka", TuneAssistant.Brain.SOL to "ko"), listOf(TuneAssistant.Turn(true, "hi")), "s", emptyMap(), urls)
+            assertIs<TuneAssistant.Result.Failed>(result)
+            assertTrue(result.declined)
+            assertEquals(1, server.requestCount)
+        } finally { server.shutdown() }
+    }
+
     @Test fun `asking sends the key and reads the reply`() {
         val server = MockWebServer()
         server.enqueue(MockResponse().setBody(answer("Done.", listOf(Triple("autocorrect.margin", Tuning.show((Tuning.spec("autocorrect.margin")!!.default as Float) + 1f), "Holds back more.")))))
@@ -120,7 +186,7 @@ class TuneAssistantTest {
 
     /**
      * The real model, on request (it costs a few cents): VOICEBAR_EVAL_KEY_FILE names a file holding
-     * an Anthropic key. Checks the request is accepted as built and prints what comes back, to read.
+     * a key for VOICEBAR_EVAL_MODEL (opus, the default; sol; or neon). Checks the request is accepted as built and prints what comes back, to read.
      */
     @Test fun `live - the model answers complaints with plain words and usable changes`() {
         val key = System.getenv("VOICEBAR_EVAL_KEY_FILE")?.takeIf { it.isNotBlank() && File(it).exists() }?.let { File(it).readText().trim() }
@@ -137,7 +203,7 @@ class TuneAssistantTest {
         )
         val out = StringBuilder()
         for (ask in asks) {
-            val result = TuneAssistant.ask(client, key!!, listOf(TuneAssistant.Turn(true, ask)), situation, emptyMap())
+            val result = TuneAssistant.ask(client, listOf(TuneAssistant.Brain.of(System.getenv("VOICEBAR_EVAL_MODEL")) to key!!), listOf(TuneAssistant.Turn(true, ask)), situation, emptyMap())
             out.append("\n=== ").append(ask).append('\n')
             when (result) {
                 is TuneAssistant.Result.Failed -> out.append("FAILED: ").append(result.message).append(" ").append(result.detail).append('\n')

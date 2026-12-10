@@ -145,7 +145,8 @@ class TuneActivity : ComponentActivity() {
 /** The conversation and its work, kept across a rotation. */
 class TuneSession(
     private val context: Context,
-    private val assistantUrl: String = "https://api.anthropic.com",
+    /** Other addresses for the thinking models (tests). */
+    private val assistantUrls: Map<TuneAssistant.Brain, String> = emptyMap(),
     /** The recognizer for a spoken request; swapped in tests. */
     private val recognizer: ((key: String, client: OkHttpClient) -> Transcriber)? = null,
     private val microphone: (() -> com.ryderdavid.voicebar.voice.AudioSource)? = null,
@@ -154,7 +155,8 @@ class TuneSession(
 
     sealed class Msg {
         class User(val text: String) : Msg()
-        class Assistant(val text: String, val proposal: TuneAssistant.Proposal?) : Msg() {
+        /** [note]: a quiet line under the answer (another model stepped in). */
+        class Assistant(val text: String, val proposal: TuneAssistant.Proposal?, val note: String? = null) : Msg() {
             var state by mutableStateOf(State.PENDING)
             var savedAs: TuningStore.Profile? = null
         }
@@ -176,7 +178,7 @@ class TuneSession(
         .callTimeout(180, TimeUnit.SECONDS).build()
     private var closed = false
 
-    val hasKey get() = Secrets.has(context, Secrets.ANTHROPIC)
+    val hasKey get() = TuneAssistant.Brain.entries.any { Secrets.has(context, it.secret) }
     val canListen get() = Secrets.has(context, Secrets.ELEVENLABS)
 
     init { refreshProfile() }
@@ -191,21 +193,24 @@ class TuneSession(
         messages += Msg.User(said)
         busy = true
         val turns = turns()
-        val key = Secrets.get(context, Secrets.ANTHROPIC).orEmpty()
+        // the model picked in Settings first, then the others there's a key for
+        val keys = TuneAssistant.Brain.order(TuneAssistant.Brain.of(Prefs.get(context).getString(Prefs.TUNE_MODEL, null)))
+            .mapNotNull { b -> Secrets.get(context, b.secret)?.takeIf { it.isNotBlank() }?.let { b to it } }
         work.execute {
             val inUse = store.activeValues()
             val evidence = if (Prefs.get(context).getBoolean(Prefs.TAP_LOG, true)) TapStats.read(File(context.filesDir, "taplog.jsonl")).evidence() else ""
             val situation = TuneAssistant.situation(store.get(store.activeId())?.name ?: "built-in", inUse, evidence)
-            val result = TuneAssistant.ask(client, key, turns, situation, inUse, assistantUrl)
-            if (result is TuneAssistant.Result.Ok) UsageLog.of(context).addClaude(TuneAssistant.MODEL, result.inputTokens, result.outputTokens)
+            val result = TuneAssistant.ask(client, keys, turns, situation, inUse, assistantUrls)
+            if (result is TuneAssistant.Result.Ok) UsageLog.of(context).addClaude(result.brain.model, result.inputTokens, result.outputTokens)
             main.post {
                 if (closed) return@post
                 busy = false
                 when (result) {
                     is TuneAssistant.Result.Ok -> {
                         AppLog.log("tuning", "assistant: " + (result.reply.proposal?.let { p -> "proposed \"${p.name}\": " + p.changes.joinToString { "${it.id}=${Tuning.show(it.value).take(40)}" } } ?: "no proposal") +
-                            " (${result.inputTokens} in, ${result.outputTokens} out)")
-                        messages += Msg.Assistant(result.reply.text, result.reply.proposal)
+                            " (${result.brain.id}" + (result.instead?.let { " after ${it.id} failed" } ?: "") + ", ${result.inputTokens} in, ${result.outputTokens} out)")
+                        messages += Msg.Assistant(result.reply.text, result.reply.proposal,
+                            result.instead?.let { context.getString(R.string.tune_answered_by, result.brain.label, it.label) })
                     }
                     is TuneAssistant.Result.Failed -> { AppLog.log("tuning", "assistant failed: ${result.message}" + if (result.detail.isEmpty()) "" else " (${result.detail.take(300)})"); messages += Msg.Problem(result.message) }
                 }
@@ -400,6 +405,7 @@ private fun Conversation(session: TuneSession, modifier: Modifier, onExample: (S
                 is TuneSession.Msg.Problem -> Bubble(m.text, mine = false, problem = true)
                 is TuneSession.Msg.Assistant -> Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     Bubble(m.text, mine = false)
+                    m.note?.let { Text(it, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(start = 6.dp)) }
                     m.proposal?.let { ProposalCard(session, m, it) }
                 }
             }

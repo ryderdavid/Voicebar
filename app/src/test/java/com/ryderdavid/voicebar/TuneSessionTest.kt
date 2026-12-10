@@ -58,7 +58,7 @@ class TuneSessionTest {
             .toString()))
         server.start()
         val mic = FakeMic(); val ears = FakeEars()
-        val session = TuneSession(context, server.url("").toString().trimEnd('/'), recognizer = { _, _ -> ears }, microphone = { mic })
+        val session = TuneSession(context, mapOf(com.ryderdavid.voicebar.tuning.TuneAssistant.Brain.OPUS to server.url("/v1/messages").toString()), recognizer = { _, _ -> ears }, microphone = { mic })
         try {
             assertTrue(session.canListen)
             session.startListening()
@@ -96,7 +96,7 @@ class TuneSessionTest {
         val context = ApplicationProvider.getApplicationContext<android.content.Context>()
         assertTrue(Secrets.put(context, Secrets.ELEVENLABS, "test-key"))
         val mic = FakeMic(); val ears = FakeEars()
-        val session = TuneSession(context, "http://127.0.0.1:9", recognizer = { _, _ -> ears }, microphone = { mic })
+        val session = TuneSession(context, recognizer = { _, _ -> ears }, microphone = { mic })
         try {
             session.startListening()
             session.finishListening(send = false)

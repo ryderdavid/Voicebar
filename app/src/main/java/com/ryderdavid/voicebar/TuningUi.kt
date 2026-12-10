@@ -7,6 +7,7 @@ import androidx.compose.animation.animateContentSize
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import com.ryderdavid.voicebar.tuning.TuneAssistant
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -90,6 +91,7 @@ fun TuningPage(onBack: () -> Unit) {
             }
             Spacer(Modifier.height(24.dp))
         }
+        item { ThinkingModelPicker(); Spacer(Modifier.height(24.dp)) }
 
         val rows = ArrayList<@Composable () -> Unit>()
         for (p in versions) rows += {
@@ -190,5 +192,33 @@ private fun VersionRow(title: String, line: String, selected: Boolean, expanded:
             }),
             onClick = onSelect, role = Role.RadioButton)
         if (expanded) Column(Modifier.fillMaxWidth().padding(start = 72.dp, end = 16.dp, bottom = 12.dp)) { details() }
+    }
+}
+
+
+/** Which thinking model the assistant asks first; the others with a key stand behind it. */
+@Composable
+private fun ThinkingModelPicker() {
+    val context = LocalContext.current
+    val cs = MaterialTheme.colorScheme
+    val prefs = remember { Prefs.get(context) }
+    var chosen by remember { mutableStateOf(TuneAssistant.Brain.of(prefs.getString(Prefs.TUNE_MODEL, null))) }
+    Surface(shape = RoundedCornerShape(28.dp), color = cs.surfaceContainer, modifier = Modifier.fillMaxWidth()) {
+        Column(Modifier.padding(20.dp)) {
+            Text(stringResource(R.string.tuning_model_title), style = MaterialTheme.typography.titleMedium, color = cs.onSurface)
+            Spacer(Modifier.height(4.dp))
+            Text(stringResource(R.string.tuning_model_summary), style = MaterialTheme.typography.bodyMedium, color = cs.onSurfaceVariant)
+            Spacer(Modifier.height(12.dp))
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                for (b in TuneAssistant.Brain.entries) {
+                    val has = com.ryderdavid.voicebar.voice.Secrets.has(context, b.secret)
+                    androidx.compose.material3.FilterChip(
+                        selected = b == chosen,
+                        onClick = { chosen = b; prefs.edit().putString(Prefs.TUNE_MODEL, b.id).apply() },
+                        label = { Text(if (has) b.label else stringResource(R.string.tuning_model_no_key, b.label)) },
+                    )
+                }
+            }
+        }
     }
 }
