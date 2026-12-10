@@ -140,6 +140,12 @@ class Palette private constructor(
          * Light or dark is the system's unless [followApp] (an experiment) takes the app's own. Otherwise it is always the system's ([theme]'s), never the app's: an app on the other side
          * (a white page in dark mode) lends only its hue, at a surface tone of the system's mode.
          */
+        /**
+         * The theme's own surface with [accent] for its buttons and keys: for an app whose screen
+         * can't be read (it blocks screenshots), where only its icon's color is known.
+         */
+        fun accented(accent: Int, theme: Palette, snap: Boolean = false): Palette = seeded(theme.disc, theme, false, accent, snap)
+
         fun seeded(seed: Int, theme: Palette, followApp: Boolean = false, accentSeed: Int? = null, snap: Boolean = false): Palette {
             val raw = Lab.of(seed or 0xFF000000.toInt())
             // snap (experiment): the hue rounds to the nearest of a few pleasant ones, and the surface keeps

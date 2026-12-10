@@ -83,7 +83,12 @@ class DockView(context: Context, attrs: AttributeSet?) : View(context, attrs), K
     private var snapColors = false
     /** An accent found on the screen (experiment); null keeps the theme's. */
     private var appAccent: Int? = null
-    private fun wantedPalette() = appSeed?.let { Palette.seeded(it, themePalette, followApp, appAccent, snapColors) } ?: themePalette
+    /**
+     * The app's colors when its screen could be read. When it couldn't (an app that blocks
+     * screenshots) but an accent is known, from its icon: the theme's own surface with that accent.
+     */
+    private fun wantedPalette() = appSeed?.let { Palette.seeded(it, themePalette, followApp, appAccent, snapColors) }
+        ?: appAccent?.let { Palette.accented(it, themePalette, snapColors) } ?: themePalette
 
     override fun setAppColor(color: Int?, accent: Int?) {
         val follow = !preview && Prefs.get(context).getBoolean(Prefs.APP_COLOR_FOLLOW, false)
