@@ -1,5 +1,7 @@
 package com.ryderdavid.voicebar.voice
 
+import com.ryderdavid.voicebar.tuning.T
+
 /** Lexical choices for one measured word and its preceding tapped boundary. */
 internal class TapDecoder(private val dictionary: WordSuggester) {
     enum class Family { LITERAL, NEIGHBOR, EXTRA, SWAP, MISSING, TWO_NEIGHBORS, WIDER, SPLIT, JOIN, JOIN_PLUS_EDIT }
@@ -39,8 +41,8 @@ internal class TapDecoder(private val dictionary: WordSuggester) {
         val boundary = active.boundary?.takeIf { !protectedBoundary && it.word.all { c -> c.lowercaseChar() in 'a'..'z' } &&
             it.word.length + 1 + word.length <= WordSuggester.MAX_TOKEN && !dictionary.explicitlyKept(it.word) &&
             !(knownWord && dictionary.known(it.word)) }
-        val keptFirst = boundary?.let { dictionary.repairLexeme(it.word.lowercase()) }?.let { WordSuggester.lnWeight(it.frequency) * .25f } ?: 0f
-        val keptWord = if (knownWord) dictionary.repairLexeme(lower)?.let { WordSuggester.lnWeight(it.frequency) * .5f } ?: 0f else 0f
+        val keptFirst = boundary?.let { dictionary.repairLexeme(it.word.lowercase()) }?.let { WordSuggester.lnWeight(it.frequency) * T.autocorrectKeptFirstBonus.v } ?: 0f
+        val keptWord = if (knownWord) dictionary.repairLexeme(lower)?.let { WordSuggester.lnWeight(it.frequency) * T.autocorrectKeptWordBonus.v } ?: 0f else 0f
         val literal = Choice(word, word, Family.LITERAL, keptFirst + keptWord)
 
         val choices = HashMap<Edit, Choice>()
@@ -121,7 +123,7 @@ internal class TapDecoder(private val dictionary: WordSuggester) {
             }
         }
         if (complete && !knownWord) dictionary.splitSlip(word)?.let { split ->
-            if (visit()) add(Choice(word, split, Family.SPLIT, keptFirst + 2f)) else complete = false
+            if (visit()) add(Choice(word, split, Family.SPLIT, keptFirst + T.autocorrectSplitScore.v)) else complete = false
         }
         if (complete && boundary != null) {
             complete = visitBoundaryEdits(active, boundary, layout, ::visit) { candidate, source, family, cost, supported ->
@@ -143,7 +145,7 @@ internal class TapDecoder(private val dictionary: WordSuggester) {
         val ranked = local.map { choice ->
             val score = context[choice.edit]?.takeIf(Float::isFinite)
             if (literalContext == null || score == null) choice
-            else choice.copy(score = choice.score + (score - literalContext).coerceIn(-12f, 12f))
+            else choice.copy(score = choice.score + (score - literalContext).let { d -> val c = T.autocorrectContextSwing.v; d.coerceIn(-c, c) })
         }.sortedWith(ORDER)
         val best = ranked.first()
         val runner = ranked.getOrNull(1)
@@ -197,7 +199,7 @@ internal class TapDecoder(private val dictionary: WordSuggester) {
         val joined = (boundary.word + active.word).lowercase()
         val letters = boundary.letters + active.letters
         val edge = !boundary.space.center
-        val spaceCost = if (edge) .45f else 1.25f
+        val spaceCost = if (edge) T.spaceEdgeCost.v else T.spaceCenterCost.v
         dictionary.joinSlipCost(boundary.typed, active.word, layout)?.let { (joinedWord, slips) ->
             if (!visit()) return false
             offer(joinedWord.lowercase(), source, Family.JOIN, spaceCost + slips, edge)
@@ -210,9 +212,9 @@ internal class TapDecoder(private val dictionary: WordSuggester) {
                 (contact.cadence == TapEvidence.Cadence.FAST || contact.cadence == TapEvidence.Cadence.MEDIUM) &&
                 kotlin.math.abs(at - boundary.word.length) <= 1
             val cost = when (edit) {
-                WordSuggester.LetterEdit.NEIGHBOR -> neighborCost(gain) + .6f
-                WordSuggester.LetterEdit.EXTRA -> if (weakExtra) .55f else WordSuggester.EXTRA_COST
-                WordSuggester.LetterEdit.SWAP -> WordSuggester.SWAP_COST + .7f
+                WordSuggester.LetterEdit.NEIGHBOR -> neighborCost(gain) + T.spaceJoinNeighborExtra.v
+                WordSuggester.LetterEdit.EXTRA -> if (weakExtra) T.spaceJoinWeakExtra.v else WordSuggester.EXTRA_COST
+                WordSuggester.LetterEdit.SWAP -> WordSuggester.SWAP_COST + T.spaceJoinSwapExtra.v
                 WordSuggester.LetterEdit.MISSING -> WordSuggester.MISSED_COST
             }
             val supported = edge && (weakExtra || edit == WordSuggester.LetterEdit.NEIGHBOR && supports(contact, gain))
@@ -243,7 +245,7 @@ internal class TapDecoder(private val dictionary: WordSuggester) {
 
     private fun supports(contact: TapEvidence, gain: Float) = !contact.center && gain >= MIN_SUPPORTED_GAIN
 
-    private fun neighborCost(gain: Float) = (1f - gain).coerceIn(.2f, 3f)
+    private fun neighborCost(gain: Float) = (1f - gain).coerceIn(T.tapNeighborCostFloor.v, 3f)
 
     companion object {
         const val HYPOTHESIS_LIMIT = 1_904
@@ -252,7 +254,7 @@ internal class TapDecoder(private val dictionary: WordSuggester) {
          * list (two key-beside slips, common words), the word meant was the only candidate for
          * 23% of 4-letter typos, 61% of 5, 82% of 6 and 90% of 7.
          */
-        const val WIDER_AUTOMATIC_MIN_LENGTH = 6
+        val WIDER_AUTOMATIC_MIN_LENGTH get() = T.autocorrectWiderAutoMinLength.v
 
         /**
          * Whether the wider search's [fixed] may become [local]'s automatic fix: only where the
@@ -261,16 +263,16 @@ internal class TapDecoder(private val dictionary: WordSuggester) {
          */
         fun widerMayFix(local: Decision, fixed: Edit): Boolean =
             local.automatic == null && !local.capped && local.alternatives.all { it.edit == fixed }
-        private const val MIN_PLAUSIBLE_GAIN = -.95f
-        private const val MIN_SUPPORTED_GAIN = -.22f
-        private const val TWO_EDIT_COST = .35f
-        private const val ORIGINAL_MARGIN = 2f
-        private const val COMPOUND_MARGIN = 1.5f
-        private const val RUNNER_MARGIN = .9f
+        private val MIN_PLAUSIBLE_GAIN get() = T.tapMinPlausibleGain.v
+        private val MIN_SUPPORTED_GAIN get() = T.tapMinSupportedGain.v
+        private val TWO_EDIT_COST get() = T.autocorrectTwoEditCost.v
+        private val ORIGINAL_MARGIN get() = T.autocorrectOriginalMargin.v
+        private val COMPOUND_MARGIN get() = T.autocorrectCompoundMargin.v
+        private val RUNNER_MARGIN get() = T.autocorrectRunnerMargin.v
         /** A real word gives way only to one at least this much commoner (46 is ten times). */
-        private const val REAL_WORD_GAP = 46
+        private val REAL_WORD_GAP get() = T.autocorrectRealWordGap.v
         /** And at this cost on top of the slip's, so the context has to want it. */
-        private const val REAL_WORD_COST = 2f
+        private val REAL_WORD_COST get() = T.autocorrectRealWordCost.v
         private val ORDER = compareByDescending<Choice> { it.score }.thenBy { it.replacement }
         /** Repairs of two slips: each competes with any other automatic fix. */
         private val WIDE_FAMILIES = setOf(Family.TWO_NEIGHBORS, Family.WIDER)

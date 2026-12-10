@@ -2025,4 +2025,27 @@ class DockViewTest {
         dock.reloadSettings(); relayout()
         assertEquals(PopKeys.Hand.LEFT, dock.testKeys.hand)
     }
+
+    @Test fun aRowLaidOutInSettingsPutsTheButtonsWhereTheyWereAskedAndDropsTheKeysTakenOff() {
+        dock.reloadSettings(); relayout()
+        val usualVoice = dock.testItem(DockView.Act.MIC)!!
+        // Voice first and widest, no key right of it, the settings key on the far-right one
+        Prefs.get(activity).edit()
+            .putString(Prefs.BAR_LAYOUT, "voice:2.4,cursor:1,abc:1,menu:0.7,key_c:1")
+            .putString(Prefs.BAR_KEY_ENTER, Bar.ExtraKey.TUNE.pref).commit()
+        dock.reloadSettings(); relayout()
+        val voice = dock.testItem(DockView.Act.MIC)!!
+        val cursor = dock.testItem(DockView.Act.CURSOR)!!
+        val menu = dock.testItem(DockView.Act.MORE)!!
+        val last = dock.testItem(DockView.Act.ENTER)!!
+        assertTrue(voice.left < cursor.left && cursor.left < menu.left && menu.left < last.left, "in the order asked")
+        assertTrue(voice.width() > usualVoice.width(), "Voice is wider")
+        assertTrue(menu.width() < cursor.width(), "the menu is slimmer")
+        assertEquals(null, dock.testItem(DockView.Act.SPACE_ALT), "the key taken off is gone")
+        assertEquals(null, dock.testItem(DockView.Act.BACKSPACE))
+        // back to the usual row
+        Prefs.get(activity).edit().remove(Prefs.BAR_LAYOUT).remove(Prefs.BAR_KEY_ENTER).commit()
+        dock.reloadSettings(); relayout()
+        assertEquals(usualVoice, dock.testItem(DockView.Act.MIC))
+    }
 }

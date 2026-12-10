@@ -39,6 +39,12 @@ object Prefs {
     const val SEND_HOLD = "send_hold"
     const val DEFAULT_SEND_HOLD = true
     /** The keyboard and bar take their colors from the app behind them (needs the way-back service, which can read the screen). */
+    /** voicebar-h1rk: the sparkling wash where a finger lands on a key or bar button ([TouchTexture]). */
+    const val TOUCH_TEXTURE = "touch_texture"
+    const val DEFAULT_TOUCH_TEXTURE = true
+    /** The same on the tap keyboard's keys. Off unless asked for: it redraws the keyboard for half a second after each tap. */
+    const val TOUCH_TEXTURE_KEYS = "touch_texture_keys"
+    const val DEFAULT_TOUCH_TEXTURE_KEYS = false
     const val GOOGLE_FONT = "google_font"
     const val DEFAULT_GOOGLE_FONT = false
     const val MATCH_APP_COLOR = "match_app_color"
@@ -198,6 +204,8 @@ object Prefs {
     /** Corrections to the keyboard's own words, learned once made twice (LearnedFixes' JSON). */
     const val LEARNED_FIXES = "learned_fixes"
     /** The seven-button bar's own key between ⋮ and Cursor: a [Bar.ExtraKey]'s pref ("space", "paste", "enter", "menu", …). */
+    /** voicebar-h1rk: the docked bar's row, as laid out in settings ([BarLayout]); unset is the usual seven. */
+    const val BAR_LAYOUT = "bar_layout"
     const val BAR_KEY = "bar_key"
     const val DEFAULT_BAR_KEY = "space"
     /** The seven-button bar's second own key, right of Voice (⌫ unless changed): same choices as [BAR_KEY]. */

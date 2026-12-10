@@ -194,7 +194,7 @@ private class Host(private val context: android.content.Context) {
             }
         }
         finishing = finish
-        mic = MicRecorder().also { m ->
+        mic = MicRecorder.forSettings(context).also { m ->
             val ok = m.start(onChunk = { pcm ->
                 w.execute {
                     val e = en ?: return@execute
@@ -228,7 +228,7 @@ private class Host(private val context: android.content.Context) {
                     onVerdict = { s, me -> main.post { onVerdict(s, me) } })
             }
         }
-        checkMic = MicRecorder().also { it.start(onChunk = { pcm -> w.execute { gate?.accept(pcm) } }, onLevel = {}) }
+        checkMic = MicRecorder.forSettings(context).also { it.start(onChunk = { pcm -> w.execute { gate?.accept(pcm) } }, onLevel = {}) }
     }
 
     fun stopCheck() {

@@ -319,6 +319,12 @@ class DockView(context: Context, attrs: AttributeSet?) : View(context, attrs), K
     /** Own keys to show instead of the saved ones, in a preview (by slot, as prefs). */
     private var previewKeys: Map<Act, String?> = emptyMap()
     private var previewFloatKey: String? = null
+    /** voicebar-h1rk: the docked row as laid out in settings ([BarLayout]); a preview shows [previewLayout]. */
+    private var barLayout = BarLayout.DEFAULT
+    private var previewLayout: List<BarLayout.Entry>? = null
+    /** The resting row's first and last buttons: the connected group's rounded ends. */
+    private var rowFirst = "more"
+    private var rowLast = "enter"
 
     /** The bar's style ([Prefs.BAR_STYLE]): floating draws the keys in a pill clear of the screen's edges. */
     private var floating = false
@@ -336,8 +342,10 @@ class DockView(context: Context, attrs: AttributeSet?) : View(context, attrs), K
     private var previewStyle: String? = null
 
     fun showAsPreview(key: String? = null, rightKey: String? = null,
-                      enterKey: String? = null, style: String? = null, floatKey: String? = null) {
+                      enterKey: String? = null, style: String? = null, floatKey: String? = null,
+                      layout: List<BarLayout.Entry>? = null) {
         preview = true
+        previewLayout = layout
         previewStyle = style
         previewKeys = mapOf(Act.SPACE_ALT to key, Act.BACKSPACE to rightKey, Act.ENTER to enterKey)
         previewFloatKey = floatKey
@@ -369,6 +377,9 @@ class DockView(context: Context, attrs: AttributeSet?) : View(context, attrs), K
         keysHeightLandscape = prefs.getInt(Prefs.KEYS_HEIGHT_LANDSCAPE, PopKeys.DEFAULT_HEIGHT_DP.toInt()).toFloat()
         quickKeys = if (preview) emptyList() else QuickKey.of(prefs)
         loadHand()
+        texture.enabled = !preview && prefs.getBoolean(Prefs.TOUCH_TEXTURE, Prefs.DEFAULT_TOUCH_TEXTURE)
+        keys.texture.enabled = texture.enabled && prefs.getBoolean(Prefs.TOUCH_TEXTURE_KEYS, Prefs.DEFAULT_TOUCH_TEXTURE_KEYS)
+        barLayout = previewLayout ?: BarLayout.parse(prefs.getString(Prefs.BAR_LAYOUT, null))
         own.clear()
         for ((act, slot) in ownSlots()) {
             val shown = if (floating) previewFloatKey else previewKeys[act]
@@ -1272,12 +1283,24 @@ class DockView(context: Context, attrs: AttributeSet?) : View(context, attrs), K
             return rect(pad + i * (ew + gap) + (if (i > c) (HERO_WEIGHT - 1) * ew else 0f), y, if (i == c) ew * HERO_WEIGHT else ew, b)
         }
         val c0 = if (inPill) 1 else 2 // where Cursor sits
-        val more = slot(0)
-        val cursorPill = slot(c0)
-        val abcPill = slot(c0 + 1)
-        val voicePill = slot(c0 + 2)
+        // voicebar-h1rk: the row laid out in settings (docked only): its own order, widths, and which
+        // own keys it has. Dictating keeps the usual places, so the keys slide to where they always go.
+        val custom = if (inPill || BarLayout.isDefault(barLayout)) null
+            else BarLayout.spans(barLayout, pad, w - 2 * pad, gap).associate { (s, x, bw) -> s to rect(x, y, bw, b) }
+        fun has(s: BarLayout.Slot) = custom == null || s in custom
+        rowFirst = if (custom == null) "more" else barLayout.first().slot.id
+        rowLast = if (custom == null) "enter" else barLayout.last().slot.id
+        val more = custom?.get(BarLayout.Slot.MENU) ?: slot(0)
+        val cursorPill = custom?.get(BarLayout.Slot.CURSOR) ?: slot(c0)
+        val abcPill = custom?.get(BarLayout.Slot.ABC) ?: slot(c0 + 1)
+        val voicePill = custom?.get(BarLayout.Slot.VOICE) ?: slot(c0 + 2)
         val busyVoice = voice == Bar.Voice.CLEANING || (voice == Bar.Voice.MESSAGE && !noticeCard)
         fun rightKeys(k: Float = 1f) {
+            if (custom != null) {
+                custom[BarLayout.Slot.KEY_B]?.let { items.add(Item("bksp", Act.BACKSPACE, it, k)) }
+                custom[BarLayout.Slot.KEY_C]?.let { items.add(Item("enter", Act.ENTER, it, k)) }
+                return
+            }
             if (!inPill) items.add(Item("bksp", Act.BACKSPACE, slot(5), k))
             items.add(Item("enter", Act.ENTER, slot(n - 1), k))
         }
@@ -1285,9 +1308,10 @@ class DockView(context: Context, attrs: AttributeSet?) : View(context, attrs), K
         // off the right edge the way ☰ and the key after it slide off the left
         fun talkRightKeys(k: Float, out: Float) {
             if (inPill) { rightKeys(k); return }
-            items.add(Item("pause", Act.PAUSE, slot(5), k))
-            items.add(Item("bksp", Act.BACKSPACE, slot(6), k))
-            items.add(Item("enter", Act.ENTER, slot(6).apply { offset(out, 0f) }, 0f))
+            // without the key right of Voice, ⏸ takes the last place
+            items.add(Item("pause", Act.PAUSE, slot(if (has(BarLayout.Slot.KEY_B)) 5 else 6), k))
+            if (has(BarLayout.Slot.KEY_B)) items.add(Item("bksp", Act.BACKSPACE, slot(6), k))
+            if (has(BarLayout.Slot.KEY_C)) items.add(Item("enter", Act.ENTER, slot(6).apply { offset(out, 0f) }, 0f))
         }
 
         when {
@@ -1302,17 +1326,19 @@ class DockView(context: Context, attrs: AttributeSet?) : View(context, attrs), K
                 val k = if (talking) 1f else GHOST
                 val out = slot(c0).left - slot(0).left
                 items.add(Item("more", Act.MORE, RectF(more).apply { offset(-out, 0f) }, 0f))
-                if (!inPill) items.add(Item("space", Act.SPACE_ALT, slot(1).apply { offset(-out, 0f) }, 0f))
+                if (!inPill && has(BarLayout.Slot.KEY_A)) items.add(Item("space", Act.SPACE_ALT, slot(1).apply { offset(-out, 0f) }, 0f))
                 val talkAbc = slot(1)
                 items.add(Item("cursor", Act.CURSOR, slot(0), k))
                 items.add(Item("abc", Act.KEYBOARD, talkAbc, k))
-                items.add(Item("voice", Act.MIC, RectF(talkAbc.right + gap, y, voicePill.right, y + b)))
+                val talkRight = if (custom == null) voicePill.right else slot(if (has(BarLayout.Slot.KEY_B)) 4 else 5).right
+                items.add(Item("voice", Act.MIC, RectF(talkAbc.right + gap, y, talkRight, y + b)))
                 talkRightKeys(k, out)
             }
             busyVoice -> items.add(Item("voice", Act.MIC, RectF(pad, y, w - pad, y + b)))
             else -> {
                 items.add(Item("more", Act.MORE, more))
-                if (!inPill) items.add(Item("space", Act.SPACE_ALT, slot(1)))
+                if (custom != null) custom[BarLayout.Slot.KEY_A]?.let { items.add(Item("space", Act.SPACE_ALT, it)) }
+                else if (!inPill) items.add(Item("space", Act.SPACE_ALT, slot(1)))
                 items.add(Item("cursor", Act.CURSOR, cursorPill))
                 items.add(Item("abc", Act.KEYBOARD, abcPill))
                 items.add(Item("voice", Act.MIC, voicePill))
@@ -1838,6 +1864,7 @@ class DockView(context: Context, attrs: AttributeSet?) : View(context, attrs), K
             QuickKey.LAST_DICTATION -> l?.onRepeatDictation()
             QuickKey.FIX_LAST -> startFix()
             QuickKey.CLEAN -> l?.onCleanupKey()
+            QuickKey.TUNE -> l?.onOpenSettingsPage(Bar.TUNE_PAGE)
         }
         invalidate()
     }
@@ -1874,6 +1901,7 @@ class DockView(context: Context, attrs: AttributeSet?) : View(context, attrs), K
             Bar.ExtraKey.LAST_DICTATION -> l?.onRepeatDictation()
             Bar.ExtraKey.BACKSPACE -> l?.onKey(Bar.Key.DELETE, false)
             Bar.ExtraKey.FIX_LAST -> startFix()
+            Bar.ExtraKey.TUNE -> l?.onOpenSettingsPage(Bar.TUNE_PAGE)
             // mid-dictation a line break, never Send (as ↵ always is)
             Bar.ExtraKey.ENTER -> l?.onKey(Bar.Key.ENTER, false)
             Bar.ExtraKey.PUNCTUATION -> toggleMarks(at)
@@ -3159,6 +3187,7 @@ class DockView(context: Context, attrs: AttributeSet?) : View(context, attrs), K
         val it = hit(x, y)
         pressed = it
         if (it == null) return
+        if (it.act != Act.PAD && it.act != Act.GRIP) texture.touch(it.id, x, y, max(it.rect.width(), it.rect.height()), android.os.SystemClock.uptimeMillis())
         dragging = false
         // a drag starts from where the pill is drawn (kept on screen), not where it was asked to be
         dragDownY = y + barTop
@@ -3198,10 +3227,15 @@ class DockView(context: Context, attrs: AttributeSet?) : View(context, attrs), K
     private fun swipeOffset(now: Long): Float {
         if (swiping) return swipeDx
         if (springFrom == 0f) return 0f
-        val t = ((now - springAt) / SPRING_MS.toFloat()).coerceIn(0f, 1f)
-        if (t >= 1f) { springFrom = 0f; return 0f }
-        val e = 1f - (1f - t) * (1f - t) * (1f - t)
-        return springFrom * (1f - e)
+        // Material 3 Expressive's spatial spring (stiffness 380, damping ratio 0.8): the pill swings
+        // back to center and a touch past it, instead of easing along a fixed curve
+        val t = (now - springAt) / 1000f
+        if (t >= SPRING_MS / 1000f) { springFrom = 0f; return 0f }
+        val w = 19.49f // √380
+        val wd = w * 0.6f // √(1 − 0.8²)
+        val x = (kotlin.math.exp(-0.8f * w * t) * (kotlin.math.cos(wd * t) + 0.8f / 0.6f * sin(wd * t)))
+        postInvalidateOnAnimation()
+        return springFrom * x
     }
 
     private fun swipeMove(x: Float, r: RectF) {
@@ -3808,7 +3842,9 @@ class DockView(context: Context, attrs: AttributeSet?) : View(context, attrs), K
         val down = pressed?.id == a.id
         // pressed: it widens and rounds, sprung (Material 3 Expressive); the voice pill swiping doesn't
         val p = pressSpring(a.id, down && !(a.act == Act.MIC && (swiping || pushToTalk)), now)
-        canvas.scale(s * (1f + PRESS_WIDEN * p), s * (1f + PRESS_LIFT * p), r.centerX(), r.centerY())
+        // a wide button at the row's end (voicebar-h1rk) widens only as far as the screen's edge
+        val room = (2f * min(r.left, width - r.right) / r.width()).coerceAtLeast(0f)
+        canvas.scale(s * (1f + min(PRESS_WIDEN, room) * p), s * (1f + PRESS_LIFT * p), r.centerX(), r.centerY())
         shape = groupShape(a.id, r, p)
         when (a.act) {
             Act.MIC -> if (a.id == "notice") drawNotice(canvas, r, al, down)
@@ -3819,6 +3855,7 @@ class DockView(context: Context, attrs: AttributeSet?) : View(context, attrs), K
             Act.TALK_PASTE -> drawClipPill(canvas, r, a.v[4], al, down)
             else -> drawRound(canvas, a.act, r, a.v[4], al, down)
         }
+        texture.draw(canvas, a.id, r, a.v[4], shape, palette.onPressed, down, android.os.SystemClock.uptimeMillis(), resources.displayMetrics.density, al)
         shape = null
         canvas.restore()
     }
@@ -3826,6 +3863,9 @@ class DockView(context: Context, attrs: AttributeSet?) : View(context, attrs), K
     // ---------------------------------------------------------------- the connected group (Material 3 Expressive)
 
     /** A control's press, sprung toward 1 while it's held and back to 0, a little past either way. */
+    /** voicebar-h1rk: the sparkling wash under a finger on a bar button. */
+    private val texture = TouchTexture { postInvalidateOnAnimation() }
+
     private class PressSpring { var v = 0f; var vel = 0f; var at = 0L }
     private val pressSprings = HashMap<String, PressSpring>()
 
@@ -3859,12 +3899,9 @@ class DockView(context: Context, attrs: AttributeSet?) : View(context, attrs), K
         if (inPill || drawer != Drawer.NONE || talking || voice == Bar.Voice.CLEANING) return null
         val full = r.height() / 2
         val inner = min(full, dp(GROUP_INNER_DP))
-        val (left, right) = when (id) {
-            "more" -> full to inner
-            "space", "cursor", "abc", "bksp" -> inner to inner
-            "enter" -> inner to full
-            else -> return null
-        }
+        if (id !in GROUP_IDS) return null
+        val left = if (id == rowFirst) full else inner
+        val right = if (id == rowLast) full else inner
         val pc = p.coerceIn(0f, 1f)
         val l = left + (full - left) * pc
         val rr = right + (full - right) * pc
@@ -4763,6 +4800,7 @@ class DockView(context: Context, attrs: AttributeSet?) : View(context, attrs), K
             Bar.ExtraKey.LAST_DICTATION -> Icons.draw(canvas, Icons.Glyph.HISTORY, x, y, size, fill)
             Bar.ExtraKey.BACKSPACE -> Icons.draw(canvas, Icons.Glyph.BACKSPACE, x, y, size, fill)
             Bar.ExtraKey.FIX_LAST -> Icons.draw(canvas, Icons.Glyph.AUTO_FIX, x, y, size, fill)
+            Bar.ExtraKey.TUNE -> Icons.draw(canvas, Icons.Glyph.TUNE, x, y, size, fill)
             Bar.ExtraKey.ENTER -> strokePath(canvas, x, y, size, c) { m, l -> m(19f, 5f); l(19f, 13f); l(6f, 13f); m(10f, 9f); l(6f, 13f); l(10f, 17f) }
             Bar.ExtraKey.PUNCTUATION -> {
                 val ts = text.textSize
@@ -4896,7 +4934,7 @@ class DockView(context: Context, attrs: AttributeSet?) : View(context, attrs), K
         const val FLICK_CARRY_MS = 120L
         /** A flick's speed is measured over the last this long of the swipe. */
         const val FLICK_WINDOW_MS = 60L
-        const val SPRING_MS = 260L
+        const val SPRING_MS = 520L
         const val COMMAND_FADE_MS = 220L
         /** The see-through room above the bar for the floating "swipe up" hint. */
         const val FLOAT_DP = 50f
@@ -4932,7 +4970,7 @@ class DockView(context: Context, attrs: AttributeSet?) : View(context, attrs), K
             Bar.ExtraKey.UNDO to R.string.bar_key_undo, Bar.ExtraKey.SELECT_ALL to R.string.bar_key_select_all,
             Bar.ExtraKey.LAST_DICTATION to R.string.bar_key_last, Bar.ExtraKey.BACKSPACE to R.string.bar_key_backspace,
             Bar.ExtraKey.FIX_LAST to R.string.dock_fix_offer, Bar.ExtraKey.ENTER to R.string.bar_key_enter,
-            Bar.ExtraKey.PUNCTUATION to R.string.bar_key_punctuation,
+            Bar.ExtraKey.PUNCTUATION to R.string.bar_key_punctuation, Bar.ExtraKey.TUNE to R.string.quick_tune,
         )
         val MENU_LABELS = mapOf(
             MenuItem.PASTE to R.string.bar_key_paste, MenuItem.DICTATIONS to R.string.menu_dictations,
@@ -4967,6 +5005,8 @@ class DockView(context: Context, attrs: AttributeSet?) : View(context, attrs), K
         /** The sheet is all the way up when the morph is this far along. */
         const val MORPH_SHEET_LEAD = 0.7f
         /** The bar's buttons a morph starts from or ends at. */
+        /** The resting row's keys that join the connected group (Voice keeps its own pill). */
+        val GROUP_IDS = setOf("more", "space", "cursor", "abc", "bksp", "enter")
         val MORPH_IDS = setOf("more", "space", "cursor", "abc", "voice", "bksp", "enter")
         const val SPRING_ZETA = 0.72f
         val TONAL = setOf(Act.DISCARD, Act.FINISH, Act.BACKSPACE)

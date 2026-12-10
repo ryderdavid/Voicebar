@@ -1,5 +1,7 @@
 package com.ryderdavid.voicebar.voice
 
+import com.ryderdavid.voicebar.tuning.T
+
 /**
  * Whether a cleanup kept what was said (voicebar-16o). A cleanup may fix punctuation, drop fillers,
  * false starts and a few stray words, fix a misheard name, and apply a spoken correction; it may not
@@ -32,14 +34,14 @@ object CleanupGuard {
     )
 
     /** Words before a spoken correction it may replace. */
-    const val WINDOW = 12
+    val WINDOW get() = T.cleanupCorrectionWindow.v
     /** All the words spoken corrections may account for, together. */
-    const val CORRECTION_CAP = 24
+    val CORRECTION_CAP get() = T.cleanupCorrectionCap.v
     /** Past this many words each, the order-aware comparison is skipped for a looser count (cost). */
     private const val MAX_WORDS = 2500
 
     /** Words any cleanup may drop without a reason we can see: fillers, false starts, a stray word or two. */
-    fun base(words: Int) = 4 + words * 8 / 100
+    fun base(words: Int) = T.cleanupDropBase.v + words * T.cleanupDropPer100.v / 100
 
     private fun tokens(s: String) = WORD.findAll(s).map { it.value }.filterNot { it.startsWith('<') }
         .map { it.lowercase().replace('’', '\'') }.toList()

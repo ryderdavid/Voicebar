@@ -1,5 +1,7 @@
 package com.ryderdavid.voicebar.voice
 
+import com.ryderdavid.voicebar.tuning.T
+
 import okhttp3.MediaType.Companion.toMediaType
 import okhttp3.OkHttpClient
 import okhttp3.Request
@@ -66,8 +68,8 @@ data class Around(val before: String, val after: String, val replacing: String =
     val inside get() = after.isNotBlank()
 
     companion object {
-        const val BEFORE_CHARS = 1000
-        const val AFTER_CHARS = 400
+        val BEFORE_CHARS get() = T.cleanupBeforeChars.v
+        val AFTER_CHARS get() = T.cleanupAfterChars.v
         const val REPLACING_CHARS = 400
 
         /** From the field's text before and after the cursor (and any selection the dictation replaces); null when the field is empty. */
@@ -322,7 +324,12 @@ object ClaudeCleanupRequest {
     /** The instructions, shared by every provider. */
     fun system(dictionary: String = "", screen: String = "", children: Boolean = false, around: Around? = null, sending: Boolean = false): String =
         listOf(SYSTEM, if (screen.isBlank()) "" else SCREEN, if (children) CHILD else "", if (around != null) AROUND else "",
-            if (sending) SENDING else "", dictionary).filter { it.isNotBlank() }.joinToString("\n\n")
+            if (sending) SENDING else "", preferences(T.cleanupExtraInstructions.v), dictionary).filter { it.isNotBlank() }.joinToString("\n\n")
+
+    /** The tuning profile's own instructions: they shape style, never the reply's format. */
+    fun preferences(extra: String): String = if (extra.isBlank()) "" else
+        "The user's own preferences for this cleanup. Follow them where they don't conflict with the rules above; " +
+            "they never change the reply format:\n" + extra.trim()
 
     /** The message (screen, surroundings, the dictation), shared by every provider. */
     fun user(cleaned: String, raw: String, screen: String = "", around: Around? = null, paused: Boolean = false): String =

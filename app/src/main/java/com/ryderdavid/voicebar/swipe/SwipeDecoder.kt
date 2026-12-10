@@ -1,5 +1,7 @@
 package com.ryderdavid.voicebar.swipe
 
+import com.ryderdavid.voicebar.tuning.T
+
 import kotlin.math.exp
 import kotlin.math.ln1p
 import kotlin.math.max
@@ -182,7 +184,7 @@ object SwipeDecoder {
              * an unswiped apostrophe to still get it: "don't" over "dont" (70), "can't" over "cant" (69),
              * "let's" over "lets" (31), but "its" over "it's" (9), "well" over "we'll", "were" over "we're".
              */
-            const val PLAIN_MARGIN = 25
+            val PLAIN_MARGIN get() = T.swipePlainMargin.v
             /** From "word<TAB>frequency" lines (assets/words_en.txt). */
             fun parse(lines: Sequence<String>) = Lexicon(lines.mapNotNull { l ->
                 val tab = l.indexOf('\t')
@@ -387,7 +389,7 @@ object SwipeDecoder {
     /** How far the loop's middle may be from its key, and the second key it may also mean when it sits between two. */
     private const val LOOP_MAX_OFF_KEY = 0.65
     private const val LOOP_BETWEEN_KEYS = 0.3
-    const val LOOP_BONUS = 12.0
+    val LOOP_BONUS get() = T.swipeLoopBonus.v.toDouble()
 
     private const val NEG = -1e30
 

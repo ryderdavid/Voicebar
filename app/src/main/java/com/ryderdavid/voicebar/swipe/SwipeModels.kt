@@ -1,5 +1,7 @@
 package com.ryderdavid.voicebar.swipe
 
+import com.ryderdavid.voicebar.tuning.T
+
 import android.content.Context
 import org.json.JSONObject
 import org.pytorch.executorch.EValue
@@ -14,10 +16,16 @@ import java.io.File
  * [SwipeDecoder.search] finds the words. Blocking and not thread-safe: use from one worker thread.
  */
 class SwipeModels private constructor(
-    private val encoder: Module, private val decoder: Module, val params: SwipeDecoder.Params,
-    /** FUTO's scoring for when the context model's odds are added in, and their weight. */
-    private val lmParams: SwipeDecoder.Params, val lmAlpha: Double,
+    private val encoder: Module, private val decoder: Module,
 ) {
+    /** How words are ranked without the context model: read from the tuning each time, so a profile change shows at once. */
+    val params: SwipeDecoder.Params get() = SwipeDecoder.Params(T.swipeGamma.v.toDouble(), T.swipeLambda.v.toDouble(), T.swipeBeta.v.toDouble(),
+        T.swipeGammaPrune.v.toDouble(), T.swipeBetaPrune.v.toDouble(), T.swipeBeam.v)
+    /** The scoring for when the context model's odds are added in, and their weight. */
+    private val lmParams: SwipeDecoder.Params get() = SwipeDecoder.Params(T.swipeLmGamma.v.toDouble(), T.swipeLmLambda.v.toDouble(), T.swipeLmBeta.v.toDouble(),
+        T.swipeGammaPrune.v.toDouble(), T.swipeBetaPrune.v.toDouble(), T.swipeBeam.v)
+    val lmAlpha: Double get() = T.swipeLmAlpha.v.toDouble()
+
 
     /**
      * The words [points] most likely spells on a keyboard whose a-to-z key centers are [keys]
@@ -70,7 +78,7 @@ class SwipeModels private constructor(
         /** And with the context model added (its odds weighed by "alpha"). */
         const val LM_SCORING_KEY = "$SCORING_KEY contextlm:chosen_planarian"
         /** The words a swipe could be that the context model weighs. */
-        private const val LM_RERANK = 12
+        private val LM_RERANK get() = T.swipeLmRerank.v
         /** Swiped through the apostrophe key: how far down the words with an apostrophe are looked for. */
         private const val APOSTROPHE_DEPTH = 12
         /** How many words a swipe with a loop is searched for. */
@@ -99,10 +107,7 @@ class SwipeModels private constructor(
                 if (f.length() != size) context.assets.open("swipe/$name").use { i -> f.outputStream().use { i.copyTo(it) } }
                 return f.absolutePath
             }
-            val scoring = JSONObject(context.assets.open("swipe/scoring.json").bufferedReader().readText())
-            fun params(s: JSONObject) = SwipeDecoder.Params(s.getDouble("gamma"), s.getDouble("lambda"), s.getDouble("beta"), s.getDouble("gamma_prune"), s.getDouble("beta_prune"))
-            val lm = scoring.getJSONObject(LM_SCORING_KEY)
-            return SwipeModels(Module.load(file("encoder.pte")), Module.load(file("decoder.pte")), params(scoring.getJSONObject(SCORING_KEY)), params(lm), lm.getDouble("alpha"))
+            return SwipeModels(Module.load(file("encoder.pte")), Module.load(file("decoder.pte")))
         }
     }
 }

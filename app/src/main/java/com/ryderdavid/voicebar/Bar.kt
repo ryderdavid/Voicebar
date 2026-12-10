@@ -11,11 +11,14 @@ object Bar {
     /** What one of the seven-button bar's own keys does. In picker order, bottom up: the typing keys nearest the thumb. */
     enum class ExtraKey(val pref: String) {
         SPACE("space"), BACKSPACE("backspace"), ENTER("enter"), PUNCTUATION("punctuation"), PASTE("paste"), UNDO("undo"), SELECT_ALL("select_all"),
-        LAST_DICTATION("last_dictation"), FIX_LAST("fix_last");
+        LAST_DICTATION("last_dictation"), FIX_LAST("fix_last"), TUNE("tune");
         companion object {
             fun of(pref: String?, default: ExtraKey = SPACE) = entries.firstOrNull { it.pref == pref } ?: default
         }
     }
+
+    /** [Listener.onOpenSettingsPage]'s page for the feedback sheet (voicebar-h1rk), which isn't a settings page. */
+    const val TUNE_PAGE = "TUNE_SHEET"
 
     enum class EditAction(val glyph: Icons.Glyph) { CUT(Icons.Glyph.CUT), COPY(Icons.Glyph.COPY), PASTE(Icons.Glyph.PASTE), DELETE(Icons.Glyph.BACKSPACE), SELECT_ALL(Icons.Glyph.SELECT_ALL) }
 

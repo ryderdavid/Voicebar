@@ -82,5 +82,6 @@ class VoicebarApp : Application() {
         NativeHeapLog.start()
         CrashLog.install(this)
         CrashLog.checkExits(this)
+        com.ryderdavid.voicebar.tuning.TuningBoot.start(this)
     }
 }

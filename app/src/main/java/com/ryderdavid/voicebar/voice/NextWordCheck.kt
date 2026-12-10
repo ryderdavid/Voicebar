@@ -1,5 +1,7 @@
 package com.ryderdavid.voicebar.voice
 
+import com.ryderdavid.voicebar.tuning.T
+
 /**
  * A finished word looked at again once the next word is in, with the words on both sides: what
  * tells "its a good day" (it's) from "its own way" (its), or a swipe's "wires" from "words" in
@@ -133,15 +135,15 @@ object NextWordCheck {
     private val TRAILS = listOf(" ") + ".,?!;:".flatMap { listOf("$it", "$it ") }
 
     /** A swipe is weighed against this many of its other words. */
-    const val SWIPE_ALTERNATIVES = 4
+    val SWIPE_ALTERNATIVES get() = T.swipeAlternatives.v
     /** A swiped word gives way to another the word after favors by this much (its score already weighs the words before). */
-    const val SWIPE_MARGIN = 1.0
+    val SWIPE_MARGIN get() = T.swipeMargin.v.toDouble()
     /**
      * A typed word gives way to its mix-up only when this much likelier (about 7 times): it was typed
      * on purpose. Checked with SmolLM2 on sample sentences: no correct mix-up word mid-sentence came
      * within this of being changed, and most wrong ones were well past it.
      */
-    const val MIXUP_MARGIN = 2.0
-    const val INITIAL_CONFIRM_MARGIN = 1.0
-    const val INITIAL_FALLBACK_MARGIN = 3.0
+    val MIXUP_MARGIN get() = T.contextMixupMargin.v.toDouble()
+    val INITIAL_CONFIRM_MARGIN get() = T.contextInitialConfirmMargin.v.toDouble()
+    val INITIAL_FALLBACK_MARGIN get() = T.contextInitialFallbackMargin.v.toDouble()
 }

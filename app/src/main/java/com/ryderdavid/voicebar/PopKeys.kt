@@ -1,5 +1,7 @@
 package com.ryderdavid.voicebar
 
+import com.ryderdavid.voicebar.tuning.T
+
 import android.graphics.Canvas
 import android.graphics.Color
 import android.graphics.Paint
@@ -523,7 +525,14 @@ class PopKeys(private val host: Host) {
     // ---------------------------------------------------------------- touch
 
     /** One finger on the keyboard. */
+    /**
+     * voicebar-h1rk: the sparkling wash under a finger on a key. Off unless asked for
+     * ([Prefs.TOUCH_TEXTURE_KEYS]): a key's press is otherwise drawn once, whole, with no frames after it.
+     */
+    val texture = TouchTexture { host.invalidate() }.apply { enabled = false }
     private inner class Touch(val id: Int, var key: Key?, val x0: Float, val y0: Float) {
+        /** Its key's texture has been started. */
+        var sparked = false
         /** Its key went in already (a second thumb came down, or ⌫ acts on the way down). */
         var done = false
         /** A rolling thumb can finish Space before its finger actually lifts. */
@@ -698,8 +707,8 @@ class PopKeys(private val host: Host) {
         var bestScore = Float.NEGATIVE_INFINITY
         for (k in rows.flatten()) {
             if (!k.isLetter() || (k !== base && d2(k.rect, x, y) > reach * reach)) continue
-            val dx = (x - k.rect.centerX()) / (k.rect.width() * TAP_SIGMA)
-            val dy = (y - k.rect.centerY()) / (k.rect.height() * TAP_SIGMA)
+            val dx = (x - k.rect.centerX()) / (k.rect.width() * TAP_SIGMA) - T.tapAimX.v / TAP_SIGMA
+            val dy = (y - k.rect.centerY()) / (k.rect.height() * TAP_SIGMA) - T.tapAimY.v / TAP_SIGMA
             // a little of every letter, so none is ever ruled out
             val p = odds[k.label[0] - 'a'] * (1f - TAP_FLOOR) + TAP_FLOOR / 26f
             val score = -0.5f * (dx * dx + dy * dy) + TAP_LANGUAGE * kotlin.math.ln(p)
@@ -1795,6 +1804,13 @@ class PopKeys(private val host: Host) {
         }
         val pressedKeys = touches.values.filter { !it.done && it.choices == null && !it.swiping }.mapNotNull { it.key }.toSet() +
             touches.values.filter { it.swiping && it.apostrophe }.mapNotNull { apostropheKey() }
+        val drawNow = android.os.SystemClock.uptimeMillis()
+        if (texture.enabled) for (t in touches.values) {
+            val k = t.key ?: continue
+            if (t.sparked || t.done || t.swiping || t.onEmoji || k.kind == Kind.SPACER) continue
+            t.sparked = true
+            texture.touch(k, t.x0.coerceIn(k.rect.left, k.rect.right), t.y0.coerceIn(k.rect.top, k.rect.bottom), max(k.rect.width(), k.rect.height()), drawNow)
+        }
         val m = morph
         if (m != null) {
             // the keys that travel from a bar button: the first of each kind
@@ -2160,6 +2176,7 @@ class PopKeys(private val host: Host) {
         }
         fill.color = alpha(fillNow, al)
         canvas.drawRoundRect(r, radNow, radNow, fill)
+        if (texture.active) texture.draw(canvas, k, r, radNow, null, inkNow, down, android.os.SystemClock.uptimeMillis(), host.dp(1f), al)
         try { drawKeyFace(canvas, al * travelFace, k, inkNow, colors.hint) } finally { canvas.restoreToCount(saved) }
     }
 
@@ -2639,7 +2656,7 @@ class PopKeys(private val host: Host) {
         const val HINT_IN_DP = 5f
         const val HINT_DOWN_DP = 11f
         const val CHOICE_W_DP = 36f
-        const val HOLD_MS = 380L
+        val HOLD_MS get() = T.tapHoldMs.v.toLong()
         const val REPEAT_START_MS = 400L
         const val REPEAT_MS = 50L
         const val DOUBLE_TAP_MS = 300L
@@ -2649,7 +2666,7 @@ class PopKeys(private val host: Host) {
         const val FLICK_DP = 28f
         const val FLICK_MS = 300L
         /** At most this much of Space's upper edge favors the letter directly above it. */
-        const val SPACE_TOP_GUARD_DP = 6f
+        val SPACE_TOP_GUARD_DP get() = T.tapSpaceTopGuardDp.v
         /** The apostrophe's magenta: the hue the keyboard's blues are turned to for it (a Material pink-magenta). */
         val APOSTROPHE_HUE_OF = Color.rgb(0xB0, 0x27, 0x7F)
         /** The emoji panel's recents tab and group; each tab's share of the bottom row. */
@@ -2668,10 +2685,10 @@ class PopKeys(private val host: Host) {
         const val FLING_EASE = 0.95f
         const val FLING_STOP_DP_PER_MS = 0.02f
         /** ⇧'s and ⌫'s edges that belong to the letters: the top share of their height, the inner share of their width. */
-        const val FN_EDGE_TOP = 0.12f
-        const val FN_EDGE_SIDE = 0.1f
+        val FN_EDGE_TOP get() = T.tapFnEdgeTop.v
+        val FN_EDGE_SIDE get() = T.tapFnEdgeSide.v
         /** Space held this long without moving opens the cursor pad. */
-        const val SPACE_HOLD_MS = 450L
+        val SPACE_HOLD_MS get() = T.tapSpaceHoldMs.v.toLong()
         /** The cleanup key's width, and the dead gap between it and the microphone (a tap there does nothing). */
         const val CLEAN_DP = 44f
         const val CLEAN_GAP_DP = 20f
@@ -2687,21 +2704,21 @@ class PopKeys(private val host: Host) {
         /** The straight way into and out of the apostrophe key: points this many letter widths from the line. */
         const val DETOUR_TOLERANCE_KEYS = 0.35f
         /** A finger this many key widths from where it came down, on the letters, is swiping. */
-        const val SWIPE_START_KEYS = 1.4f
+        val SWIPE_START_KEYS get() = T.swipeStartKeys.v
         /** How far (in key widths) a letter's finger has to slide before the key under it takes over. */
-        const val ROLL_KEYS = 0.5f
+        val ROLL_KEYS get() = T.tapRollKeys.v
         /** A tap within this much of a letter's width (and height) from its middle is always that letter. */
-        const val TAP_CORE = 0.35f
+        val TAP_CORE get() = T.tapCore.v
         /** Space keeps this much either side of the middle of its height; only its upper edge is weighed against the letters. */
-        const val SPACE_CORE = 0.35f
+        val SPACE_CORE get() = T.tapSpaceCore.v
         /** Letters whose edge is within this many key widths of a tap are weighed for it. */
-        const val TAP_REACH_KEYS = 0.5f
+        val TAP_REACH_KEYS get() = T.tapReach.v
         /** The spread of taps aimed at a key, as a fraction of its width (and height). */
-        const val TAP_SIGMA = 0.45f
+        val TAP_SIGMA get() = T.tapSpread.v
         /** How much the next letter's odds count against where the tap landed. */
-        const val TAP_LANGUAGE = 0.6f
+        val TAP_LANGUAGE get() = T.tapLanguage.v
         /** The share of the odds spread evenly over every letter. */
-        const val TAP_FLOOR = 0.05f
+        val TAP_FLOOR get() = T.tapFloor.v
         /** How much of a swipe's path its trail shows. */
         const val TRAIL_POINTS = 40
 
