@@ -62,6 +62,22 @@ fun TuningPage(onBack: () -> Unit) {
     var open by remember { mutableStateOf<String?>(null) }
     var sharing by remember { mutableStateOf<TuningStore.Profile?>(null) }
 
+    // the tap log as it is on the phone, to a file you choose: for looking into autocorrect's misses
+    val exportTaps = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("application/x-ndjson")) { uri ->
+        if (uri == null) return@rememberLauncherForActivityResult
+        val ok = runCatching {
+            // first line: the settings (as Export settings has them, without the voiceprint) and the tuning in force
+            val settings = org.json.JSONObject(Backup.export(context)).apply { remove("voiceprint") }
+            val header = org.json.JSONObject().put("header", "voicebar-taps").put("app", runCatching { context.packageManager.getPackageInfo(context.packageName, 0).versionName }.getOrNull())
+                .put("exported", System.currentTimeMillis()).put("settings", settings)
+                .put("tuning_in_force", org.json.JSONObject(com.ryderdavid.voicebar.tuning.Tuning.overrides()))
+            context.contentResolver.openOutputStream(uri, "wt")!!.use { out ->
+                out.write((header.toString() + "\n").toByteArray())
+                File(context.filesDir, "taplog.jsonl").takeIf { it.exists() }?.inputStream()?.use { it.copyTo(out) }
+            }
+        }.isSuccess
+        Toast.makeText(context, if (ok) R.string.tuning_noticed_exported else R.string.tuning_noticed_export_failed, Toast.LENGTH_SHORT).show()
+    }
     val shareFile = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("application/json")) { uri ->
         val p = sharing; sharing = null
         if (uri == null || p == null) return@rememberLauncherForActivityResult
@@ -158,6 +174,11 @@ fun TuningPage(onBack: () -> Unit) {
                     }
                 }
             }
+        }
+        if (stats.words > 0) noticed += {
+            SettingRow(stringResource(R.string.tuning_noticed_export), stringResource(R.string.tuning_noticed_export_summary),
+                leading = { RowIcon(FluentIcons.Download, cs.surfaceContainerHighest, cs.onSurfaceVariant) },
+                onClick = { exportTaps.launch("voicebar-taps-${java.time.LocalDate.now()}.jsonl") })
         }
         if (stats.words > 0) noticed += {
             SettingRow(stringResource(R.string.tuning_noticed_forget), stringResource(R.string.tuning_noticed_forget_summary),

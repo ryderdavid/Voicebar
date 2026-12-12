@@ -144,6 +144,56 @@ class SpaceTypingFlowTest {
      * off center as fast typing lands, and finished with Space. Names, places, months, languages
      * and abbreviations are words by use and get their capitals; slips are fixed, the long ones too.
      */
+    /** PROBE (temporary): how contractions and names come out when typed plainly. */
+    /** Apostrophes left out, names in lowercase, and the ordinary words that must stay as typed (center taps). */
+    @Test fun apostrophesAndNamesComeOutRight() {
+        val replay = TouchReplay()
+        val lex = ReflectionHelpers.getField<ExecutorService>(service, "lexicalWork")
+        val dict = com.ryderdavid.voicebar.voice.Dictionary.of(service)
+        for (t in listOf("Allison", "Sara", "Kiren", "Shah")) dict.add(t)
+        lex.submit { ReflectionHelpers.getField<WordSuggester>(service, "suggester").refreshPersonal() }.get(5, TimeUnit.SECONDS)
+        fun run(prefix: String, typed: String): String {
+            field(InputType.TYPE_CLASS_TEXT, EditorInfo.IME_ACTION_DONE, initial = prefix)
+            update(); settle()
+            for (ch in typed) {
+                if (ch == ' ') { replay.type(" "); lex.submit {}.get(5, TimeUnit.SECONDS); settle(); lex.submit {}.get(5, TimeUnit.SECONDS); settle() }
+                else if (ch.isLetter()) replay.tap(replay.point(ch))
+                else service.onText(ch.toString())
+                update(); settle()
+            }
+            replay.advance(1000); lex.submit {}.get(5, TimeUnit.SECONDS); settle()
+            return edit.text.toString().removePrefix(prefix).trimEnd()
+        }
+        val words = linkedMapOf(
+            "im" to "I'm", "ill" to "I'll", "wont" to "won't", "hed" to "he'd", "itd" to "it'd", "thatd" to "that'd",
+            "whod" to "who'd", "wholl" to "who'll", "whatll" to "what'll", "wheres" to "where's", "hows" to "how's",
+            "therell" to "there'll", "mightve" to "might've", "mustnt" to "mustn't", "neednt" to "needn't", "shant" to "shan't",
+            "yall" to "y'all", "oclock" to "o'clock", "i'm" to "I'm", "i'll" to "I'll",
+            // ordinary words in their own right stay
+            "shed" to "shed", "wed" to "wed", "were" to "were", "well" to "well", "whys" to "whys",
+            "allison" to "Allison", "sara" to "Sara", "kiren" to "Kiren", "shah" to "Shah", "john" to "John", "mike" to "Mike",
+            "jake" to "Jake", "google" to "Google", "android" to "Android", "firefox" to "Firefox",
+            "allisons" to "Allison's", "davids" to "David's", "todays" to "today's", "everyones" to "everyone's",
+            // a word that's a word as typed keeps its s
+            "johns" to "johns", "moms" to "moms",
+            "dpnt" to "don't", "thsts" to "that's", "youte" to "you're", "didbt" to "didn't",
+        )
+        val got = linkedMapOf<String, String>()
+        for (w in words.keys) got[w] = run("So ", "$w ")
+        assertEquals(words, got)
+        val sentences = linkedMapOf(
+            "its a good day" to "it's a good day", "i think its fine" to "I think it's fine", "ill be there" to "I'll be there",
+            "lets go now" to "let's go now", "it wont work" to "it won't work", "ask sarah and mike" to "ask Sarah and Mike",
+            "i love the way its made" to "I love the way it's made", "its been a while" to "it's been a while",
+            // the adjective and the possessive stay
+            "she was ill" to "she was ill", "the dog wagged its tail" to "the dog wagged its tail", "he lets me" to "he lets me",
+            "well be there soon" to "well be there soon",
+        )
+        val gotSentences = linkedMapOf<String, String>()
+        for (s in sentences.keys) gotSentences[s] = run("", "$s ")
+        assertEquals(sentences, gotSentences)
+    }
+
     @Test fun reportedWordsComeOutRight() {
         val replay = TouchReplay()
         val lex = ReflectionHelpers.getField<ExecutorService>(service, "lexicalWork")

@@ -31,7 +31,9 @@ class WordSuggester(
     private val frequency = HashMap<String, Int>().apply {
         words.forEachIndexed { i, w -> put(normalize(w), freqs?.getOrNull(i) ?: FREQ_TYPED) }
     }
-    private val cased = casing.filter { it.isNotBlank() && !it.startsWith("#") }.associateBy(::normalize)
+    private val cased = casing.filter { it.isNotBlank() && !it.startsWith("#") }.map { it.removePrefix("!") }.associateBy(::normalize)
+    /** Written forms that apply though the lowercase is an ordinary word too ("john" as "John"): "!" in the casing list. */
+    private val forced = casing.filter { it.startsWith("!") && it.length > 1 }.map { it.drop(1) }.associateBy(::normalize)
     private val canonical = words.associateBy(::normalize) + cased.filterKeys { it !in valid }
     /** Words by use: in the usage list at least [KNOWN_FREQ] (two letters, [SHORT_KNOWN_FREQ]), not a known misspelling. */
     private val inUse = if (freqs == null) emptySet() else frequency.filter { (w, f) -> usedEnough(w, f, KNOWN_FREQ) }.keys
@@ -49,8 +51,27 @@ class WordSuggester(
         if (freqs != null) addAll(frequency.filter { (w, f) -> w.length >= 4 && usedEnough(w, f, MIN_FREQ) }.keys)
     }
     private val index = PrefixIndex(targets.associateWith { weight(frequency[it] ?: 1) })
+    /**
+     * Each word with an apostrophe by its spelling without ("wheres" for "where's", "todays" for
+     * "today's"): the commonest one, when it's common enough ([MIN_APOSTROPHE_FREQ]).
+     */
+    private val apostrophes: Map<String, String> = HashMap<String, String>().apply {
+        for ((w, f) in frequency) {
+            if ('\'' !in w || f < MIN_APOSTROPHE_FREQ || w.startsWith('\'') || w.endsWith('\'')) continue
+            val plain = w.replace("'", "")
+            if (plain.length < 2 || !plain.all { it in 'a'..'z' }) continue
+            val had = get(plain)
+            if (had == null || (frequency[had] ?: 0) < f) put(plain, w)
+        }
+    }
     private val typed = HashMap<String, Int>()
     private val kept = HashSet<String>()
+    /** Put back once with ⌫ after a fix: left as typed until the keyboard restarts, kept for good only when put back twice ([undone]). */
+    private val held = HashSet<String>()
+    /** How often each word has been put back after a fix. */
+    private val undoneTimes = HashMap<String, Int>()
+    /** Words whose capitals were put back twice: written in lowercase on purpose ("adb"). */
+    private val lower = HashSet<String>()
     private var personal = emptySet<String>()
     private var personalCase = emptyMap<String, String>()
     private var overlay = PrefixIndex(emptyMap())
@@ -234,7 +255,36 @@ class WordSuggester(
 
     @Synchronized internal fun repairLexeme(word: String, minimum: Int = MIN_FREQ): RepairLexeme? {
         val freq = editFrequency(word)
-        return if (freq < minimum) null else RepairLexeme(personalCase[word] ?: canonical[word] ?: word, freq)
+        if (freq < minimum) {
+            // a slip's fix that is a contraction or possessive without its apostrophe ("dpnt" to "dont"): spelled out
+            val spelled = spelledOut(word) ?: return null
+            val f = frequency[spelled] ?: return null
+            return if (f < minimum) null else RepairLexeme(written(spelled), f)
+        }
+        return RepairLexeme(personalCase[word] ?: canonical[word] ?: word, freq)
+    }
+
+    /**
+     * [w] (lowercase, no apostrophe) with its apostrophe: "wheres" as "where's", "hed" as "he'd". A
+     * word in use in its own right ("its", "williams", "hawaii") only when the apostrophe form is far
+     * commoner ([CONTRACTION_GAP]: "wont", "cant"). Null when it has none.
+     */
+    private fun spelledOut(w: String): String? {
+        if (w in personal || w in kept || w in held) return null
+        val spelled = apostrophes[w] ?: return null
+        val own = frequency[w] ?: 0
+        val gap = (frequency[spelled] ?: 0) - own
+        // and always clearly commoner than the plain form: "caesars", "lloyds", "carolinas" stay
+        if (gap < APOSTROPHE_MARGIN || (w in valid || own >= OWN_USE_FREQ) && gap < CONTRACTION_GAP) return null
+        return spelled
+    }
+
+    /** How a lowercase word with an apostrophe is written: "i'm" as "I'm", "david's" as "David's". */
+    private fun written(w: String): String {
+        if (w.startsWith("i'")) return "I" + w.drop(1)
+        cased[w]?.let { return it }
+        if (w.endsWith("'s")) nameForm(w.dropLast(2))?.let { return "$it's" }
+        return canonical[w] ?: w
     }
 
     /** Enumerate the same keyboard edits for baseline ranking and evidence-aware repair. */
@@ -318,12 +368,20 @@ class WordSuggester(
         if (w.length !in 2..MAX_TOKEN || taps.size != w.length || w.any { it !in 'a'..'z' && it != '\'' }) return null
         // Persisted passive counts deliberately do not participate in this protection check.
         if (w in kept || w in personal || w in real) { lastReason = TypingDiagnostics.Event.PROTECTED; return null }
+        // a contraction typed without its apostrophe is spelled out on its own ([contraction]), not corrected
+        if (spelledOut(w) != null) { lastReason = TypingDiagnostics.Event.PROTECTED; return null }
         legacy?.let { lastReason = TypingDiagnostics.Event.LEGACY; return it.correct(word, taps, grid, lm, realWordsToo) }
         val out = HashMap<String, Candidate>()
-        fun offer(c: String, cost: Float) {
-            if (c == w) return
-            val freq = editFrequency(c)
-            if (freq < MIN_FREQ) return
+        fun offer(slip: String, cost: Float) {
+            if (slip == w) return
+            var c = slip
+            var freq = editFrequency(slip)
+            if (freq < MIN_FREQ) {
+                // its apostrophe left out as well as the slip ("dpnt"): the contraction it spells
+                c = spelledOut(slip) ?: return
+                freq = frequency[c] ?: return
+                if (freq < MIN_FREQ) return
+            }
             val candidate = Candidate(c, cost, freq)
             if (candidate.score > (out[c]?.score ?: Float.NEGATIVE_INFINITY)) out[c] = candidate
         }
@@ -347,7 +405,7 @@ class WordSuggester(
                 lastReason = TypingDiagnostics.Event.AMBIGUOUS; return null
             }
             lastReason = if (out.size > MAX_CANDIDATES) TypingDiagnostics.Event.CAP_REACHED else TypingDiagnostics.Event.LOCAL
-            return caseLike(word, ranked[0].word)
+            return caseLike(word, shown(ranked[0].word))
         }
         if (lm == null) return local()
         val candidates = ranked.take(LM_CANDIDATES)
@@ -356,7 +414,7 @@ class WordSuggester(
         fun score(i: Int) = scores[i] - candidates[i].cost + LM_FREQ_WEIGHT * lnWeight(candidates[i].freq)
         if (contextual.size > 1 && score(contextual[0]) - score(contextual[1]) < MARGIN) return local()
         lastReason = TypingDiagnostics.Event.CONTEXTUAL
-        return caseLike(word, candidates[contextual[0]].word)
+        return caseLike(word, shown(candidates[contextual[0]].word))
     }
     @Synchronized fun known(word: String): Boolean = normalize(word).let { it in real || it in personal || it in kept }
 
@@ -368,10 +426,51 @@ class WordSuggester(
      */
     @Synchronized fun properCase(word: String): String? {
         val w = normalize(word)
-        if (w in valid || w in personal || w in kept) return null
-        val form = cased[w] ?: canonical[w]?.takeIf { it.any(Char::isUpperCase) } ?: return null
+        if (w.isEmpty() || w in held || w in lower) return null
         val typedPlain = word == w || word == w.replaceFirstChar { it.uppercaseChar() }
-        return form.takeIf { typedPlain && it != word && !(word[0].isUpperCase() && it == w) }
+        if (!typedPlain) return null
+        // a name's possessive typed without its apostrophe ("davids", "allisons"): put as "David's"
+        val form = possessive(w) ?: nameForm(w) ?: return null
+        return form.takeIf { it != word && !(word[0].isUpperCase() && it == w) }
+    }
+
+    /**
+     * How [w] (lowercase) is written when it's a name, place, brand or abbreviation; null for an
+     * ordinary word. Your own dictionary's capitals win ("Sara", "Shah") unless the lowercase word is
+     * a common ordinary one; then the casing list, where the lowercase isn't an ordinary word too
+     * ("Allison"), or always for its forced forms ("John").
+     */
+    private fun nameForm(w: String): String? {
+        personalCase[w]?.let { p ->
+            if (p.any(Char::isUpperCase) && normalize(p) == w && !(w in valid && (frequency[w] ?: 0) >= PERSONAL_CASE_MAX_FREQ)) return p
+        }
+        forced[w]?.let { return it }
+        if (w in valid || w in personal) return null
+        return cased[w] ?: canonical[w]?.takeIf { it.any(Char::isUpperCase) }
+    }
+
+    /** "davids" as "David's": a name with an s on it that isn't itself a word or a commoner name. */
+    private fun possessive(w: String): String? {
+        if (w.length < 4 || !w.endsWith('s') || w.endsWith("ss") || w in valid) return null
+        val base = w.dropLast(1)
+        val name = nameForm(base)?.takeIf { it.first().isUpperCase() && it.drop(1).any(Char::isLowerCase) } ?: return null
+        val own = base in personal
+        val baseFreq = frequency[base] ?: 0
+        // "Davids" (rare) is David's; "Mars" or "Jesus" are their own names
+        if (!own && (baseFreq < POSSESSIVE_NAME_FREQ || baseFreq < (frequency[w] ?: 0) + POSSESSIVE_GAP)) return null
+        return "$name's"
+    }
+
+    /**
+     * [word] typed without its apostrophe, put right: "wheres" as "where's", "todays" as "today's",
+     * "hed" as "he'd", and a far rarer word than its contraction ("wont" as "won't"). Null for an
+     * ordinary word that's common in its own right ("its", "ill", "well": [com.ryderdavid.voicebar.KeyFixes.inContext]).
+     */
+    @Synchronized fun contraction(word: String): String? {
+        val w = normalize(word)
+        if (w.length !in 2..MAX_TOKEN || !w.all { it in 'a'..'z' }) return null
+        val spelled = spelledOut(w) ?: return null
+        return caseLike(word, written(spelled))
     }
 
     /** Listed often enough to be a word by use ([bar]; two letters need [SHORT_KNOWN_FREQ]), and not a misspelling people make. */
@@ -381,10 +480,60 @@ class WordSuggester(
         legacy?.keep(word)
         if (word.isBlank()) return
         val w = normalize(word)
+        held -= w
         kept += w
         typed[w] = maxOf(typed[w] ?: 0, KNOWN_TYPED)
         rebuildOverlay()
     }
+    /**
+     * [typed] was put back with ⌫ right after a fix to [fixed]. The first time, it's left as typed
+     * until the keyboard restarts (⌫ is often just the start of deleting it); put back again later,
+     * it's kept for good. Returns whether it's now kept for good.
+     */
+    @Synchronized fun undone(typed: String, fixed: String): Boolean {
+        val w = normalize(typed)
+        if (w.isBlank() || w.any { it.isDigit() }) return false
+        val recase = normalize(fixed) == w
+        val n = ((undoneTimes[w] ?: 0) + 1).coerceAtMost(100)
+        undoneTimes[w] = n
+        if (n >= KEEP_AFTER_UNDOS) {
+            if (recase) lower += w else keep(typed)
+            held -= w
+            rebuildOverlay()
+            return true
+        }
+        if (w !in kept) { held += w; kept += w; rebuildOverlay() }
+        return false
+    }
+
+    /**
+     * Drops kept words that look like slips of a common word ("roght", "laotop"), kept by a single
+     * ⌫ under the old rule. Returns what was dropped.
+     */
+    @Synchronized fun dropSlipKeeps(grid: KeyGrid? = null): List<String> {
+        val dropped = kept.filter { w ->
+            w !in held && w !in personal && w !in frequency && ' ' !in w && (w.any { it.isDigit() } ||
+                (w.length >= 3 && w.all { it in 'a'..'z' } && nearCommon(w)))
+        }
+        if (dropped.isEmpty()) return dropped
+        kept -= dropped.toSet()
+        for (w in dropped) typed.remove(w)
+        rebuildOverlay()
+        return dropped.sorted()
+    }
+
+    /** Whether [w] is one slip (a letter more, less, swapped or changed) from a common word. */
+    private fun nearCommon(w: String): Boolean {
+        fun common(c: String) = c != w && c in valid && (frequency[c] ?: 0) >= SLIP_KEEP_COMMON
+        for (i in w.indices) {
+            if (common(w.removeRange(i, i + 1))) return true
+            if (i + 1 < w.length && common(w.substring(0, i) + w[i + 1] + w[i] + w.substring(i + 2))) return true
+            for (c in 'a'..'z') if (common(w.substring(0, i) + c + w.substring(i + 1))) return true
+        }
+        for (i in 0..w.length) for (c in 'a'..'z') if (common(w.substring(0, i) + c + w.substring(i))) return true
+        return false
+    }
+
     @Synchronized fun learn(word: String) {
         legacy?.learn(word)
         if (word.length !in 2..MAX_TOKEN || word.any { !it.isLetter() && it != '\'' }) return
@@ -394,15 +543,19 @@ class WordSuggester(
         // Unknown passive words retain their counts for migration, but gain neither protection nor completions.
         rebuildOverlay()
     }
-    @Synchronized fun save(): String = JSONObject(typed as Map<*, *>).put(KEPT_KEY, org.json.JSONArray(kept.sorted())).toString()
+    @Synchronized fun save(): String = JSONObject(typed as Map<*, *>).put(KEPT_KEY, org.json.JSONArray((kept - held).sorted()))
+        .put(UNDONE_KEY, JSONObject(undoneTimes as Map<*, *>)).put(LOWER_KEY, org.json.JSONArray(lower.sorted())).toString()
     @Synchronized fun load(json: String?) {
         legacy?.load(json)
-        typed.clear(); kept.clear()
+        typed.clear(); kept.clear(); held.clear(); undoneTimes.clear(); lower.clear()
         runCatching {
             val o = JSONObject(json ?: "{}")
-            for (k in o.keys()) if (k == KEPT_KEY) o.getJSONArray(k).let { a ->
-                for (i in 0 until a.length()) kept += normalize(a.getString(i))
-            } else typed[k] = o.getInt(k).coerceIn(0, 1000000)
+            for (k in o.keys()) when (k) {
+                KEPT_KEY -> o.getJSONArray(k).let { a -> for (i in 0 until a.length()) kept += normalize(a.getString(i)) }
+                LOWER_KEY -> o.getJSONArray(k).let { a -> for (i in 0 until a.length()) lower += normalize(a.getString(i)) }
+                UNDONE_KEY -> o.getJSONObject(k).let { u -> for (w in u.keys()) undoneTimes[w] = u.getInt(w) }
+                else -> typed[k] = o.getInt(k).coerceIn(0, 1000000)
+            }
         }
         rebuildOverlay()
     }
@@ -447,6 +600,29 @@ class WordSuggester(
         const val LISTED_LM_MARGIN = 1.5f
         /** In what [save] writes: the words put back after a fix, beside the counts. */
         private const val KEPT_KEY = "\u0000kept"
+        private const val UNDONE_KEY = "\u0000undone"
+        private const val LOWER_KEY = "\u0000lower"
+        /** Put back this many times after a fix, a word is kept as typed for good. */
+        const val KEEP_AFTER_UNDOS = 2
+        /** A kept word one slip from a word at least this common is taken for a kept slip ([dropSlipKeeps]). */
+        const val SLIP_KEEP_COMMON = 100
+        /** Apostrophe words rarer than this aren't spelled out from their plain form. */
+        const val MIN_APOSTROPHE_FREQ = 5
+        /** A plain form this common is a word in its own right (a name, "williams"), whatever the spelling list says. */
+        const val OWN_USE_FREQ = 30
+        /** An apostrophe form is read into a plain one only when it's at least this much commoner. */
+        const val APOSTROPHE_MARGIN = 10
+        /** A word that's ordinary in its own right gives way to its contraction only when that's this much commoner ("wont"). */
+        const val CONTRACTION_GAP = 55
+        /** Your dictionary's capitals don't apply to a lowercase word this common ("will", "hope"). */
+        const val PERSONAL_CASE_MAX_FREQ = 120
+        /** A possessive is read into "davids" only from a name this common ... */
+        const val POSSESSIVE_NAME_FREQ = 40
+        /** ... and this much commoner than the word with the s. */
+        const val POSSESSIVE_GAP = 20
+
+        /** For showing a lowercase word that needs a capital I: "i'm" as "I'm". */
+        internal fun shown(w: String): String = if (w.startsWith("i'")) "I" + w.drop(1) else w
 
         /** The number row over the letter keys: 1 over q, 2 over w, ... 0 over p. */
         val DIGIT_LETTERS = mapOf('1' to 'q', '2' to 'w', '3' to 'e', '4' to 'r', '5' to 't', '6' to 'y', '7' to 'u', '8' to 'i', '9' to 'o', '0' to 'p')
