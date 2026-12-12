@@ -38,6 +38,25 @@ class WordSuggesterTest {
         assertEquals("thanks", again.suggest("th").first(), "what's learned is saved")
     }
 
+    @Test fun oneUndoHoldsAWordForNowAndTwoKeepIt() {
+        val list = listOf("right", "the", "laptop")
+        val s = WordSuggester(list, freqs = intArrayOf(200, 255, 150))
+        assertEquals(false, s.undone("roght", "right"), "once: left alone for now")
+        assertTrue(s.explicitlyKept("roght"))
+        val later = WordSuggester(list, freqs = intArrayOf(200, 255, 150)).apply { load(s.save()) }
+        assertTrue(!later.explicitlyKept("roght"), "after a restart, corrected again")
+        assertEquals(true, later.undone("roght", "right"), "put back a second time: kept for good")
+        assertTrue(WordSuggester(list, freqs = intArrayOf(200, 255, 150)).apply { load(later.save()) }.explicitlyKept("roght"))
+    }
+
+    @Test fun keptSlipsOfCommonWordsAreDropped() {
+        val list = listOf("right", "the", "laptop")
+        val s = WordSuggester(list, freqs = intArrayOf(200, 255, 150))
+        s.keep("roght"); s.keep("laotop"); s.keep("xyzzy"); s.keep("1st")
+        assertEquals(listOf("1st", "laotop", "roght"), s.dropSlipKeeps())
+        assertTrue(s.explicitlyKept("xyzzy"), "a made-up word that isn't near a common one stays")
+    }
+
     @Test fun theWordAtTheCursor() {
         assertEquals("runn", WordSuggester.currentWord("I'm runn"))
         assertEquals("don't", WordSuggester.currentWord("I don't"))

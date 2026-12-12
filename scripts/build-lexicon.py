@@ -152,6 +152,7 @@ def merge():
     # how words are written: Wiktionary's, where the lowercase form isn't an ordinary word too,
     # then our overrides on top (they win, ordinary word or not)
     cased = {}
+    forced = set()  # "!" forms: written so even where the lowercase is an ordinary word (marked "!" in the asset too)
     if WIKTIONARY.exists():
         for form in WIKTIONARY.read_text().splitlines():
             k = form.lower()
@@ -166,6 +167,7 @@ def merge():
             cased.pop(line[1:].lower(), None)
         elif line.startswith("!"):
             cased[line[1:].lower()] = line[1:]
+            forced.add(line[1:].lower())
         elif line.lower() not in spelling:
             cased[line.lower()] = line
     rows = []
@@ -184,9 +186,10 @@ def merge():
     (ASSETS / "words_en.txt").write_text("".join(f"{w}\t{f}\n" for w, f in rows))
     header = ("# How a word is written when typed in lowercase: names, places, brands and abbreviations.\n"
               "# Built by scripts/build-lexicon.py from Wiktionary (via kaikki.org, CC BY-SA 4.0) and\n"
-              "# tools/lexicon/casing_overrides.txt. Used only when the lowercase form isn't an ordinary word too.\n")
+              "# tools/lexicon/casing_overrides.txt. Used only when the lowercase form isn't an ordinary word too,\n"
+              "# except a form marked \"!\", used always.\n")
     listed = {w.lower() for w, _ in rows}
-    (ASSETS / "casing_en.txt").write_text(header + "".join(f + "\n" for k, f in sorted(cased.items()) if k in listed))
+    (ASSETS / "casing_en.txt").write_text(header + "".join(("!" if k in forced else "") + f + "\n" for k, f in sorted(cased.items()) if k in listed))
     print(f"merged: {len(rows)} words -> assets/words_en.txt, {sum(1 for k in cased if k in listed)} written forms -> assets/casing_en.txt")
 
 

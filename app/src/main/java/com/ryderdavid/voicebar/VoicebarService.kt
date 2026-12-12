@@ -823,6 +823,12 @@ class VoicebarService : InputMethodService(), Bar.Listener {
                     extra = { Dictionary.of(this).all().map { it.term } }, freqs = freqs, spelling = spelling,
                     fastLocal = Prefs.get(this).getBoolean("fast_local_correction", true), casing = casing).also {
                     it.load(Prefs.get(this).getString(Prefs.TYPED_WORDS, null))
+                    // once: a single ⌫ after a fix used to keep the word for good, slips too ("roght")
+                    if (!Prefs.get(this).getBoolean(Prefs.SLIP_KEEPS_DROPPED, false)) {
+                        val dropped = it.dropSlipKeeps()
+                        Prefs.get(this).edit().putString(Prefs.TYPED_WORDS, it.save()).putBoolean(Prefs.SLIP_KEEPS_DROPPED, true).apply()
+                        if (dropped.isNotEmpty()) AppLog.log("keys", "no longer kept as typed (slips of common words): " + dropped.joinToString(", "))
+                    }
                 }
             }.onFailure { AppLog.log("keys", "spelling lexicon unavailable", it) }.getOrNull()
             pauseHandler.post {
@@ -1031,7 +1037,10 @@ class VoicebarService : InputMethodService(), Bar.Listener {
         previewCheck?.let { pauseHandler.removeCallbacks(it) }
         contextWork.cancelPending()
         // the fixed fixes ("i", "dont"), then how a name or abbreviation is written ("english", "fyi")
-        val keyFix = KeyFixes.fix(word) ?: if (lexiconReady) suggester.properCase(word) else null
+        // then what the word before settles ("ill be" as "I'll be"), then a contraction or possessive
+        // typed without its apostrophe ("wheres", "todays")
+        val keyFix = KeyFixes.fix(word) ?: KeyFixes.inContext(word, context.dropLast(word.length))
+            ?: if (lexiconReady) suggester.contraction(word) ?: suggester.properCase(word) else null
         val grid = keyGrid
         val taps = tapTrail.forWord(word)
         val eligible = canCorrectTypedWord(word, context)
@@ -2466,7 +2475,7 @@ class VoicebarService : InputMethodService(), Bar.Listener {
                         } == true) commitTyping(" ")
                     return
                 }
-                val keyFix = KeyFixes.fix(word).takeIf { it == fixed }
+                val keyFix = (KeyFixes.fix(word) ?: KeyFixes.inContext(word, before.dropLast(word.length))).takeIf { it == fixed }
                 // a split or join replaces more than the word: [remove] characters, put back by ⌫ as [typed]
                 val remove = if (fixed != null) preview?.remove ?: word.length else word.length
                 val typed = if (fixed != null) preview?.typed ?: word else word
@@ -2738,7 +2747,7 @@ class VoicebarService : InputMethodService(), Bar.Listener {
         }
         val cursor = choice.start + typed.length
         editorSnapshot = state.copy(before = (left + typed).takeLast(LM_CONTEXT_CHARS), start = cursor, end = cursor)
-        val keyFix = KeyFixes.fix(choice.source) == choice.text
+        val keyFix = (KeyFixes.fix(choice.source) ?: KeyFixes.inContext(choice.source, left)) == choice.text
         lastFix = choice.source to choice.text
         lastFixCorrected = !keyFix
         swipeAdded = null
@@ -2793,7 +2802,9 @@ class VoicebarService : InputMethodService(), Bar.Listener {
         val cursor = if (state.start < 0) -1 else state.start - fixed.length - 1 + typed.length
         editorSnapshot = state.copy(before = (before.dropLast(fixed.length + 1) + typed).takeLast(LM_CONTEXT_CHARS), start = cursor, end = cursor)
         if (mayLearnTyping()) learnedFixes.forget(before.dropLast(fixed.length + 1))
-        if (lastFixCorrected && lexiconReady && mayLearnTyping()) suggester.keep(typed)
+        // once is left as typed for now (⌫ is often just the start of deleting it); twice, kept for good
+        if (lastFixCorrected && lexiconReady && mayLearnTyping() && suggester.undone(typed, fixed))
+            AppLog.log("keys", "\"$typed\" put back twice after a fix: kept as typed")
         typingDiagnostics.record(mayLearnTyping(), TypingDiagnostics.Event.UNDONE)
         return true
     }

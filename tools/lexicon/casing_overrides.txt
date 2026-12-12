@@ -458,3 +458,38 @@ BMW
 Mercedes
 Volkswagen
 Bluetooth
+# names and brands written in capitals in nearly all use, though the lowercase is a listed word too
+# ("john", "nick", "google"): always. Everyday words that are also names ("will", "mark", "hope",
+# "bill", "sue", "pat", "rose") are left alone.
+!John
+!Matt
+!Mike
+!Nick
+!Tom
+!Josh
+!Tony
+!Harry
+!Jimmy
+!Rick
+!Ted
+!Brad
+!Ken
+!Lee
+!Google
+!Amazon
+!Android
+# names whose lowercase is in use but not an ordinary word
+Jake
+Joe
+Ben
+Dan
+Tim
+Sam
+Kim
+Jim
+Amy
+Mia
+Ava
+Betty
+Wes
+Firefox

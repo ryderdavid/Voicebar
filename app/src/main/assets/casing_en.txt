@@ -1,6 +1,7 @@
 # How a word is written when typed in lowercase: names, places, brands and abbreviations.
 # Built by scripts/build-lexicon.py from Wiktionary (via kaikki.org, CC BY-SA 4.0) and
-# tools/lexicon/casing_overrides.txt. Used only when the lowercase form isn't an ordinary word too.
+# tools/lexicon/casing_overrides.txt. Used only when the lowercase form isn't an ordinary word too,
+# except a form marked "!", used always.
 AAAA
 AAAH
 AAAI
@@ -1061,6 +1062,7 @@ Amaterasu
 Amato
 Amaya
 Amazigh
+!Amazon
 Amazonas
 Amazonia
 Amba
@@ -1177,6 +1179,7 @@ Amundson
 Amur
 AMVETS
 Amwell
+Amy
 Amyas
 AMZN
 Anabaptist
@@ -1277,6 +1280,7 @@ Andrey
 Andria
 Andriy
 Androcles
+!Android
 Andromache
 Andromeda
 Andronicus
@@ -2292,6 +2296,7 @@ Autry
 Autun
 Auvergne
 Auxerre
+Ava
 Avakian
 Avalon
 Avalos
@@ -3470,6 +3475,7 @@ Bembridge
 Bemelmans
 Bemidji
 Bemis
+Ben
 Bena
 Benalla
 Benanti
@@ -3760,6 +3766,7 @@ Bettin
 Bettina
 Bettis
 Betts
+Betty
 Betul
 Betz
 Beulah
@@ -4730,6 +4737,7 @@ Brackett
 Brackley
 Bracknell
 Bracy
+!Brad
 Bradberry
 Bradburn
 Bradbury
@@ -8674,6 +8682,7 @@ Damodar
 Damon
 Damone
 Dampier
+Dan
 Dana
 Danae
 Danah
@@ -11761,6 +11770,7 @@ Fiorini
 FIPS
 Firdaus
 Firebaugh
+Firefox
 Firenze
 Firhill
 Firman
@@ -13426,6 +13436,7 @@ Goodwood
 Goodwyn
 Goodyear
 GOOGL
+!Google
 Goold
 Goole
 Goolsby
@@ -14588,6 +14599,7 @@ Harrogate
 Harrold
 Harron
 Harrop
+!Harry
 Harsha
 Harshaw
 Harshman
@@ -16155,11 +16167,11 @@ Hyson
 Hythe
 Hyun
 Hywel
-I
-I'd
-I'll
-I'm
-I've
+!I
+!I'd
+!I'll
+!I'm
+!I've
 IAAF
 IaaS
 Iacocca
@@ -16829,6 +16841,7 @@ JAIS
 Jaisalmer
 Jaiswal
 Jakarta
+Jake
 Jakes
 JAKi
 Jako
@@ -17154,6 +17167,7 @@ Jill
 Jillette
 Jillian
 Jilly
+Jim
 Jimbaran
 Jimbo
 Jimenez
@@ -17162,6 +17176,7 @@ Jiminez
 Jimmer
 Jimmi
 Jimmie
+!Jimmy
 Jimmys
 Jina
 Jinan
@@ -17202,6 +17217,7 @@ Jodhpur
 Jodie
 Jodrell
 Jody
+Joe
 Joel
 Joelle
 Joensuu
@@ -17219,6 +17235,7 @@ Johannsen
 Johansen
 Johanson
 Johansson
+!John
 Johnathan
 Johnathon
 Johncock
@@ -17308,6 +17325,7 @@ Josephine
 Josephson
 Josephus
 Josey
+!Josh
 Joshi
 Joshua
 Joshy
@@ -18071,6 +18089,7 @@ Kempster
 Kempston
 Kempton
 Kemsley
+!Ken
 Kenai
 Kenan
 Kendal
@@ -18395,6 +18414,7 @@ Kilpatrick
 Kilroy
 Kilsyth
 Kilwinning
+Kim
 Kimani
 Kimba
 Kimball
@@ -19915,6 +19935,7 @@ Ledo
 Ledoux
 Leduc
 Ledyard
+!Lee
 Leeds
 Leedy
 Leela
@@ -22200,6 +22221,7 @@ Matsuura
 Matsuyama
 Matsuzaka
 Matsuzaki
+!Matt
 Mattapan
 Mattei
 Mattel
@@ -23216,6 +23238,7 @@ MGTOW
 Mhairi
 MHRA
 Mi'kmaq
+Mia
 MIAA
 Miah
 Miami
@@ -23318,6 +23341,7 @@ Mijares
 Mika
 Mikaela
 Mikayla
+!Mike
 Mikel
 Mikey
 Mikhael
@@ -25127,6 +25151,7 @@ Nicholls
 Nichols
 Nicholson
 NICI
+!Nick
 Nickell
 Nickerson
 Nickey
@@ -29062,6 +29087,7 @@ Richmond
 Richter
 Richwood
 Richy
+!Rick
 Rickard
 Rickards
 Rickenbacker
@@ -30205,6 +30231,7 @@ Salzberg
 Salzburg
 Salzer
 Salzman
+Sam
 Sama
 Samad
 Samael
@@ -33887,6 +33914,7 @@ Tebow
 Teck
 Tecoma
 Tecumseh
+!Ted
 Teda
 Tedd
 Tedder
@@ -34372,6 +34400,7 @@ Tilly
 Tilney
 Tilson
 Tilton
+Tim
 Tim's
 Timaeus
 Timaru
@@ -34567,6 +34596,7 @@ Tolson
 Tolstoy
 Toluca
 Tolworth
+!Tom
 Tomah
 Tomales
 Tomaselli
@@ -34611,6 +34641,7 @@ Tonkin
 Tonks
 Tonn
 Tonopah
+!Tony
 Tonya
 Tonypandy
 Tooele
@@ -36747,6 +36778,7 @@ Wertheim
 Wertheimer
 Werther
 Wertz
+Wes
 Wescott
 Weser
 Wesker
