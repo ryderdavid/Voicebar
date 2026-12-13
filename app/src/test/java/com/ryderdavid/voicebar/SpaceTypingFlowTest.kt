@@ -194,6 +194,22 @@ class SpaceTypingFlowTest {
         assertEquals(sentences, gotSentences)
     }
 
+    /** Splits that were put back with ⌫ in real use: no word salad from guessed spaces and two-letter scraps. */
+    @Test fun runTogetherWordsSplitOnlyIntoRealPhrases() {
+        val lex = ReflectionHelpers.getField<ExecutorService>(service, "lexicalWork")
+        val s = ReflectionHelpers.getField<WordSuggester>(service, "suggester")
+        val got = lex.submit<Map<String, String?>> {
+            listOf("rathernthan", "untappable", "copium", "elisoxes", "composehermes", "programmatically", "mullvad", "slynumber",
+                "glassdoor", "pollo", "inknownis", "wantnto", "thebtyped").associateWith { s.splitSlip(it) }
+        }.get(5, TimeUnit.SECONDS)
+        assertEquals("rather than", got["rathernthan"])
+        assertEquals("want to", got["wantnto"])
+        assertEquals("the typed", got["thebtyped"])
+        for (w in listOf("untappable", "copium", "elisoxes", "composehermes", "programmatically", "mullvad", "slynumber", "pollo"))
+            assertTrue(got[w] == null || got[w]!!.split(' ').size == 2 && got[w]!!.split(' ').none { it.length <= 2 }, "$w: ${got[w]}")
+        assertTrue(got["glassdoor"] == null || got["glassdoor"] == "glass door", "glassdoor: ${got["glassdoor"]}")
+    }
+
     @Test fun reportedWordsComeOutRight() {
         val replay = TouchReplay()
         val lex = ReflectionHelpers.getField<ExecutorService>(service, "lexicalWork")

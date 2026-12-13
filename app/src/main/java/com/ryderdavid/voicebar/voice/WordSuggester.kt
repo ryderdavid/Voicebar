@@ -150,11 +150,18 @@ class WordSuggester(
         val found = ArrayList<Pair<String, Float>>()
         val lowerStart = word[0].isLowerCase()
         var budget = SPLIT_SEARCH_BUDGET
-        fun go(start: Int, bar: Int, parts: List<String>, score: Float) {
+        fun go(start: Int, bar: Int, parts: List<String>, score: Float, missed: Int = 0) {
+            // three pieces or more only where every cut was a letter typed for space: a run cut at guessed
+            // missed spaces as well reads as words all too often ("rathernthan" as "rat her th an")
+            if (parts.size >= 2 && missed > 0) return
             if (budget-- <= 0 || parts.size >= MAX_SPLIT_PARTS) return
             // the next part ends before a letter above space (dropped), or where a space was missed
             for (end in start + 1..w.length) {
                 val part = w.substring(start, end)
+                // a two-letter piece only when it's one of the commonest words ("to", "my"; not "lo", "er")
+                if (part.length == 2 && part !in personal && part !in kept && (frequency[part] ?: 0) < SHORT_PART_FREQ) continue
+                // and every piece a spelled word or one of yours: names and scraps of the list ("ana") don't count
+                if (part.length >= 2 && part !in personal && part !in kept && part !in valid) continue
                 if (end == w.length) {
                     if (parts.isNotEmpty() && usable(part, bar)) found += (parts + part).joinToString(" ") to score + lnWeight(freqOf(part))
                     continue
@@ -162,14 +169,15 @@ class WordSuggester(
                 if (!usable(part, if (parts.isEmpty()) KNOWN_FREQ else bar)) continue
                 // before the part ends, the bar for its own words: the stricter of its two cuts'
                 if (end <= w.length - 2 && w[end] in SPACE_NEIGHBORS)
-                    go(end + 1, KNOWN_FREQ, parts + part, score + lnWeight(freqOf(part)) - spaceSlipCost(w[end]))
+                    go(end + 1, KNOWN_FREQ, parts + part, score + lnWeight(freqOf(part)) - spaceSlipCost(w[end]), missed)
                 if (lowerStart && usable(part, SPLIT_FREQ) && (parts.isEmpty() || usable(part, bar)))
-                    go(end, SPLIT_FREQ, parts + part, score + lnWeight(freqOf(part)) - MISSED_SPACE_COST)
+                    go(end, SPLIT_FREQ, parts + part, score + lnWeight(freqOf(part)) - MISSED_SPACE_COST, missed + 1)
             }
         }
         go(0, KNOWN_FREQ, emptyList(), 0f)
         // three or more pieces only from pieces that are words of their own (two letters up, bar "a" and "i")
-        found.removeAll { (k, _) -> k.split(' ').let { it.size > 2 && it.count { p -> p.length < 2 } > 1 } }
+        // and at most one of them a two-letter word ("sly um er" isn't "slynumber")
+        found.removeAll { (k, _) -> k.split(' ').let { it.size > 2 && (it.count { p -> p.length < 2 } > 1 || it.count { p -> p.length <= 2 && p != "a" && p != "i" } > 1) } }
         val ranked = found.groupBy { it.first }.map { (k, v) -> k to v.maxOf { it.second } }.sortedByDescending { it.second }
         val best = ranked.firstOrNull() ?: return null
         if (ranked.size > 1 && best.second - ranked[1].second < MARGIN) return null
@@ -612,6 +620,8 @@ class WordSuggester(
         const val OWN_USE_FREQ = 30
         /** An apostrophe form is read into a plain one only when it's at least this much commoner. */
         const val APOSTROPHE_MARGIN = 10
+        /** A two-letter piece of a split must be at least this common: "to", "of", "my", "am", not "lo" or "um". */
+        const val SHORT_PART_FREQ = 160
         /** A word that's ordinary in its own right gives way to its contraction only when that's this much commoner ("wont"). */
         const val CONTRACTION_GAP = 55
         /** Your dictionary's capitals don't apply to a lowercase word this common ("will", "hope"). */

@@ -2470,6 +2470,11 @@ class VoicebarService : InputMethodService(), Bar.Listener {
                 val fixed = preview?.fixed?.takeIf { policy.automatic == TypingPolicy.Automatic.FULL &&
                     it == shown && (!tapDecodingEnabled || chosen != null) && !state.selected && state.after.firstOrNull()?.isLetter() != true }
                 if (tapDecodingEnabled && chosen != null && fixed != null) {
+                    // logged too: what the decoder put in is what later tuning most needs to see
+                    if (word.length >= 2 && mayLearnTyping() && Prefs.get(this).getBoolean(Prefs.TAP_LOG, true)) {
+                        val key = (KeyFixes.fix(word) ?: KeyFixes.inContext(word, before.dropLast(word.length))) == fixed
+                        tapLog.record(word, if (key) null else fixed, tapTrail.forWord(word), keyGrid, keyGapEma)
+                    }
                     if (!applyStripRepair(chosen, state, explicit = false, space = measured) && snapshot(fresh = true)?.let {
                             it.before == state.before && it.after == state.after && !it.selected
                         } == true) commitTyping(" ")
