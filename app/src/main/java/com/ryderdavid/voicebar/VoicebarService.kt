@@ -208,8 +208,14 @@ class VoicebarService : InputMethodService(), Bar.Listener {
                     // sentence you typed in this box.
                     readScreen()
                     val lead = aroundCursor?.before?.let { ScreenContext.leadIn(it) }
-                    val eleven = ElevenLabsTranscriber(it, http, onAudio = usage::addAudio, keyterms = terms,
-                        context = if (lead == null) null else ({ ElevenLabsTranscriber.Context(terms, lead) }))
+                    // silent gaps cut to about 0.3 s, and a new connection after the pause button (voicebar-495c.2)
+                    val eleven = com.ryderdavid.voicebar.voice.CloudStream(
+                        open = {
+                            ElevenLabsTranscriber(it, http, onAudio = usage::addAudio, keyterms = terms,
+                                context = if (lead == null) null else ({ ElevenLabsTranscriber.Context(terms, lead) }))
+                        },
+                        speech = { com.ryderdavid.voicebar.voice.SileroSpeechTest(this) },
+                    )
                     // Parakeet downloaded: it takes over if the connection is slow, drops, or loses the last words
                     if (!com.ryderdavid.voicebar.voice.Parakeet.standsBy(this)) eleven
                     else com.ryderdavid.voicebar.voice.FallbackTranscriber(

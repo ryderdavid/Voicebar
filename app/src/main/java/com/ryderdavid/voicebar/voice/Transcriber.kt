@@ -35,6 +35,11 @@ interface Transcriber {
     fun finish(onDone: () -> Unit)
     /** Firms up what was said so far as committed text and keeps listening (a pause mid-dictation). */
     fun commit() {}
+    /**
+     * Paused by hand ([on]) or going on again. While paused no audio is sent. A cloud recognizer closes
+     * its connection and opens a new one on resume ([CloudStream]); others have nothing to do.
+     */
+    fun hold(on: Boolean) {}
     fun cancel()
 }
 

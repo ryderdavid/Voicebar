@@ -114,6 +114,11 @@ class FallbackTranscriber(
         to.commit()
     }
 
+    override fun hold(on: Boolean) {
+        val to = synchronized(lock) { if (ended) return; taken ?: primary }
+        to.hold(on)
+    }
+
     override fun finish(onDone: () -> Unit) {
         val plan = synchronized(lock) {
             if (ended) return

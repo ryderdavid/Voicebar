@@ -7,11 +7,25 @@ Which on-device filters run on dictation audio, when they run, and how much CPU 
 ## ADDED Requirements
 
 ### Requirement: On-device voice models skip silence
-VoxLock SHALL process only audio that the speech detector marks as speech, plus a lead-in of up to 128 ms before it and a tail of about 320 ms after it. Audio between those spans SHALL reach the recognizer as silence of the same length, without passing through those models. Cloud recognizers SHALL still receive a continuous audio stream.
+VoxLock SHALL process only audio that the speech detector marks as speech, plus a lead-in of up to 128 ms before it and a tail of about 320 ms after it. Audio between those spans SHALL reach the recognizer as silence of the same length, without passing through those models.
 
 #### Scenario: A pause mid-dictation
 - **WHEN** the user stops talking for two seconds while VoxLock is running
 - **THEN** VoxLock processes no audio after the tail, and the recognizer receives two seconds of silence
+
+### Requirement: Cloud recognizers get short pauses
+Audio sent to a cloud recognizer SHALL keep each stretch of speech with a lead-in of about 96 ms and a tail of about 224 ms; the rest of a silent gap SHALL be dropped, except 100 ms of silence for every 5 s dropped, so the connection stays open. If the speech detector can't load, all audio SHALL be sent.
+
+#### Scenario: A long pause
+- **WHEN** the user stops talking for two seconds while dictating with ElevenLabs
+- **THEN** about 0.3 s of that pause is sent, and the log at the end says how many seconds were sent out of how many heard
+
+### Requirement: The pause button closes the cloud connection
+Pausing dictation SHALL send no audio and SHALL finish the open cloud connection, so its last words still arrive. Going on SHALL open a new connection. Text from the new connection SHALL reach the dictation only after the old connection's last text, and finishing while paused SHALL open no new connection.
+
+#### Scenario: Pause and go on
+- **WHEN** the user pauses mid-sentence and resumes ten seconds later
+- **THEN** the first connection's last words arrive, no audio is sent during the pause, and a new connection carries the rest
 
 #### Scenario: The start of a word is kept
 - **WHEN** speech begins after silence

@@ -40,6 +40,8 @@ class DictationControllerTest {
         /** A mid-session commit: the current partial comes back as committed text. */
         var commitText: String? = null
         override fun commit() { commits++; commitText?.let { listener.onCommitted(it) } }
+        val holds = ArrayList<Boolean>()
+        override fun hold(on: Boolean) { holds += on }
     }
 
     private val audio = FakeAudio()
@@ -80,7 +82,7 @@ class DictationControllerTest {
         assertEquals("result:She said \"it's long\".", events.first { it.startsWith("result:") })
     }
 
-    @Test fun pausedTheRecognizerHearsSilenceAndWhatWasSaidIsCleanedAndKept() {
+    @Test fun pausedTheRecognizerIsToldAndHearsNothingAndWhatWasSaidIsCleanedAndKept() {
         val rec = Recorder { cleaned, raw -> if (cleaned.isEmpty()) "Meet on Tuesday." else "$cleaned At three." }
         cleaner = rec
         controller.start()
@@ -91,10 +93,13 @@ class DictationControllerTest {
         controller.hold(true)
         kotlin.test.assertTrue(controller.isHeld)
         assertEquals(listOf("" to "meet on tuesday"), rec.calls, "what's been said is cleaned, as at a pause")
+        assertEquals(listOf(true), transcriber.holds, "told, so a cloud recognizer can close its connection")
+        val before = transcriber.sent
         audio.chunk!!(byteArrayOf(5, 6, 7))
-        assertEquals(listOf<Byte>(0, 0, 0), transcriber.lastSent!!.toList(), "paused: silence, the same length, so the connection stays open")
+        assertEquals(before, transcriber.sent, "paused: nothing is sent")
         kotlin.test.assertTrue(audio.running, "the microphone itself stays open, ready to go on")
         controller.hold(false)
+        assertEquals(listOf(true, false), transcriber.holds)
         audio.chunk!!(byteArrayOf(5, 6, 7))
         assertEquals(listOf<Byte>(5, 6, 7), transcriber.lastSent!!.toList(), "going on: the microphone again")
         // the same dictation: finishing cleans the earlier part and the new words together

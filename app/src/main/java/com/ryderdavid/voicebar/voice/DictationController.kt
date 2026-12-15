@@ -133,14 +133,16 @@ class DictationController(
     }
 
     /**
-     * Paused by hand ([on]) or going on again: while paused, nothing more is heard (the recognizer
-     * gets silence), and what's been said is committed and cleaned as at any pause. The dictation
-     * stays the same one, so finishing cleans it all together.
+     * Paused by hand ([on]) or going on again: while paused, nothing more is heard or sent (a cloud
+     * recognizer closes its connection, and opens a new one on resume), and what's been said is
+     * committed and cleaned as at any pause. The dictation stays the same one, so finishing cleans it
+     * all together.
      */
     fun hold(on: Boolean) {
         if (state != State.LISTENING || held == on) return
         held = on
         if (on) pause()
+        transcriber?.hold(on)
     }
 
     val isHeld get() = held
@@ -247,8 +249,8 @@ class DictationController(
             })
         })
         val ok = audio.start(
-            // paused: silence in the microphone's place, so the recognizer's connection stays open
-            onChunk = { pcm -> if (id == session) { val out = if (held) ByteArray(pcm.size) else pcm; rec?.add(out); t.send(out) } },
+            // paused: nothing goes on (the recognizer was told: a cloud one closed its connection)
+            onChunk = { pcm -> if (id == session && !held) { rec?.add(pcm); t.send(pcm) } },
             onLevel = { level -> main(Runnable { if (id == session && state == State.LISTENING) ui.onLevel(if (held) 0f else level) }) },
         )
         if (!ok) {

@@ -58,6 +58,8 @@ class VoiceFilterTranscriber(private val context: Context, private val inner: Tr
 
     override fun commit() = exec { drainVox(); inner.commit() }
 
+    override fun hold(on: Boolean) = exec { if (on) drainVox(); inner.hold(on) }
+
     /** What VoxLock is holding (the lead-in, the span under way) goes out now. */
     private fun drainVox() {
         runCatching { spans?.flush(); voxStage?.endSpan() }.onFailure { logW("voxlock", it); closeVox() }

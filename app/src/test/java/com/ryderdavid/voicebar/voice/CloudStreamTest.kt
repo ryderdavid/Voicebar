@@ -1,0 +1,142 @@
+package com.ryderdavid.voicebar.voice
+
+import kotlin.test.Test
+import kotlin.test.assertEquals
+import kotlin.test.assertTrue
+
+/** voicebar-495c.2: a cloud recognizer gets short pauses, and a new connection after the pause button. */
+class CloudStreamTest {
+    private val w = SpeechTest.WINDOW
+    private val bySign = SpeechTest { it[0] > 0f }
+
+    /** Windows as marks: 's' speech, '.' quiet, as 16-bit PCM. */
+    private fun pcm(marks: String): List<ByteArray> = marks.map { m ->
+        val v = if (m == 's') 1000 else 0
+        ByteArray(w * 2) { i -> if (i % 2 == 0) (v and 0xff).toByte() else (v shr 8).toByte() }
+    }
+
+    private class Session(val name: String) : Transcriber {
+        lateinit var listener: Transcriber.Listener
+        val sent = ArrayList<ByteArray>()
+        var commits = 0
+        var cancelled = false
+        /** finish() waits for the test to let it end, unless [finishAtOnce]. */
+        var finishAtOnce = true
+        var onFinish: (() -> Unit)? = null
+        var finishing = false
+        override fun start(listener: Transcriber.Listener) { this.listener = listener; listener.onReady() }
+        override fun send(pcm: ByteArray) { sent += pcm }
+        override fun commit() { commits++ }
+        override fun finish(onDone: () -> Unit) { finishing = true; if (finishAtOnce) onDone() else onFinish = onDone }
+        override fun cancel() { cancelled = true }
+        val bytes get() = sent.sumOf { it.size }
+    }
+
+    private val sessions = ArrayList<Session>()
+    private val events = ArrayList<String>()
+    private val logs = ArrayList<String>()
+    private val listener = object : Transcriber.Listener {
+        override fun onPartial(text: String) { events += "partial:$text" }
+        override fun onCommitted(text: String) { events += "committed:$text" }
+        override fun onError(message: String) { events += "error:$message" }
+        override fun onReady() { events += "ready" }
+    }
+
+    private fun stream(test: SpeechTest? = bySign, keepAlive: Int = CloudStream.KEEPALIVE_EVERY_SAMPLES) =
+        CloudStream(open = { Session("s${sessions.size + 1}").also { sessions += it } }, speech = { test }, keepAliveSamples = keepAlive,
+            log = { logs += it }).also { it.start(listener) }
+
+    @Test fun aLongPauseReachesTheServiceAsAboutAThirdOfASecond() {
+        val c = stream()
+        pcm("ss" + ".".repeat(30) + "ss").forEach(c::send)
+        c.finish {}
+        // speech 2, its tail 7, the lead-in 3 before the next speech, speech 2: 30 quiet windows became 10
+        assertEquals((2 + CloudStream.TAIL_WINDOWS + CloudStream.LEAD_WINDOWS + 2) * w * 2, sessions[0].bytes)
+        assertTrue(logs.any { it.startsWith("sent 0.4 s of 1.1 s heard") }, logs.toString())
+    }
+
+    @Test fun aLongSilenceStillSendsATinyKeepAlive() {
+        val c = stream(keepAlive = 10 * w)
+        pcm(".".repeat(43)).forEach(c::send)
+        // 43 windows, 3 held as a lead-in: 40 dropped, a keep-alive for every 10
+        assertEquals(4, sessions[0].sent.size)
+        assertTrue(sessions[0].sent.all { it.size == CloudStream.KEEPALIVE_SAMPLES * 2 && it.all { b -> b == 0.toByte() } })
+    }
+
+    @Test fun withoutASpeechTestEverythingGoesAsItIs() {
+        val c = stream(test = null)
+        val audio = pcm("s......s")
+        audio.forEach(c::send)
+        assertEquals(audio.sumOf { it.size }, sessions[0].bytes)
+    }
+
+    @Test fun aCommitSendsTheTailFirst() {
+        val c = stream()
+        pcm("ss..").forEach(c::send)
+        assertEquals(4 * w * 2, sessions[0].bytes, "the two quiet windows are in the tail")
+        c.commit()
+        assertEquals(1, sessions[0].commits)
+    }
+
+    @Test fun pausingClosesTheConnectionAndGoingOnOpensANewOne() {
+        val c = stream()
+        pcm("ss").forEach(c::send)
+        sessions[0].listener.onPartial("hello")
+        c.hold(true)
+        assertTrue(sessions[0].finishing, "the paused connection finishes: its last words still come back")
+        pcm("ssss").forEach(c::send)
+        assertEquals(2 * w * 2, sessions[0].bytes, "paused: nothing more is sent")
+        assertEquals(1, sessions.size)
+        c.hold(false)
+        assertEquals(2, sessions.size, "a new connection")
+        pcm("ss").forEach(c::send)
+        assertEquals(2 * w * 2, sessions[1].bytes)
+        assertEquals(listOf("ready", "partial:hello"), events, "ready is said once")
+    }
+
+    @Test fun wordsFromTheNewConnectionWaitForTheOldOnesLastWords() {
+        val slow = CloudStream(open = { Session("x").also { it.finishAtOnce = false; sessions += it } }, speech = { bySign }, log = { logs += it })
+        slow.start(listener)
+        val old = sessions[0]
+        slow.hold(true)
+        slow.hold(false)
+        val new = sessions[1]
+        new.listener.onCommitted("second")
+        old.listener.onCommitted("first")
+        assertEquals(listOf("ready", "committed:first"), events, "the new words wait")
+        var done = false
+        slow.finish { done = true }
+        assertTrue(!new.finishing, "the end waits for the old connection too")
+        old.onFinish!!()
+        assertEquals(listOf("ready", "committed:first", "committed:second"), events)
+        assertTrue(new.finishing)
+        new.onFinish!!()
+        assertTrue(done)
+    }
+
+    @Test fun anErrorFromAPausedConnectionIsIgnored() {
+        val slow = CloudStream(open = { Session("x").also { it.finishAtOnce = false; sessions += it } }, speech = { bySign }, log = { logs += it })
+        slow.start(listener)
+        slow.hold(true)
+        sessions[0].listener.onError("closed")
+        assertEquals(listOf("ready"), events)
+    }
+
+    @Test fun finishingWhilePausedEndsOnceTheLastWordsAreIn() {
+        val slow = CloudStream(open = { Session("x").also { it.finishAtOnce = false; sessions += it } }, speech = { bySign }, log = { logs += it })
+        slow.start(listener)
+        slow.hold(true)
+        var done = false
+        slow.finish { done = true }
+        assertTrue(!done)
+        sessions[0].onFinish!!()
+        assertTrue(done)
+        assertEquals(1, sessions.size, "no new connection just to finish")
+    }
+
+    @Test fun cancelLetsTheConnectionGo() {
+        val c = stream()
+        c.cancel()
+        assertTrue(sessions[0].cancelled)
+    }
+}

@@ -1,0 +1,207 @@
+package com.ryderdavid.voicebar.voice
+
+/**
+ * voicebar-495c.2: what a cloud recognizer (ElevenLabs, Gemini) is sent, and when it's connected.
+ *
+ * - **Silence is cut short.** Speech (judged by [speech], Silero in 32 ms windows) goes on with a short
+ *   lead-in before it and a short tail after it ([SpeechSpans]); the rest of each pause is dropped, so a
+ *   pause reaches the service as about [LEAD_WINDOWS] + [TAIL_WINDOWS] windows (about 0.3 s) of quiet.
+ *   Streamed seconds are billed, and pauses are most of a dictation. In a long pause a little silence
+ *   ([KEEPALIVE_SAMPLES]) still goes every [keepAliveSamples], so the connection isn't closed as idle.
+ *   With no speech test (it couldn't load), everything goes on as before.
+ * - **The pause button closes the connection.** [hold] on: the session in progress finishes (its last
+ *   words still come back) and nothing more is sent. [hold] off: a new session opens ([open]). Words
+ *   from the new one wait until the old one's last words are in, so they keep their order.
+ *
+ * Thread-safe: audio, [hold] and the sessions' replies may each come on their own thread.
+ */
+class CloudStream(
+    private val open: () -> Transcriber,
+    private val speech: () -> SpeechTest? = { null },
+    private val keepAliveSamples: Int = KEEPALIVE_EVERY_SAMPLES,
+    private val log: (String) -> Unit = { com.ryderdavid.voicebar.AppLog.log("speech", it) },
+) : Transcriber {
+    private val lock = Any()
+    private var listener: Transcriber.Listener? = null
+    /** The open session; null while paused. */
+    private var session: Transcriber? = null
+    private var held = false
+    private var ended = false
+    private var toldReady = false
+    /** Paused sessions still finishing, what newer sessions said meanwhile, and what waits for them all. */
+    private var draining = 0
+    private val waiting = ArrayList<(Transcriber.Listener) -> Unit>()
+    private var onDrained: (() -> Unit)? = null
+
+    private var spans: SpeechSpans? = null
+    private var test: SpeechTest? = null
+    private var triedTest = false
+    /** What the spans let through, gathered for one call, sent once the lock is let go. */
+    private val batch = ArrayList<ByteArray>()
+    private var droppedSince = 0
+    /** For the log: samples heard and sent, and sessions opened. */
+    private var heard = 0L
+    private var sent = 0L
+    private var sessions = 0
+
+    override fun start(listener: Transcriber.Listener) {
+        synchronized(lock) { this.listener = listener }
+        openSession()
+    }
+
+    private fun openSession() {
+        val t = runCatching(open).getOrElse { e ->
+            synchronized(lock) { listener }?.onError(e.message ?: "Can't reach the speech service"); return
+        }
+        synchronized(lock) {
+            if (ended) return
+            session = t; sessions++
+        }
+        t.start(Relay(t))
+    }
+
+    /** Passes one session's replies on, holding them back while an older session is still finishing. */
+    private inner class Relay(private val from: Transcriber) : Transcriber.Listener {
+        private fun pass(event: (Transcriber.Listener) -> Unit) {
+            val l = synchronized(lock) {
+                if (draining > 0 && session === from) { waiting += event; return }
+                listener
+            } ?: return
+            event(l)
+        }
+        override fun onReady() {
+            if (synchronized(lock) { toldReady.also { toldReady = true } }) return
+            pass { it.onReady() }
+        }
+        override fun onPartial(text: String) = pass { it.onPartial(text) }
+        override fun onCommitted(text: String) = pass { it.onCommitted(text) }
+        override fun onError(message: String) {
+            // a paused session failing on its way out isn't this dictation's problem; its finish still ends
+            if (synchronized(lock) { session !== from }) return
+            pass { it.onError(message) }
+        }
+    }
+
+    override fun send(pcm: ByteArray) {
+        val (to, out) = synchronized(lock) {
+            if (ended || held) return
+            heard += pcm.size / 2
+            val s = spansLocked()
+            if (s == null) { sent += pcm.size / 2; session to listOf(pcm) }
+            else { s.accept(pcmToFloats(pcm)); session to takeBatch() }
+        }
+        if (to != null) for (p in out) to.send(p)
+    }
+
+    /** One window from the spans: speech (with its lead-in and tail) goes; past that, only the keep-alive. */
+    private fun emit(w: FloatArray, inSpan: Boolean) {
+        if (inSpan) { droppedSince = 0; sent += w.size; batch += floatsToPcm(w); return }
+        droppedSince += w.size
+        if (droppedSince >= keepAliveSamples) {
+            droppedSince = 0
+            sent += KEEPALIVE_SAMPLES
+            batch += ByteArray(KEEPALIVE_SAMPLES * 2)
+        }
+    }
+
+    private fun takeBatch(): List<ByteArray> = batch.toList().also { batch.clear() }
+
+    private fun spansLocked(): SpeechSpans? {
+        if (!triedTest) {
+            triedTest = true
+            test = runCatching(speech).onFailure { logW("cloud speech test", it) }.getOrNull()
+            spans = test?.let { SpeechSpans(it, out = ::emit, lead = LEAD_WINDOWS, tail = TAIL_WINDOWS) }
+        }
+        return spans
+    }
+
+    /** What the spans are holding (the tail under way) goes out now: the talking paused or ended. */
+    private fun flushSpans() {
+        val (to, out) = synchronized(lock) {
+            val s = spans ?: return
+            s.flush()
+            session to takeBatch()
+        }
+        if (to != null) for (p in out) to.send(p)
+    }
+
+    override fun commit() {
+        flushSpans()
+        synchronized(lock) { if (held) null else session }?.commit()
+    }
+
+    override fun hold(on: Boolean) {
+        if (on) {
+            flushSpans()
+            val old = synchronized(lock) {
+                if (ended || held) return
+                held = true
+                draining++
+                session.also { session = null }
+            }
+            log("paused: the connection closes once its last words are in")
+            if (old == null) drained() else old.finish { drained() }
+        } else {
+            synchronized(lock) {
+                if (ended || !held) return
+                held = false
+                droppedSince = 0
+            }
+            log("going on: a new connection")
+            openSession()
+        }
+    }
+
+    /** A paused session's last words are in: what newer ones said goes on, then whatever waited is run. */
+    private fun drained() {
+        val (l, events, done) = synchronized(lock) {
+            draining--
+            if (draining > 0) return
+            Triple(listener, waiting.toList().also { waiting.clear() }, onDrained.also { onDrained = null })
+        }
+        if (l != null) events.forEach { it(l) }
+        done?.invoke()
+    }
+
+    override fun finish(onDone: () -> Unit) {
+        flushSpans()
+        val end = { close(); onDone() }
+        val now: (() -> Unit)? = synchronized(lock) {
+            if (ended) return
+            val t = session
+            val then: () -> Unit = if (t == null) end else ({ t.finish(end) })
+            if (draining > 0) { onDrained = then; null } else then
+        }
+        now?.invoke()
+    }
+
+    override fun cancel() {
+        val t = synchronized(lock) { session }
+        t?.cancel()
+        close()
+    }
+
+    private fun close() {
+        val line = synchronized(lock) {
+            if (ended) return
+            ended = true
+            (test as? AutoCloseable)?.let { runCatching { it.close() } }
+            test = null; spans = null
+            if (heard == 0L) null
+            else "sent ${"%.1f".format(sent / RATE)} s of ${"%.1f".format(heard / RATE)} s heard" +
+                if (sessions > 1) " over $sessions connections" else ""
+        }
+        line?.let(log)
+    }
+
+    companion object {
+        private const val RATE = 16000f
+        /** Lead-in kept before speech: 3 windows, 96 ms (Silero notices speech a little late). */
+        const val LEAD_WINDOWS = 3
+        /** Tail kept after speech: 7 windows, 224 ms, so the last sound isn't clipped. */
+        const val TAIL_WINDOWS = 7
+        /** In a long pause: 100 ms of silence every 5 s. */
+        const val KEEPALIVE_SAMPLES = 1600
+        const val KEEPALIVE_EVERY_SAMPLES = 5 * 16000
+    }
+}
