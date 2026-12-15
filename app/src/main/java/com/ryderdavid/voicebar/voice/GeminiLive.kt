@@ -58,7 +58,11 @@ object GeminiLiveProtocol {
         data class Interim(val text: String) : Event
         /** A stretch of words, final. */
         data class Final(val text: String) : Event
-        /** The turn ([activityEnd]) is done: everything in it has come back. */
+        /**
+         * The turn ([activityEnd]) is done: everything in it has come back. The service says so with
+         * `voiceActivity: ACTIVITY_END`, after the turn's final text (seen 2026-12-15); `turnComplete`
+         * is read too, in case.
+         */
         data object TurnComplete : Event
         /** The server will close the connection soon (its time limit). */
         data class GoAway(val timeLeft: String) : Event
@@ -76,6 +80,7 @@ object GeminiLiveProtocol {
             c.optJSONObject("inputTranscription")?.let { out += Event.Final(it.optString("text")) }
             if (c.optBoolean("turnComplete")) out += Event.TurnComplete
         }
+        if (j.optJSONObject("voiceActivity")?.optString("type") == "ACTIVITY_END") out += Event.TurnComplete
         j.optJSONObject("goAway")?.let { out += Event.GoAway(it.optString("timeLeft")) }
         j.optJSONObject("error")?.let { out += Event.Error(it.optString("message").ifBlank { it.toString() }) }
         return out.ifEmpty { listOf(Event.Other) }
@@ -186,12 +191,14 @@ class GeminiLiveTranscriber(
             }
             GeminiLiveProtocol.Event.TurnComplete -> {
                 val (said, last) = synchronized(lock) {
+                    // a second end for a turn already ended (ACTIVITY_END and turnComplete both): nothing to say
+                    if (turnsOut == 0 && finals.isEmpty() && interim.isBlank()) return@synchronized null to false
                     val s = current()
                     finals.clear(); interim = ""
                     if (turnsOut > 0) turnsOut--
                     s to (finishing && turnsOut == 0 && !inTurn)
                 }
-                l.onCommitted(said)
+                if (said != null) l.onCommitted(said)
                 if (last) complete()
             }
             is GeminiLiveProtocol.Event.GoAway -> log("Gemini will close the connection in ${e.timeLeft}")

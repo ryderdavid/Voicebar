@@ -47,6 +47,11 @@ class GeminiLiveTest {
         assertEquals(listOf(GeminiLiveProtocol.Event.Interim("hel")), GeminiLiveProtocol.parse("""{"serverContent":{"interimInputTranscription":{"text":"hel"}}}"""))
         assertEquals(listOf(GeminiLiveProtocol.Event.Final("hello."), GeminiLiveProtocol.Event.TurnComplete),
             GeminiLiveProtocol.parse("""{"serverContent":{"inputTranscription":{"text":"hello."},"turnComplete":true}}"""))
+        // what the service really sends at a turn's end (2026-12-15)
+        assertEquals(listOf(GeminiLiveProtocol.Event.TurnComplete),
+            GeminiLiveProtocol.parse("""{"serverContent":{},"voiceActivity":{"type":"ACTIVITY_END","audioOffset":"5.440s"}}"""))
+        assertEquals(listOf(GeminiLiveProtocol.Event.Other), GeminiLiveProtocol.parse("""{"serverContent":{},"voiceActivity":{"type":"ACTIVITY_START"}}"""))
+        assertEquals(listOf(GeminiLiveProtocol.Event.Other), GeminiLiveProtocol.parse("""{"serverContent":{"generationComplete":true}}"""))
         assertEquals(listOf(GeminiLiveProtocol.Event.GoAway("30s")), GeminiLiveProtocol.parse("""{"goAway":{"timeLeft":"30s"}}"""))
         assertEquals(listOf(GeminiLiveProtocol.Event.Other), GeminiLiveProtocol.parse("not json"))
         assertEquals(listOf(GeminiLiveProtocol.Event.Other), GeminiLiveProtocol.parse("""{"usageMetadata":{}}"""))
@@ -79,7 +84,10 @@ class GeminiLiveTest {
                     j.getJSONObject("realtimeInput").has("activityStart") -> received.add("start")
                     j.getJSONObject("realtimeInput").has("activityEnd") -> {
                         received.add("end")
+                        // as the service does it: the final, then generation done, then the activity's end
                         webSocket.send("""{"serverContent":{"inputTranscription":{"text":"$words"}}}""")
+                        webSocket.send("""{"serverContent":{"generationComplete":true}}""")
+                        webSocket.send("""{"serverContent":{},"voiceActivity":{"type":"ACTIVITY_END","audioOffset":"1s"}}""")
                         webSocket.send("""{"serverContent":{"turnComplete":true}}""")
                     }
                     else -> {
