@@ -111,8 +111,9 @@
     <string name="usage_next_bucket">Next period</string>
     <string name="usage_breakdown">Cost breakdown</string>
     <string name="usage_speech">Voice transcription</string>
-    <string name="usage_speech_detail">ElevenLabs Scribe · %1$s of audio</string>
+    <string name="usage_speech_detail">%1$s of audio sent</string>
     <string name="usage_scribe_name">ElevenLabs Scribe v2 Realtime</string>
+    <string name="usage_gemini_transcribe_name">Gemini Transcribe Live</string>
     <string name="usage_models">Cloud models</string>
     <string name="usage_tokens">%1$s tokens</string>
     <string name="usage_unpriced">The estimate excludes %1$s tokens with no known rate.</string>
@@ -404,6 +405,9 @@
     <string name="group_engine">Speech recognition</string>
     <string name="engine_eleven">ElevenLabs Scribe</string>
     <string name="engine_eleven_summary">In the cloud with your key: words appear as you speak, about $0.39 an hour, many languages</string>
+    <string name="engine_gemini">Gemini Transcribe Live</string>
+    <string name="engine_gemini_summary">In the cloud with your Gemini key: words appear as you speak, about $0.38 an hour; your dictionary words are listened for</string>
+    <string name="engine_gemini_needs_key">Needs a Gemini key (Keys page)</string>
     <string name="engine_parakeet">Parakeet on this phone</string>
     <string name="engine_parakeet_summary">Private, free, offline · English · %1$d MB download</string>
     <string name="engine_parakeet_ready">Downloaded · nothing you say leaves the phone. Words come in short bursts as you talk</string>
@@ -470,7 +474,7 @@
     <string name="backup_with_voiceprint">your voice sample</string>
     <string name="backup_no_voiceprint">no voice sample</string>
     <string name="backup_import_failed">Couldn\'t read that file</string>
-    <string name="voice_gemini_help">Paste a Gemini API key (aistudio.google.com › Get API key). It\'s used for cleanup with Gemini 3.5 Flash-Lite (choose it under Model), and stored encrypted on this phone.</string>
+    <string name="voice_gemini_help">Paste a Gemini API key (aistudio.google.com › Get API key). It\'s used for cleanup with Gemini 3.5 Flash-Lite (choose it under Model) and for speech with Gemini Transcribe Live (choose it under speech), and stored encrypted on this phone. Use a paid key: Google may use what\'s sent with a free one to improve its products.</string>
     <string name="voice_openrouter_help">Paste an OpenRouter API key (openrouter.ai › Keys). It\'s used for cleanup with the OpenRouter model you choose under Model, and stored encrypted on this phone.</string>
     <string name="voice_openai_help">Paste an OpenAI API key (platform.openai.com › API keys). It\'s used for keyboard corrections (GPT-6.1 Terra) and for cleanup with GPT-6 Luna (choose it under Model), and stored encrypted on this phone.</string>
     <string name="dictations_as_said">As said</string>
@@ -551,7 +555,7 @@
     <string name="keys_openrouter">OpenRouter</string>
     <string name="keys_elevenlabs">ElevenLabs</string>
     <string name="keys_anthropic_uses">Dictation cleanup with Claude; keyboard corrections when there\'s no OpenAI key</string>
-    <string name="keys_gemini_uses">Dictation cleanup when Gemini 3.5 Flash-Lite is the model</string>
+    <string name="keys_gemini_uses">Speech with Gemini Transcribe Live, and cleanup with Gemini 3.5 Flash-Lite</string>
     <string name="keys_openrouter_uses">Dictation cleanup when OpenRouter is the model</string>
     <string name="keys_openai_uses">Keyboard corrections (GPT-6.1 Terra) whenever it\'s set; dictation cleanup when GPT-6 Luna is the model</string>
     <string name="keys_elevenlabs_uses">Live speech recognition while you dictate</string>

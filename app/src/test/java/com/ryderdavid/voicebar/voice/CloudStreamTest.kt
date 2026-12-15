@@ -134,6 +134,27 @@ class CloudStreamTest {
         assertEquals(1, sessions.size, "no new connection just to finish")
     }
 
+    @Test fun nearItsTimeLimitTheConnectionIsSwappedAtAPause() {
+        var now = 0L
+        val c = CloudStream(open = { Session("x").also { sessions += it } }, speech = { bySign }, sessionLimitMs = 600_000,
+            clock = { now }, log = { logs += it })
+        c.start(listener)
+        now = 600_000 - CloudStream.SOFT_MARGIN_MS
+        pcm("ss").forEach(c::send)
+        assertEquals(1, sessions.size, "mid-speech: not yet")
+        // the tail, then the quiet past the lead-in held for the next speech: a pause
+        pcm(".".repeat(CloudStream.TAIL_WINDOWS + CloudStream.LEAD_WINDOWS + 1)).forEach(c::send)
+        assertEquals(2, sessions.size, "at the pause: a new connection")
+        assertTrue(sessions[0].finishing)
+        // and the new one starts its own clock
+        pcm("ss" + ".".repeat(12)).forEach(c::send)
+        assertEquals(2, sessions.size)
+        // long speech with no pause: swapped anyway close to the limit
+        now += 600_000 - CloudStream.HARD_MARGIN_MS
+        pcm("ss").forEach(c::send)
+        assertEquals(3, sessions.size)
+    }
+
     @Test fun cancelLetsTheConnectionGo() {
         val c = stream()
         c.cancel()

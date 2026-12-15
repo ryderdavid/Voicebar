@@ -191,15 +191,19 @@ class VoicebarService : InputMethodService(), Bar.Listener {
     }
 
     private fun pickTranscriber(): Transcriber? = run {
+        // the cloud service: Gemini Transcribe Live when it's chosen and its key is saved (voicebar-495c.3), else ElevenLabs
+        val gemini = Prefs.get(this).getString(Prefs.SPEECH_ENGINE, null) == Prefs.ENGINE_GEMINI && Secrets.has(this, Secrets.GEMINI)
+        val cloudKey = if (gemini) Secrets.GEMINI else Secrets.ELEVENLABS
+        val cloudName = if (gemini) "Gemini" else "ElevenLabs"
                 // on the phone when Parakeet is chosen and downloaded (the screen is still read, for the cleanup)
                 if (com.ryderdavid.voicebar.voice.Parakeet.inUse(this)) { readScreen(); com.ryderdavid.voicebar.voice.ParakeetTranscriber(this) }
                 // no connection (or no key): Parakeet, if it's downloaded, rather than a speech service that can't be reached
                 else if (com.ryderdavid.voicebar.voice.Parakeet.standsBy(this) &&
-                    (!com.ryderdavid.voicebar.voice.OfflineCleanup.online(this) || !Secrets.has(this, Secrets.ELEVENLABS))) {
-                    AppLog.log("dictation", if (Secrets.has(this, Secrets.ELEVENLABS)) "no connection: speech on Parakeet" else "no ElevenLabs key: speech on Parakeet")
+                    (!com.ryderdavid.voicebar.voice.OfflineCleanup.online(this) || !Secrets.has(this, cloudKey))) {
+                    AppLog.log("dictation", if (Secrets.has(this, cloudKey)) "no connection: speech on Parakeet" else "no $cloudName key: speech on Parakeet")
                     readScreen(); com.ryderdavid.voicebar.voice.ParakeetTranscriber(this)
                 }
-                else Secrets.get(this, Secrets.ELEVENLABS)?.let {
+                else Secrets.get(this, cloudKey)?.let {
                     val useTerms = Prefs.get(this).getBoolean(Prefs.DICT_KEYTERMS, Prefs.DEFAULT_DICT_KEYTERMS)
                     val terms = if (useTerms) Dictionary.of(this).keyterms() else emptyList()
                     // the screen is read for the cleanup only: given to the recognizer (as names to listen
@@ -209,19 +213,23 @@ class VoicebarService : InputMethodService(), Bar.Listener {
                     readScreen()
                     val lead = aroundCursor?.before?.let { ScreenContext.leadIn(it) }
                     // silent gaps cut to about 0.3 s, and a new connection after the pause button (voicebar-495c.2)
-                    val eleven = com.ryderdavid.voicebar.voice.CloudStream(
+                    val cloud = com.ryderdavid.voicebar.voice.CloudStream(
                         open = {
-                            ElevenLabsTranscriber(it, http, onAudio = usage::addAudio, keyterms = terms,
+                            if (gemini) com.ryderdavid.voicebar.voice.GeminiLiveTranscriber(it, http, vocabulary = terms, onAudio = usage::addGeminiAudio)
+                            else ElevenLabsTranscriber(it, http, onAudio = usage::addAudio, keyterms = terms,
                                 context = if (lead == null) null else ({ ElevenLabsTranscriber.Context(terms, lead) }))
                         },
                         speech = { com.ryderdavid.voicebar.voice.SileroSpeechTest(this) },
+                        sessionLimitMs = if (gemini) com.ryderdavid.voicebar.voice.GeminiLiveTranscriber.SESSION_LIMIT_MS else null,
                     )
+                    AppLog.log("dictation", "speech on $cloudName")
                     // Parakeet downloaded: it takes over if the connection is slow, drops, or loses the last words
-                    if (!com.ryderdavid.voicebar.voice.Parakeet.standsBy(this)) eleven
+                    if (!com.ryderdavid.voicebar.voice.Parakeet.standsBy(this)) cloud
                     else com.ryderdavid.voicebar.voice.FallbackTranscriber(
-                        eleven,
+                        cloud,
                         backup = { com.ryderdavid.voicebar.voice.ParakeetTranscriber(this) },
                         warmBackup = { com.ryderdavid.voicebar.voice.Parakeet.Engine.warm(this, evenIfStandingBy = true) },
+                        primaryName = cloudName,
                     )
                 }
     }

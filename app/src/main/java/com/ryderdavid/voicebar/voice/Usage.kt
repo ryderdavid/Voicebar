@@ -13,6 +13,8 @@ import java.util.Locale
 object Pricing {
     /** ElevenLabs Scribe v2 Realtime, US$ per hour of audio streamed. */
     const val SCRIBE_REALTIME_PER_HOUR = 0.39
+    /** Gemini Transcribe Live, US$ per hour of audio: $0.0038 a minute in plus $0.0026 a minute out (paid tier). */
+    const val GEMINI_TRANSCRIBE_PER_HOUR = (0.0038 + 0.0026) * 60
 
     /** US$ per million tokens, input then output. */
     data class TokenPrice(val input: Double, val output: Double)
@@ -65,6 +67,7 @@ object Pricing {
         claude(model)?.let { (input * it.input + output * it.output) / 1_000_000.0 }
 
     fun scribeCost(audioMs: Long): Double = audioMs / 3_600_000.0 * SCRIBE_REALTIME_PER_HOUR
+    fun geminiTranscribeCost(audioMs: Long): Double = audioMs / 3_600_000.0 * GEMINI_TRANSCRIBE_PER_HOUR
 }
 
 /**
@@ -98,6 +101,12 @@ class UsageLog(private val store: Store, private val clock: () -> Long = System:
     fun addAudio(ms: Long) {
         if (ms <= 0) return
         add(Totals(audioMs = ms, scribeUsd = Pricing.scribeCost(ms)))
+    }
+
+    /** Audio streamed to Gemini Transcribe Live: counted with the speech, at its own price. */
+    fun addGeminiAudio(ms: Long) {
+        if (ms <= 0) return
+        add(Totals(audioMs = ms, scribeUsd = Pricing.geminiTranscribeCost(ms)))
     }
 
     fun addClaude(model: String, input: Long, output: Long) {

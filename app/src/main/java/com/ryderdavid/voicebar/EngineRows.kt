@@ -40,7 +40,7 @@ fun rememberParakeet(): com.ryderdavid.voicebar.voice.ModelPack.State {
     return s
 }
 
-/** "Where speech becomes text": ElevenLabs in the cloud, or Parakeet on the phone (downloaded once). */
+/** "Where speech becomes text": ElevenLabs or Gemini in the cloud, or Parakeet on the phone (downloaded once). */
 @Composable
 fun EngineRows(): List<@Composable () -> Unit> {
     val context = LocalContext.current
@@ -57,6 +57,16 @@ fun EngineRows(): List<@Composable () -> Unit> {
                 leading = { RowIcon(FluentIcons.Cloud, cs.tertiaryContainer, cs.onTertiaryContainer) },
                 trailing = { RadioButton(selected = engine == Prefs.ENGINE_ELEVENLABS, onClick = null) },
                 onClick = { choose(Prefs.ENGINE_ELEVENLABS) }, role = Role.RadioButton,
+            )
+        },
+        {
+            val hasKey = remember { com.ryderdavid.voicebar.voice.Secrets.has(context, com.ryderdavid.voicebar.voice.Secrets.GEMINI) }
+            SettingRow(
+                stringResource(R.string.engine_gemini),
+                stringResource(if (hasKey) R.string.engine_gemini_summary else R.string.engine_gemini_needs_key),
+                leading = { RowIcon(FluentIcons.Cloud, cs.secondaryContainer, cs.onSecondaryContainer) },
+                trailing = { RadioButton(selected = engine == Prefs.ENGINE_GEMINI, onClick = null, enabled = hasKey) },
+                onClick = if (hasKey) ({ choose(Prefs.ENGINE_GEMINI) }) else null, role = if (hasKey) Role.RadioButton else null,
             )
         },
         {

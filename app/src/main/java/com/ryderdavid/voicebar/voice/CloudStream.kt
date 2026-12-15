@@ -13,12 +13,18 @@ package com.ryderdavid.voicebar.voice
  *   words still come back) and nothing more is sent. [hold] off: a new session opens ([open]). Words
  *   from the new one wait until the old one's last words are in, so they keep their order.
  *
+ * - **A service's time limit** ([sessionLimitMs], Gemini's 10 minutes): past [SOFT_MARGIN_MS] before it,
+ *   the next pause swaps in a new connection the same way; past [HARD_MARGIN_MS] before it, the swap
+ *   happens even mid-speech.
+ *
  * Thread-safe: audio, [hold] and the sessions' replies may each come on their own thread.
  */
 class CloudStream(
     private val open: () -> Transcriber,
     private val speech: () -> SpeechTest? = { null },
     private val keepAliveSamples: Int = KEEPALIVE_EVERY_SAMPLES,
+    private val sessionLimitMs: Long? = null,
+    private val clock: () -> Long = { System.nanoTime() / 1_000_000 },
     private val log: (String) -> Unit = { com.ryderdavid.voicebar.AppLog.log("speech", it) },
 ) : Transcriber {
     private val lock = Any()
@@ -43,6 +49,9 @@ class CloudStream(
     private var heard = 0L
     private var sent = 0L
     private var sessions = 0
+    private var sessionStart = 0L
+    /** The last window went out as speech (or its lead-in or tail): not a pause. */
+    private var inSpeech = false
 
     override fun start(listener: Transcriber.Listener) {
         synchronized(lock) { this.listener = listener }
@@ -55,7 +64,7 @@ class CloudStream(
         }
         synchronized(lock) {
             if (ended) return
-            session = t; sessions++
+            session = t; sessions++; sessionStart = clock()
         }
         t.start(Relay(t))
     }
@@ -91,10 +100,31 @@ class CloudStream(
             else { s.accept(pcmToFloats(pcm)); session to takeBatch() }
         }
         if (to != null) for (p in out) to.send(p)
+        if (to != null && dueForNewSession(to)) swap(to)
+    }
+
+    private fun dueForNewSession(t: Transcriber): Boolean = synchronized(lock) {
+        val limit = sessionLimitMs ?: return false
+        if (session !== t || held || ended) return false
+        val age = clock() - sessionStart
+        age >= limit - HARD_MARGIN_MS || (age >= limit - SOFT_MARGIN_MS && !inSpeech)
+    }
+
+    /** A new connection in place of [old], which finishes in the background; its words come first. */
+    private fun swap(old: Transcriber) {
+        synchronized(lock) {
+            if (session !== old) return
+            draining++
+            session = null
+        }
+        log("the connection is near its time limit: a new one")
+        old.finish { drained() }
+        openSession()
     }
 
     /** One window from the spans: speech (with its lead-in and tail) goes; past that, only the keep-alive. */
     private fun emit(w: FloatArray, inSpan: Boolean) {
+        inSpeech = inSpan
         if (inSpan) { droppedSince = 0; sent += w.size; batch += floatsToPcm(w); return }
         droppedSince += w.size
         if (droppedSince >= keepAliveSamples) {
@@ -203,5 +233,9 @@ class CloudStream(
         /** In a long pause: 100 ms of silence every 5 s. */
         const val KEEPALIVE_SAMPLES = 1600
         const val KEEPALIVE_EVERY_SAMPLES = 5 * 16000
+        /** Swap at the next pause once this close to a session's time limit... */
+        const val SOFT_MARGIN_MS = 90_000L
+        /** ...and regardless, this close. */
+        const val HARD_MARGIN_MS = 20_000L
     }
 }

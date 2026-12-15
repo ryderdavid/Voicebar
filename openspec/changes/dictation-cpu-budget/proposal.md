@@ -7,6 +7,7 @@ On the Fold8 (2026-12-15) Voicebar was the phone's largest app CPU user: about 1
 - On-device voice models never see silence. Silero VAD (already bundled) marks speech; VoxLock runs only on speech plus a short lead-in and tail. Silence goes on as silence.
 - Cloud recognizers get short pauses: each silent gap is cut to about 0.3 s (the lead-in and tail around speech), with 100 ms of silence every 5 s of a long pause to keep the connection open. ElevenLabs commits on our signal (manual commit), so it doesn't need to hear the whole pause. Fewer streamed seconds are billed.
 - The pause button closes the cloud connection once its last words are in; going on opens a new one. Words from the new connection wait for the old one's last words, so the order holds.
+- Gemini Transcribe Live becomes a third speech engine (with the Gemini key), to compare against ElevenLabs on accuracy, names and background voices.
 - VoxLock has a mode: **Automatic** (default) runs it only once the dictation shows background noise or other, quieter voices; **Always** runs it on all speech. In both, the model stays loaded between dictations as today (released after 3 idle minutes), so switching it on mid-dictation costs no load time.
 - An optional switch, off by default: **Pause VoxLock when the phone is hot** (thermal status moderate or worse).
 - The children's-voice filter is removed: setting, code, tests. Its preference is retired.

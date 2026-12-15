@@ -81,6 +81,8 @@ object Prefs {
     const val SPEECH_ENGINE = "speech_engine"
     const val ENGINE_ELEVENLABS = "elevenlabs"
     const val ENGINE_PARAKEET = "parakeet"
+    /** Gemini Transcribe Live (voicebar-495c.3), with the Gemini key. */
+    const val ENGINE_GEMINI = "gemini"
     /** With ElevenLabs chosen and Parakeet downloaded: Parakeet takes over when the connection is slow or drops. */
     const val SPEECH_FALLBACK = "speech_fallback"
     const val DEFAULT_SPEECH_FALLBACK = true

@@ -38,6 +38,13 @@ Each keeps the behaviour of its switch being off; its stored setting is forgotte
 - [x] 7.2 Pause closes the connection, going on opens a new one, text kept in order; `Transcriber.hold` passed through VoxLock and the Parakeet fallback; unit tests
 - [ ] 7.3 On the phone: a pause and resume with ElevenLabs keeps every word, and the log shows seconds sent vs heard
 
+## 8. Gemini Transcribe Live (voicebar-495c.3)
+
+- [x] 8.1 `GeminiLiveProtocol` and `GeminiLiveTranscriber`: setup, ~100 ms audio pieces, turns at pauses, one commit per turn; tests against a fake server
+- [x] 8.2 `CloudStream` swaps the connection before the 10-minute limit; tests
+- [x] 8.3 Engine choice (needs a Gemini key), usage at $0.384/h, Parakeet as backup
+- [ ] 8.4 Against the real service: setup accepted, words come back (checked in the comparison, task 9)
+
 ## 5. Check on the phone
 
 - [ ] 5.1 Install on the Fold8 and measure CPU per audio second before and after
