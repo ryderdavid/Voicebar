@@ -133,6 +133,10 @@ class ElevenLabsTranscriber(
     private var previousText: String? = null
 
     private val audioBytes = java.util.concurrent.atomic.AtomicLong(0)
+    /** Audio sent since the last commit: ElevenLabs closes the session on a commit of under 0.3 s. */
+    private var uncommitted = 0L
+    /** Commits sent whose text hasn't come back. */
+    private val commitsOut = java.util.concurrent.atomic.AtomicInteger(0)
     private val reported = AtomicBoolean(false)
     private val logged = AtomicBoolean(false)
     /**
@@ -209,8 +213,9 @@ class ElevenLabsTranscriber(
                     }
                     is ElevenLabsProtocol.Event.Committed -> {
                         pendingPartial = false
+                        val left = commitsOut.updateAndGet { maxOf(0, it - 1) }
                         listener.onCommitted(e.text)
-                        if (finishing) complete()
+                        if (finishing && left == 0) complete()
                     }
                     is ElevenLabsProtocol.Event.Error -> {
                         if (finishing) complete() else listener.onError(ElevenLabsProtocol.describe(e))
@@ -253,12 +258,30 @@ class ElevenLabsTranscriber(
         if (ws.send(ElevenLabsProtocol.audioChunk(pcm, commit = false, previousText = prev))) {
             audioSent = true
             audioBytes.addAndGet(pcm.size.toLong())
+            uncommitted += pcm.size
         }
+    }
+
+    /**
+     * Ready to commit: false with nothing new since the last commit. With pauses trimmed ([CloudStream]),
+     * a commit can follow only a moment of audio, and ElevenLabs ends the session on a commit of under
+     * 0.3 s ("commit_throttled", seen 2026-12-15): a short stretch is padded with silence first.
+     */
+    private fun readyToCommit(ws: WebSocket): Boolean = synchronized(lock) {
+        if (uncommitted == 0L) return false
+        if (uncommitted < MIN_COMMIT_BYTES) {
+            val pad = ByteArray((MIN_COMMIT_BYTES - uncommitted).toInt())
+            if (ws.send(ElevenLabsProtocol.audioChunk(pad, commit = false))) audioBytes.addAndGet(pad.size.toLong())
+        }
+        uncommitted = 0
+        commitsOut.incrementAndGet()
+        true
     }
 
     /** A commit mid-session: ElevenLabs closes the segment and keeps its context for what follows. */
     override fun commit() {
-        if (!finishing && audioSent) socket?.send(ElevenLabsProtocol.audioChunk(ByteArray(0), commit = true))
+        val ws = socket ?: return
+        if (!finishing && audioSent && readyToCommit(ws)) ws.send(ElevenLabsProtocol.audioChunk(ByteArray(0), commit = true))
     }
 
     override fun finish(onDone: () -> Unit) {
@@ -266,7 +289,9 @@ class ElevenLabsTranscriber(
         this.onDone = onDone
         finishing = true
         val ws = socket ?: return complete()
-        ws.send(ElevenLabsProtocol.audioChunk(ByteArray(0), commit = true))
+        if (readyToCommit(ws)) ws.send(ElevenLabsProtocol.audioChunk(ByteArray(0), commit = true))
+        // nothing new to commit and no earlier commit's text still coming: done now
+        else if (commitsOut.get() == 0 && opened) return complete()
         // with audio sent, the text may still be on its way (a cold connection or a quick phrase can
         // finish before the first partial arrives): wait for it. Without audio nothing is coming.
         // the reply can beat us here and shut the timer down already; then there's nothing to wait for
@@ -311,6 +336,9 @@ class ElevenLabsTranscriber(
         socket = null
     }
 }
+
+/** 0.35 s of 16 kHz 16-bit audio: a commit needs at least 0.3 s. */
+private const val MIN_COMMIT_BYTES = 11_200L
 
 /** Finishing before the connection ever opened: how long the queued audio's words may take to come back. */
 private const val NOT_OPEN_WAIT_MS = 8_000L

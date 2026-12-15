@@ -109,10 +109,50 @@ class VoiceProtocolTest {
         t.finish { done.countDown() }
         assertEquals("hello world", committed.poll(5, TimeUnit.SECONDS))
         assertTrue(done.await(5, TimeUnit.SECONDS))
+        assertEquals("audio", received.poll(5, TimeUnit.SECONDS), "0.1 s padded to 0.35 s before the commit")
         assertEquals("closed 1000", received.poll(5, TimeUnit.SECONDS)) // the socket is closed cleanly
-        assertEquals(100L, audioMs.poll(1, TimeUnit.SECONDS), "3200 bytes of 16 kHz 16-bit mono is 100 ms")
+        assertEquals(350L, audioMs.poll(1, TimeUnit.SECONDS), "3200 bytes and 8000 of padding, 16 kHz 16-bit mono")
         t.cancel()
         assertNull(audioMs.poll(200, TimeUnit.MILLISECONDS), "reported once")
+    }
+
+    /** voicebar-495c.2: ElevenLabs closes the session on a commit of under 0.3 s; with pauses trimmed that can happen. */
+    @Test fun aShortStretchIsPaddedBeforeItsCommitAndNothingNewIsNotCommitted() {
+        val received = LinkedBlockingQueue<String>()
+        server.enqueue(MockResponse().withWebSocketUpgrade(object : WebSocketListener() {
+            var bytes = 0
+            override fun onOpen(webSocket: WebSocket, response: Response) { webSocket.send("""{"message_type":"session_started"}""") }
+            override fun onMessage(webSocket: WebSocket, text: String) {
+                val json = JSONObject(text)
+                val b64 = json.getString("audio_base_64")
+                bytes += if (b64.isEmpty()) 0 else java.util.Base64.getDecoder().decode(b64).size
+                if (json.getBoolean("commit")) {
+                    received.add("commit after $bytes bytes")
+                    webSocket.send("""{"message_type":"committed_transcript","text":"hi"}""")
+                }
+            }
+            override fun onClosing(webSocket: WebSocket, code: Int, reason: String) { webSocket.close(1000, null) }
+        }))
+        val t = ElevenLabsTranscriber("k", client, baseUrl = server.url("/").toString().trimEnd('/').replace("http", "ws"))
+        val events = LinkedBlockingQueue<String>()
+        t.start(object : Transcriber.Listener {
+            override fun onPartial(text: String) {}
+            override fun onCommitted(text: String) { events.add(text) }
+            override fun onError(message: String) { events.add("ERROR $message") }
+            override fun onReady() { events.add("ready") }
+        })
+        assertEquals("ready", events.poll(5, TimeUnit.SECONDS))
+        t.send(ByteArray(3200)) // 0.1 s
+        t.commit()
+        assertEquals("commit after 11200 bytes", received.poll(5, TimeUnit.SECONDS), "padded to 0.35 s")
+        assertEquals("hi", events.poll(5, TimeUnit.SECONDS))
+        t.commit()
+        assertNull(received.poll(300, TimeUnit.MILLISECONDS), "nothing new: no commit")
+        val t0 = System.nanoTime()
+        val done = CountDownLatch(1)
+        t.finish { done.countDown() }
+        assertTrue(done.await(1, TimeUnit.SECONDS), "nothing left: finished without waiting out the timeout")
+        assertTrue((System.nanoTime() - t0) / 1_000_000 < 1_000)
     }
 
     /** The first connection after a while idle can be slow: finishing before it opens still gets the words. */

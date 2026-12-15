@@ -43,7 +43,7 @@ Each keeps the behaviour of its switch being off; its stored setting is forgotte
 - [x] 8.1 `GeminiLiveProtocol` and `GeminiLiveTranscriber`: setup, ~100 ms audio pieces, turns at pauses, one commit per turn; tests against a fake server
 - [x] 8.2 `CloudStream` swaps the connection before the 10-minute limit; tests
 - [x] 8.3 Engine choice (needs a Gemini key), usage at $0.384/h, Parakeet as backup
-- [ ] 8.4 Against the real service: setup accepted, words come back (checked in the comparison, task 9)
+- [x] 8.4 Against the real service: setup accepted, words come back; a turn ends at `voiceActivity: ACTIVITY_END` (no `turnComplete`)
 
 ## 5. Check on the phone
 
