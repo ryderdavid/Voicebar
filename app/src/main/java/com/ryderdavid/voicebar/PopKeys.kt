@@ -19,13 +19,13 @@ import kotlin.math.min
 
 /**
  * Voicebar's own keyboard: a full QWERTY that pops up from ABC and takes over the bar's row too,
- * so its bottom row (?123, ⋮, comma, space, period, ↵) is where the thumbs already are. Pull the
+ * so its bottom row (?123, comma, space, period, ↵) is where the thumbs already are. Pull the
  * handle down to put the bar back (hold it still instead and it's a grip that sets the keyboard's
- * height); ⋮ opens the bar's menu, and held, hands over to Gboard (with a word just entered, ⋮ is
- * a cycle arrow instead: a tap swaps the word for the next suggestion, and held, it opens the menu).
+ * height). Hold comma and slide to open the bar's menu or cycle an entered word's suggestions.
+ * On the symbol pages, ⋮ opens the menu and its hold switches to Gboard.
  * While swiping, the comma is the apostrophe: a dip down to it spells the word with one ("we'll").
  * Hold space for the cursor pad (the voice bar's, over the letters): drag to move, hold to select,
- * and the edit chips above it; ABC goes back to the letters. Hold the comma for the emoji panel:
+ * and the edit chips above it; ABC goes back to the letters. Emoji is the default on comma hold:
  * recent emoji, then each group in one scrolling grid, its tabs along the bottom row, and a hold on
  * an emoji that takes one for its skin tones (remembered).
  * Suggestions across the top; shift (tap once, double-tap to lock) and the field's own
@@ -74,7 +74,7 @@ class PopKeys(private val host: Host) {
          * already cut out of [points]).
          */
         fun swipe(points: List<com.ryderdavid.voicebar.swipe.SwipeDecoder.Point>, keys: FloatArray, caps: Int, apostrophe: Boolean) {}
-        /** ⋮ tapped while it's the cycle key ([cycleReady]): the word just entered becomes its next suggestion. */
+        /** Cycle selected from the comma hold: the word just entered becomes its next suggestion. */
         fun cycle() {}
         /** The cleanup key (the space bar's right end after a pause, [clean]): clean up what's typed. */
         fun cleanup() {}
@@ -250,8 +250,7 @@ class PopKeys(private val host: Host) {
     private val numberRowShown get() = numberRow && page == Page.LETTERS
 
     /**
-     * A word is entered and the strip has others it could be: ⋮ shows a cycle arrow, and a tap puts
-     * in the next one (then the next, and round again); held, it opens the menu.
+     * A word is entered and the strip has others it could be: offer Cycle on the comma hold.
      */
     var cycleReady = false
         set(v) { if (field == v) return; field = v; host.invalidate() }
@@ -371,7 +370,7 @@ class PopKeys(private val host: Host) {
                 // Gboard's held symbols (its "long press for symbols"), hinted in each key's corner
                 listOf(Key(Kind.SPACER, "", flex = 0.5f)) + chars("asdfghjkl", "@#\$_&-+()") + Key(Kind.SPACER, "", flex = 0.5f),
                 listOf(Key(Kind.SHIFT, "⇧", flex = 1.5f)) + chars("zxcvbnm", "*\"':;!?") + back,
-                listOf(Key(Kind.PAGE, "?123", flex = 1.3f, to = if (pad != null) Page.PAD else Page.NUMBERS), menu, Key(Kind.CHAR, ","), space, Key(Kind.CHAR, "."), enter),
+                listOf(Key(Kind.PAGE, "?123", flex = 1.3f, to = if (pad != null) Page.PAD else Page.NUMBERS), Key(Kind.CHAR, ","), Key(Kind.SPACE, " ", flex = 4.95f), Key(Kind.CHAR, ".", flex = 1.25f), enter),
             )
             // a phone-style pad: big digits in three columns, the field's few other characters at the
             // sides, and ABC for anything else
@@ -443,9 +442,7 @@ class PopKeys(private val host: Host) {
         for (i in 0..2) slots[i].set(strip.left + i * sw, strip.top, strip.left + (i + 1) * sw, strip.bottom)
         val top = strip.bottom + host.dp(KEYS_TOP_DP)
         val bottom = card.bottom - host.dp(KEYS_BOTTOM_DP)
-        // The letters page has a little more room under its last letter row, so z–m and Space are
-        // easier to tell apart. The bottom row keeps the size and place it has on every page (paging
-        // never moves Space or ?123); the letter rows above give up the room between them.
+        // Keep a little more room above the bottom row, so z–m and Space are easier to tell apart.
         // every page with Space under three rows (all but the number pad) gets the same room over it
         val extra = if (page != Page.PAD && rows.size > 1) host.dp(LETTER_ROW_EXTRA_GAP_DP) else 0f
         // voicebar-abm: with the number row on, the panel has its band on top of the usual room. The
@@ -463,15 +460,19 @@ class PopKeys(private val host: Host) {
         var rowTop = top
         for ((r, row) in rows.withIndex()) {
             val flex = row.sumOf { it.flex.toDouble() }.toFloat()
-            val unit = (kw - (row.size - 1) * gap) / flex
-            var x = keysLeft
             val last = r == rows.lastIndex
+            val letterBottom = last && page == Page.LETTERS
+            // Size against the original row, giving the gap from the removed Menu key to Space.
+            val gaps = if (letterBottom) row.size else row.size - 1
+            val unit = (kw - gaps * gap) / flex
+            var x = keysLeft
             val y = if (extra == 0f) top + r * (kh + rowGap) else if (last) lastTop else rowTop
             val h = if (last) kh else rowH(r)
             if (!last) rowTop += rowH(r) + rowGap
             for (k in row) {
-                k.rect.set(x, y, x + unit * k.flex, y + h)
-                x += unit * k.flex + gap
+                val width = unit * k.flex + if (letterBottom && k.kind == Kind.SPACE) gap else 0f
+                k.rect.set(x, y, x + width, y + h)
+                x += width + gap
             }
         }
         // the cursor pad: its chips where the suggestions are, the pad down to the bottom row
@@ -580,8 +581,6 @@ class PopKeys(private val host: Host) {
         var swiping = false
         /** The swipe dipped down to the comma, the apostrophe while swiping. */
         var apostrophe = false
-        /** Came down on ⋮ while it was the cycle key: a tap cycles, a hold opens the menu. */
-        var cycle = false
         /** On the cursor pad (or space held into it), and on which of its chips. */
         var onPad = false
         var chip = -1
@@ -874,7 +873,7 @@ class PopKeys(private val host: Host) {
                         // held still: the cursor pad
                         if (page != Page.PAD) host.post(t.hold, SPACE_HOLD_MS)
                     }
-                    Kind.MENU -> { t.cycle = cycleShown; host.post(t.hold, HOLD_MS) }
+                    Kind.MENU -> host.post(t.hold, HOLD_MS)
                     else -> Unit
                 }
             }
@@ -995,7 +994,7 @@ class PopKeys(private val host: Host) {
                 if (t.useCapturedChoice) t.stripChoice?.let { host.haptic(HapticFeedbackConstants.KEYBOARD_TAP); host.suggest(it) }
                 else suggestions.getOrNull(slotWord(t.slot))?.let { host.haptic(HapticFeedbackConstants.KEYBOARD_TAP); host.suggest(it) }
             }
-            t.choices != null -> t.choices?.getOrNull(t.hot)?.let { typeChar(it); backToLetters(it) }
+            t.choices != null -> t.choices?.getOrNull(t.hot)?.let { commitHeldChoice(t, it) }
             t.pageFrom != null -> pageSlid(t, x, y)
             t.done || t.sliding -> Unit
             t.key?.kind == Kind.SPACE && isFlick(t, x, y, time) -> flickWord(t)?.let {
@@ -1153,9 +1152,6 @@ class PopKeys(private val host: Host) {
         return x >= r.left - half && x < r.right + half && y >= r.top + r.height() * APOSTROPHE_TOP_EDGE
     }
 
-    /** ⋮ is the cycle key: a word's entered with others to cycle through, on the letters. */
-    private val cycleShown get() = cycleReady && page == Page.LETTERS
-
     // ---------------------------------------------------------------- the emoji panel (comma held)
 
     /** One emoji in the grid: what a tap types (its remembered tone on), the emoji, and where (in the grid's scrolled content). */
@@ -1183,13 +1179,6 @@ class PopKeys(private val host: Host) {
 
     private fun maxScroll() = max(0f, emojiContent - emojiGrid.height())
     private fun clampScroll(v: Float) = v.coerceIn(0f, maxScroll())
-
-    /** The comma held (or the empty field's emoji cell tapped): the emoji panel, its recents fresh, at the top. */
-    private fun openEmoji(t: Touch, feel: Int = HapticFeedbackConstants.LONG_PRESS) {
-        t.done = true
-        host.haptic(feel)
-        showEmojiPanel()
-    }
 
     private fun showEmojiPanel() {
         emojiQuery = null
@@ -1631,15 +1620,13 @@ class PopKeys(private val host: Host) {
         if (t.onEmoji) { if (touches[t.id] === t) emojiTones(t); return }
         val k = t.key ?: return
         if (t.done || touches[t.id] !== t) return
-        // the comma held, on the letters: the emoji panel (as Gboard's)
-        if (k.kind == Kind.CHAR && k.label == "," && page == Page.LETTERS && host.emoji() != null) { openEmoji(t); return }
         // space held still: the cursor pad, the holding finger already driving it
         if (k.kind == Kind.SPACE) { if (!t.sliding && page != Page.PAD) openCursorPad(t); return }
-        // ⋮ held: Gboard; held as the cycle key, the menu it stands in for
+        // ⋮ on a symbol or cursor page still switches directly to Gboard on hold.
         if (k.kind == Kind.MENU) {
             t.done = true
             host.haptic(HapticFeedbackConstants.LONG_PRESS)
-            if (t.cycle) host.menu(android.graphics.RectF(k.rect)) else host.gboard()
+            host.gboard()
             return
         }
         val choices = choicesFor(k)
@@ -1648,10 +1635,11 @@ class PopKeys(private val host: Host) {
         t.hot = 0
         host.haptic(HapticFeedbackConstants.LONG_PRESS)
         // a row of choices above the key, kept on the panel
-        val w = min(host.dp(CHOICE_W_DP), (keysRight - keysLeft) / choices.size)
+        val commaHold = isLetterComma(k)
+        val w = min(host.dp(if (commaHold) 52f else CHOICE_W_DP), (keysRight - keysLeft) / choices.size)
         val h = k.rect.height()
         val total = w * choices.size
-        var left = k.rect.centerX() - w / 2
+        var left = (if (commaHold) t.x0 else k.rect.centerX()) - w / 2
         if (left + total > keysRight) left = keysRight - total
         left = max(keysLeft, left)
         val top = k.rect.top - host.dp(6f) - h
@@ -1659,15 +1647,31 @@ class PopKeys(private val host: Host) {
         for (i in choices.indices) t.choiceRects += RectF(left + i * w, top, left + (i + 1) * w, top + h)
         // Keep the default under the finger even when the popup is clamped at an edge.
         // Accents occupy the remaining slots and require sliding away from the held key.
-        val defaultSlot = t.choiceRects.indices.minBy { abs(t.choiceRects[it].centerX() - t.x0) }
-        t.choices = choices.drop(1).toMutableList().apply { add(defaultSlot, choices.first()) }
+        val defaultSlot = if (commaHold) 0 else t.choiceRects.indices.minBy { abs(t.choiceRects[it].centerX() - t.x0) }
+        if (defaultSlot != 0) t.choices = choices.drop(1).toMutableList().apply { add(defaultSlot, choices.first()) }
         t.hot = defaultSlot
         t.defaultHot = defaultSlot
         host.invalidate()
     }
 
+    private fun isLetterComma(k: Key?) = page == Page.LETTERS && k?.kind == Kind.CHAR && k.label == ","
+
+    private fun commitHeldChoice(t: Touch, choice: String) {
+        when (choice) {
+            COMMA_EMOJI -> showEmojiPanel()
+            COMMA_MENU -> t.key?.let { host.menu(RectF(it.rect)) }
+            COMMA_CYCLE -> host.cycle()
+            else -> { typeChar(choice); backToLetters(choice) }
+        }
+    }
+
     private fun choicesFor(k: Key): List<String> {
         if (k.kind != Kind.CHAR) return emptyList()
+        if (isLetterComma(k)) return buildList {
+            if (host.emoji() != null) add(COMMA_EMOJI)
+            add(COMMA_MENU)
+            if (cycleReady) add(COMMA_CYCLE)
+        }
         val base = k.label.lowercase()
         val s = k.sub + (if (page == Page.LETTERS) CORNER_SUBS[base] ?: "" else "") + (ACCENTS[base] ?: "") +
             (if (page != Page.PAD) DIGIT_HOLDS[base] ?: "" else "")
@@ -1694,7 +1698,7 @@ class PopKeys(private val host: Host) {
             Kind.ENTER -> host.key(Bar.Key.ENTER, false)
             Kind.PAGE -> { page = k.to ?: Page.LETTERS; build() }
             Kind.SHIFT -> tapShift()
-            Kind.MENU -> if (t?.cycle == true) host.cycle() else host.menu(android.graphics.RectF(k.rect))
+            Kind.MENU -> host.menu(RectF(k.rect))
             Kind.HAND_FULL -> { hand = null; host.handChanged(null) }
             Kind.HAND_MOVE -> { val to = if (hand == Hand.LEFT) Hand.RIGHT else Hand.LEFT; hand = to; host.handChanged(to) }
             Kind.EMOJI_TAB -> emojiJump(k.label)
@@ -2260,12 +2264,13 @@ class PopKeys(private val host: Host) {
                     canvas.drawText(s, r.centerX(), baseline, label)
                     canvas.restore()
                 }
-                // the comma's and the period's holds, in the hint corner: the emoji panel (a line-art
-                // smiley) and the ellipsis
-                if (k.label == "," && page == Page.LETTERS && host.emoji() != null)
-                    // nudged in from the corner a touch: a circle wider than a hint's glyph crowds the edge
-                    drawSmileyHint(canvas, r.right - host.dp(HINT_IN_DP + 1.8f), r.top + host.dp(HINT_DOWN_DP) - host.dp(2.6f), alpha(hint, al))
-                else if (k.label == "." && ACCENTS["."] == "…") {
+                // Hints for the comma's actions and the period's ellipsis.
+                if (isLetterComma(k)) {
+                    fill.color = alpha(hint, al)
+                    val x = r.right - host.dp(HINT_IN_DP)
+                    val y = r.top + host.dp(HINT_DOWN_DP - 3f)
+                    for (i in -1..1) canvas.drawCircle(x, y + i * host.dp(2.4f), host.dp(0.8f), fill)
+                } else if (k.label == "." && ACCENTS["."] == "…") {
                     label.textSize = host.dp(HINT_TEXT_DP)
                     label.color = alpha(hint, al)
                     canvas.drawText("…", r.right - host.dp(HINT_IN_DP) - host.dp(1f), r.top + host.dp(HINT_DOWN_DP), label)
@@ -2309,8 +2314,7 @@ class PopKeys(private val host: Host) {
             Kind.ENTER -> drawEnter(canvas, r.centerX(), r.centerY(), c)
             Kind.MENU -> {
                 fill.color = c
-                if (cycleShown) Icons.draw(canvas, Icons.Glyph.CYCLE, r.centerX(), r.centerY(), host.dp(22f), fill)
-                else for (i in -1..1) canvas.drawCircle(r.centerX(), r.centerY() + i * host.dp(6f), host.dp(2f), fill)
+                for (i in -1..1) canvas.drawCircle(r.centerX(), r.centerY() + i * host.dp(6f), host.dp(2f), fill)
             }
             Kind.HAND_FULL -> drawFullWidth(canvas, r.centerX(), r.centerY(), c)
             Kind.HAND_MOVE -> drawMove(canvas, r.centerX(), r.centerY(), c, if (hand == Hand.LEFT) 1f else -1f)
@@ -2337,20 +2341,6 @@ class PopKeys(private val host: Host) {
         in "qwertyuiop" -> "qwertyuiop"
         in "asdfghjkl" -> "asdfghjkl"
         else -> "zxcvbnm"
-    }
-
-    /** A smiley in thin lines, a hint's size, centered at ([cx], [cy]): the comma's hold opens the emoji. */
-    private fun drawSmileyHint(canvas: Canvas, cx: Float, cy: Float, color: Int) {
-        val rad = host.dp(3.6f)
-        stroke.color = color
-        stroke.strokeWidth = host.dp(0.9f)
-        canvas.drawCircle(cx, cy, rad, stroke)
-        fill.color = color
-        val eye = host.dp(0.6f)
-        canvas.drawCircle(cx - host.dp(1.25f), cy - host.dp(0.95f), eye, fill)
-        canvas.drawCircle(cx + host.dp(1.25f), cy - host.dp(0.95f), eye, fill)
-        val m = host.dp(1.9f)
-        canvas.drawArc(cx - m, cy - host.dp(1.4f), cx + m, cy + host.dp(2.0f), 25f, 130f, false, stroke)
     }
 
     /**
@@ -2483,7 +2473,7 @@ class PopKeys(private val host: Host) {
         shadow(canvas, box, rad, al)
         fill.color = alpha(pal.bloomKey, al)
         canvas.drawRoundRect(box, rad, rad, fill)
-        label.textSize = host.dp(22f)
+        label.textSize = host.dp(if (isLetterComma(t.key)) 13f else 22f)
         for ((i, ch) in (t.choices ?: return).withIndex()) {
             val r = t.choiceRects[i]
             if (i == t.hot) {
@@ -2523,6 +2513,9 @@ class PopKeys(private val host: Host) {
 
     companion object {
         private val EMPTY_RECT = RectF()
+        private const val COMMA_EMOJI = "Emoji"
+        private const val COMMA_MENU = "Menu"
+        private const val COMMA_CYCLE = "Cycle"
         /** Typed on a symbol page, these go back to the letters. */
         private val APOSTROPHES = setOf("'", "\u2019")
         /** A morph's new keys: the nearest to ABC start at this point of it, the farthest this much later. */

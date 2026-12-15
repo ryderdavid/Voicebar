@@ -123,7 +123,22 @@ class DockViewTest {
         val to = PointF(from.x, from.y + 120 * d)
         touch(MotionEvent.ACTION_DOWN, from); touch(MotionEvent.ACTION_MOVE, to); touch(MotionEvent.ACTION_UP, to); idle(20)
     }
-    private fun keysMenuKey() = dock.testKeys.testKind(PopKeys.Kind.MENU)!!.let { PointF(it.centerX(), it.centerY() + dock.testBarTop) }
+    private fun openKeysMenu() {
+        val comma = keyMiddle(",")
+        touch(MotionEvent.ACTION_DOWN, comma)
+        idle(500)
+        val menu = dock.testKeys.testChoices(0)!![1]
+        val selected = PointF(menu.centerX(), comma.y)
+        touch(MotionEvent.ACTION_MOVE, selected)
+        touch(MotionEvent.ACTION_UP, selected)
+        idle(20)
+    }
+
+    private fun keysSymbolMenuKey(): PointF {
+        val page = keyMiddle("?123")
+        touch(MotionEvent.ACTION_DOWN, page); touch(MotionEvent.ACTION_UP, page)
+        return keyMiddle("menu")
+    }
 
     private fun relayout() {
         idle(50)
@@ -681,8 +696,7 @@ class DockViewTest {
         tap(DockView.Act.KEYBOARD)
         relayout()
         assertEquals(DockView.Drawer.KEYS, dock.drawer)
-        val menu = keysMenuKey()
-        touch(MotionEvent.ACTION_DOWN, menu); touch(MotionEvent.ACTION_UP, menu); idle(20)
+        openKeysMenu()
         relayout()
         assertTrue(dock.testMenu)
         menu(DockView.MenuItem.DICTATIONS)
@@ -701,7 +715,7 @@ class DockViewTest {
         idle(4_100)
         tap(DockView.Act.KEYBOARD)
         relayout()
-        val vb2 = keysMenuKey()
+        val vb2 = keysSymbolMenuKey()
         touch(MotionEvent.ACTION_DOWN, vb2); idle(500); touch(MotionEvent.ACTION_UP, vb2); idle(200)
         relayout()
         assertEquals(1, toGboard)
@@ -1780,8 +1794,7 @@ class DockViewTest {
         assertTrue(dock.height > (200 * d).toInt(), "the keyboard's full surface")
         assertSoftTopEdge(surface, 0.10f)
         // its menu takes the whole screen, see-through above the keyboard: the edge stays at the surface's top
-        val p = keysMenuKey()
-        touch(MotionEvent.ACTION_DOWN, p); touch(MotionEvent.ACTION_UP, p); relayout(); idle(1000)
+        openKeysMenu(); relayout(); idle(1000)
         assertTrue(dock.testMenu)
         assertTrue(dock.floatRoom() > 0, "room above the keyboard")
         val b = assertSoftTopEdge(surface, 0.10f)
@@ -1826,10 +1839,9 @@ class DockViewTest {
         assertEquals(listOf("h"), typed)
         // it has the bar's row: the bar's keys give way, and its bottom row sits in that row
         assertFalse(dock.testHas(DockView.Act.KEYBOARD) || dock.testHas(DockView.Act.MIC) || dock.testHas(DockView.Act.MORE))
-        val menuKey = dock.testKeys.testKind(PopKeys.Kind.MENU)!!
-        assertTrue(menuKey.bottom > 0f, "the ⋮ key is in the bar's row")
-        // ⋮ opens the bar's menu over the keyboard; its dictations close back to the keyboard
-        touch(MotionEvent.ACTION_DOWN, keysMenuKey()); touch(MotionEvent.ACTION_UP, keysMenuKey()); idle(20)
+        assertNull(dock.testKeys.testKind(PopKeys.Kind.MENU))
+        // Comma hold opens the same menu over the keyboard.
+        openKeysMenu()
         relayout()
         assertTrue(dock.testMenu)
         menu(DockView.MenuItem.DICTATIONS)
@@ -1855,10 +1867,10 @@ class DockViewTest {
         touch(MotionEvent.ACTION_DOWN, abc); idle(500); touch(MotionEvent.ACTION_UP, abc); idle(20)
         assertEquals(1, toGboard)
         assertEquals(DockView.Drawer.NONE, dock.drawer)
-        // and so is a hold on the keyboard's ⋮
+        // and so is a hold on the numbers page's ⋮
         tap(DockView.Act.KEYBOARD)
         relayout()
-        val vb2 = keysMenuKey()
+        val vb2 = keysSymbolMenuKey()
         touch(MotionEvent.ACTION_DOWN, vb2); idle(500); touch(MotionEvent.ACTION_UP, vb2); idle(20)
         relayout()
         assertEquals(2, toGboard)
@@ -1967,16 +1979,15 @@ class DockViewTest {
         assertTrue(picker)
     }
 
-    @Test fun theKeyboardsMenuKeyOpensTheSameList() {
+    @Test fun theCommaHoldMenuOpensTheSameList() {
         tap(DockView.Act.KEYBOARD)
         relayout()
-        val k = keysMenuKey()
-        touch(MotionEvent.ACTION_DOWN, k); touch(MotionEvent.ACTION_UP, k); idle(20)
+        openKeysMenu()
         relayout()
         assertTrue(dock.testMenu)
         assertEquals(DockView.Drawer.KEYS, dock.drawer, "over the keyboard, which stays up")
         val paste = assertNotNull(dock.testMenuAt(DockView.MenuItem.PASTE))
-        assertTrue(paste.y < keysMenuKey().y && paste.y >= 0, "above the key, on screen")
+        assertTrue(paste.y < keyMiddle(",").y && paste.y >= 0, "above the key, on screen")
     }
 
     @Test fun everyStateDrawsMidAnimationToo() {
@@ -1997,7 +2008,7 @@ class DockViewTest {
         tap(DockView.Act.MORE); relayout()
         tap(DockView.Act.KEYBOARD); relayout()
         val q0 = dock.testKeys.testKey("q")!!.left
-        touch(MotionEvent.ACTION_DOWN, keysMenuKey()); touch(MotionEvent.ACTION_UP, keysMenuKey()); relayout()
+        openKeysMenu(); relayout()
         assertTrue(DockView.MenuItem.ONE_HAND in dock.testMenuItems())
         assertEquals(DockView.MenuItem.SWITCH, dock.testMenuItems().let { it[it.indexOf(DockView.MenuItem.ONE_HAND) + 1] })
         menu(DockView.MenuItem.ONE_HAND)
@@ -2012,13 +2023,13 @@ class DockViewTest {
         assertEquals(PopKeys.Hand.LEFT, dock.testKeys.hand)
         assertEquals(Prefs.ONE_HAND_LEFT, Prefs.get(activity).getString(Prefs.ONE_HAND_SIDE, null))
         // the menu now offers full width
-        touch(MotionEvent.ACTION_DOWN, keysMenuKey()); touch(MotionEvent.ACTION_UP, keysMenuKey()); relayout()
+        openKeysMenu(); relayout()
         assertFalse(DockView.MenuItem.ONE_HAND in dock.testMenuItems())
         menu(DockView.MenuItem.FULL_WIDTH)
         assertEquals(null, dock.testKeys.hand)
         assertFalse(Prefs.get(activity).getBoolean(Prefs.ONE_HAND_NARROW, true))
         // and on again, it goes back to the left
-        touch(MotionEvent.ACTION_DOWN, keysMenuKey()); touch(MotionEvent.ACTION_UP, keysMenuKey()); relayout()
+        openKeysMenu(); relayout()
         menu(DockView.MenuItem.ONE_HAND)
         assertEquals(PopKeys.Hand.LEFT, dock.testKeys.hand)
         // a new keyboard (the settings reloaded) comes up as it was left

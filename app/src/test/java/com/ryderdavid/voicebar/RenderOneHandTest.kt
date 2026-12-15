@@ -85,9 +85,12 @@ class RenderOneHandTest {
         shot("right")
         dock.testKeys.hand = PopKeys.Hand.LEFT
         shot("left")
-        // the ⋮ menu from the keyboard, with full width offered
-        val m = dock.testKeys.testKind(PopKeys.Kind.MENU)!!.let { PointF(it.centerX(), it.centerY() + dock.testBarTop) }
-        touch(MotionEvent.ACTION_DOWN, m); touch(MotionEvent.ACTION_UP, m); idle(400)
+        // The comma hold's Menu opens the one-handed settings.
+        val comma = dock.testKeys.testKey(",")!!.let { PointF(it.centerX(), it.centerY() + dock.testBarTop) }
+        touch(MotionEvent.ACTION_DOWN, comma)
+        dock.testKeys.testHoldNow(0)
+        val menu = PointF(dock.testKeys.testChoices(0)!![1].centerX(), comma.y)
+        touch(MotionEvent.ACTION_MOVE, menu); touch(MotionEvent.ACTION_UP, menu); idle(400)
         shot("menu")
     }
 }
