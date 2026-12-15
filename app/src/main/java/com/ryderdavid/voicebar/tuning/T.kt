@@ -118,4 +118,6 @@ object T {
     @JvmField val listenVoiceLeeway = Tuning.num("listen.voice_leeway")
     @JvmField val listenFirstVoiceEase = Tuning.num("listen.first_voice_ease")
     @JvmField val listenLearnSeconds = Tuning.num("listen.learn_seconds")
+    @JvmField val listenVoxlockNoiseMargin = Tuning.num("listen.voxlock_noise_margin")
+    @JvmField val listenVoxlockFarMargin = Tuning.num("listen.voxlock_far_margin")
 }

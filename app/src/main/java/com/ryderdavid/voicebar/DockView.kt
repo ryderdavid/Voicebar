@@ -885,7 +885,7 @@ class DockView(context: Context, attrs: AttributeSet?) : View(context, attrs), K
         canvas.drawText(leftLabel, leftRect.centerX(), mid, tipButton)
         tipButtons += leftRect to (if (t.ask) Tips.Answer.NEVER else Tips.Answer.DISMISS)
         tipButton.textAlign = Paint.Align.LEFT
-        postInvalidateOnAnimation()
+        invalidateSlow()
     }
 
     /** A tap in the floating room while a tip shows: its buttons, or nothing. */
@@ -4368,7 +4368,7 @@ class DockView(context: Context, attrs: AttributeSet?) : View(context, attrs), K
                 tmp.set(r); tmp.inset(-i * dp(1.1f), -i * dp(1.1f))
                 canvas.drawRoundRect(tmp, rad + i * dp(1.1f), rad + i * dp(1.1f), fill)
             }
-            postInvalidateOnAnimation()
+            invalidateSlow()
         }
         fill.color = alpha(bg, al)
         canvas.drawRoundRect(r, rad, rad, fill)
@@ -4404,7 +4404,7 @@ class DockView(context: Context, attrs: AttributeSet?) : View(context, attrs), K
                     icon.draw(canvas)
                     canvas.drawText(label, left + size + gap + text.measureText(label) / 2f, base, text)
                 }
-                postInvalidateOnAnimation()
+                invalidateSlow()
             }
             message -> {
                 var t = voiceText
@@ -4592,7 +4592,7 @@ class DockView(context: Context, attrs: AttributeSet?) : View(context, attrs), K
         text.textAlign = Paint.Align.CENTER
         text.isFakeBoldText = false
         text.textSize = dp(14f)
-        postInvalidateOnAnimation()
+        invalidateSlow()
     }
 
     /** A small ^ at the purple pill's end: swipe up to wave "voice bar" off. */
@@ -4846,7 +4846,15 @@ class DockView(context: Context, attrs: AttributeSet?) : View(context, attrs), K
         canvas.drawPath(icon, stroke)
     }
 
+    /**
+     * voicebar-495c: the next frame of a decorative loop (a breathing glow, a sweep, a bobbing arrow), about 30 a
+     * second: every display frame (up to 120) redrew the whole keyboard for an effect nobody sees the difference in.
+     */
+    private fun invalidateSlow() = postInvalidateDelayed(SLOW_FRAME_MS)
+
     private companion object {
+        /** About 30 frames a second, for decorative loops ([invalidateSlow]). */
+        const val SLOW_FRAME_MS = 33L
         const val BAR_DP = 52f
         /** The keyboard panel's height short of its room plus the bar's: 4 dp under the room's top, 2 dp over the bar's bottom. */
         const val KEYS_PANEL_INSET_DP = 6f

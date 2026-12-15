@@ -17,7 +17,6 @@ class LocalCleaner(
     context: Context,
     private val dictionary: () -> String = { "" },
     private val screen: () -> String = { "" },
-    private val children: () -> Boolean = { false },
     private val sending: () -> Boolean = { false },
     private val generate: (system: String, user: String, maxOutput: Int, timeoutMs: Long) -> LocalLm.Reply =
         { system, user, maxOutput, timeoutMs -> LocalLm.generate(context, system, user, maxOutput, timeoutMs) },
@@ -35,7 +34,7 @@ class LocalCleaner(
         val screenNow = screen()
         problem = null
         val r = generate(
-            ClaudeCleanupRequest.system(dictionary(), screenNow, children(), sending = !paused && sending()),
+            ClaudeCleanupRequest.system(dictionary(), screenNow, sending = !paused && sending()),
             ClaudeCleanupRequest.user(cleaned, raw, screenNow, paused = paused),
             maxOutput(cleaned, raw),
             TIMEOUT_MS,

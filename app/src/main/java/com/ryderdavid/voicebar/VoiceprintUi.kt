@@ -68,13 +68,7 @@ fun VoiceprintRows(openPage: () -> Unit): List<@Composable () -> Unit> {
     var on by remember { mutableStateOf(Voiceprint.enabled(context)) }
     val has = remember(on) { Voiceprint.has(context) }
     val cs = MaterialTheme.colorScheme
-    var kids by remember { mutableStateOf(com.ryderdavid.voicebar.voice.ChildVoices.enabled(context)) }
     return listOf(
-        {
-            SwitchRow(stringResource(R.string.kids_switch), stringResource(R.string.kids_switch_summary), kids) { v ->
-                kids = v; prefs.edit { putBoolean(Prefs.CHILD_FILTER, v) }
-            }
-        },
         {
             SwitchRow(stringResource(R.string.vp_switch),
                 stringResource(if (on && !has) R.string.vp_first_voice else R.string.vp_switch_summary), on) { v ->

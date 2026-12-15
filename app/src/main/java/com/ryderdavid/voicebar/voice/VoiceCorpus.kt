@@ -55,7 +55,6 @@ object VoiceCorpus {
         val meta = JSONObject()
             .put("started", System.currentTimeMillis())
             .put("mic", MicRecorder.sourceName(context))
-            .put("childFilter", ChildVoices.enabled(context))
             .put("onlyMyVoice", Voiceprint.active(context))
             .put("voxlock", VoxLock.active(context))
             .put("engine", Prefs.get(context).getString(Prefs.SPEECH_ENGINE, Prefs.ENGINE_ELEVENLABS))

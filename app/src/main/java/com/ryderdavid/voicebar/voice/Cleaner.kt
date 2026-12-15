@@ -274,13 +274,6 @@ object ClaudeCleanupRequest {
         If it doesn't clearly help, ignore it.
     """.trimIndent()
 
-    /** Added when "Ignore children's voices" is on: the audio filter can't catch a child talking over the user. */
-    val CHILD = """
-        A small child is often nearby while the user dictates. If the transcript has words that are plainly a child
-        cutting in rather than the user (for example "Daddy, can I have a snack?" in the middle of a work message),
-        leave those words out. Only when it's clearly not part of the user's message; when in doubt, keep it.
-    """.trimIndent()
-
     /** Added to the last cleanup when the message is sent the moment it's typed (swiped to send, or "voice bar, send"). */
     val SENDING = """
         This message is sent the moment it's typed, with no chance to look it over, so this is its last read. Also drop a
@@ -322,8 +315,8 @@ object ClaudeCleanupRequest {
      * the personal dictionary's prompt section (Dictionary.promptSection), added to the instructions.
      */
     /** The instructions, shared by every provider. */
-    fun system(dictionary: String = "", screen: String = "", children: Boolean = false, around: Around? = null, sending: Boolean = false): String =
-        listOf(SYSTEM, if (screen.isBlank()) "" else SCREEN, if (children) CHILD else "", if (around != null) AROUND else "",
+    fun system(dictionary: String = "", screen: String = "", around: Around? = null, sending: Boolean = false): String =
+        listOf(SYSTEM, if (screen.isBlank()) "" else SCREEN, if (around != null) AROUND else "",
             if (sending) SENDING else "", addOns(runCatching { extensionInstructions() }.getOrDefault("")),
             preferences(T.cleanupExtraInstructions.v), dictionary).filter { it.isNotBlank() }.joinToString("\n\n")
 
@@ -348,10 +341,10 @@ object ClaudeCleanupRequest {
     const val PAUSED = "(The speaker has only paused to think and will go on, maybe mid-sentence: don't end the text with a period " +
         "or other closing mark unless its last sentence is plainly finished.)"
 
-    fun body(cleaned: String, raw: String, model: String, dictionary: String = "", screen: String = "", children: Boolean = false, around: Around? = null, paused: Boolean = false, sending: Boolean = false): String = JSONObject()
+    fun body(cleaned: String, raw: String, model: String, dictionary: String = "", screen: String = "", around: Around? = null, paused: Boolean = false, sending: Boolean = false): String = JSONObject()
         .put("model", model)
         .put("max_tokens", (cleaned.length + raw.length + 256).coerceAtMost(4096))
-        .put("system", system(dictionary, screen, children, around, sending && !paused))
+        .put("system", system(dictionary, screen, around, sending && !paused))
         .put("messages", JSONArray().put(JSONObject().put("role", "user").put("content", user(cleaned, raw, screen, around, paused))))
         // the fastest setting: this is a light edit, latency matters more than depth
         .put("output_config", JSONObject().put("effort", "low"))
@@ -437,8 +430,6 @@ class ClaudeCleaner(
     private val dictionary: () -> String = { "" },
     /** The screen's text section (ScreenContext.prompt), read when each cleanup runs. */
     private val screen: () -> String = { "" },
-    /** "Ignore children's voices" is on: also drop a child's obvious interjections. */
-    private val children: () -> Boolean = { false },
     /** The field's text around the cursor, when there is any. */
     private val around: () -> Around? = { null },
     /** The message is sent as soon as it's typed: the last cleanup is its last read ([ClaudeCleanupRequest.SENDING]). */
@@ -470,7 +461,7 @@ class ClaudeCleaner(
             .url("$baseUrl/v1/messages")
             .header("x-api-key", apiKey)
             .header("anthropic-version", "2023-06-01")
-            .post(ClaudeCleanupRequest.body(cleaned, raw, model, dictionary(), screenNow, children(), aroundNow, paused = paused, sending = !paused && sending()).toRequestBody("application/json".toMediaType()))
+            .post(ClaudeCleanupRequest.body(cleaned, raw, model, dictionary(), screenNow, aroundNow, paused = paused, sending = !paused && sending()).toRequestBody("application/json".toMediaType()))
             .build()
         return client.newCall(request).execute().use { response ->
             val body = response.body?.string()

@@ -94,7 +94,6 @@ object Prefs {
     const val SPEECH_FALLBACK = "speech_fallback"
     const val DEFAULT_SPEECH_FALLBACK = true
     /** First-run tips on the bar ("Skip tips" turns them off; Settings › How to use it turns them back on). */
-    const val CHILD_FILTER = "child_filter_on"
     const val CHILD_FILTER_STRENGTH = "child_filter_strength"
     const val VOICEPRINT = "voiceprint_on"
     const val VOICEPRINT_STRENGTH = "voiceprint_strength"
@@ -104,6 +103,12 @@ object Prefs {
     const val MIC_CALL_PROCESSING = "mic_call_processing"
     /** voicebar-332: VoxLock pulls the user's voice out of the audio before recognition. */
     const val VOXLOCK = "voxlock_on"
+    /** voicebar-495c: when VoxLock runs: [VOXLOCK_MODE_AUTOMATIC] (unset) or [VOXLOCK_MODE_ALWAYS]. */
+    const val VOXLOCK_MODE = "voxlock_mode"
+    const val VOXLOCK_MODE_AUTOMATIC = "automatic"
+    const val VOXLOCK_MODE_ALWAYS = "always"
+    /** voicebar-495c: VoxLock doesn't run while the phone is hot (off by default). */
+    const val VOXLOCK_HOT_PAUSE = "voxlock_hot_pause"
     /** voicebar-332: at the end, the recording goes to ElevenLabs with the voice sample, and only the user's words are kept. */
     const val SPEAKER_CHECK = "speaker_check_on"
 
@@ -310,10 +315,14 @@ object Prefs {
     /** Settings that left the settings screen (voicebar-cjht): always their default now, so a stored "off" can't strand them. */
     private val RETIRED = listOf(SPEECH_FALLBACK, SCREEN_CONTEXT, LEARN, DICT_KEYTERMS, CHILD_FILTER_STRENGTH, VOICEPRINT_STRENGTH, SEND_FINDER)
     private const val RETIRED_DONE = "retired_settings_1"
+    /** Features taken out (voicebar-495c: the children's voice filter): what they stored is forgotten, once. */
+    private val REMOVED = listOf("child_filter_on")
+    private const val REMOVED_DONE = "retired_settings_2"
 
     /** Once: forgets what was stored for the [RETIRED] settings, so their defaults apply. */
     fun retireSettings(context: Context) {
         val p = get(context)
+        if (!p.getBoolean(REMOVED_DONE, false)) p.edit().apply { REMOVED.forEach { remove(it) } }.putBoolean(REMOVED_DONE, true).apply()
         if (p.getBoolean(RETIRED_DONE, false)) return
         p.edit().apply { RETIRED.forEach { remove(it) } }.putBoolean(RETIRED_DONE, true).apply()
     }

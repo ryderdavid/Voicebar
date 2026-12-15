@@ -471,8 +471,6 @@
     <string name="welcome_continue">Continue</string>
     <string name="welcome_row">Watch the welcome video</string>
     <string name="welcome_row_summary">A minute, narrated: talking, tidying, finishing, Gboard, the cursor, commands and hands-free</string>
-    <string name="kids_switch">Ignore children\'s voices</string>
-    <string name="kids_switch_summary">Silences a child talking between your words. Runs on the phone, nothing to set up</string>
     <string name="move_title">Bring your setup over</string>
     <string name="move_body">The old Voicebar is still installed. Android treats this one as a new app, so move your settings, dictionary and voiceprint across, then remove the old one.</string>
     <string name="move_export">In the old Voicebar, tap Export settings</string>
@@ -691,6 +689,13 @@
     <string name="voxlock_downloading">Downloading, %1$d%%</string>
     <string name="voxlock_checking">Checking the download</string>
     <string name="voxlock_failed">Download failed: %1$s</string>
+    <string name="voxlock_mode">When VoxLock runs</string>
+    <string name="voxlock_mode_auto">Automatic</string>
+    <string name="voxlock_mode_auto_d">Only once a dictation has background noise or another voice in it. Uses far less battery</string>
+    <string name="voxlock_mode_always">Always</string>
+    <string name="voxlock_mode_always_d">On everything you say. Uses about a full processor core while you talk</string>
+    <string name="voxlock_hot">Pause VoxLock when the phone is hot</string>
+    <string name="voxlock_hot_summary">While the phone is holding itself back to cool down, other voices aren\'t removed</string>
     <string name="speaker_check">Speaker check at the end</string>
     <string name="speaker_check_summary">When you stop, ElevenLabs hears the recording again with your voice sample, so only your words are cleaned up. Costs one more transcription and finishing is slower</string>
     <string name="speaker_check_no_sample">Needs a voice sample: record your voiceprint again</string>

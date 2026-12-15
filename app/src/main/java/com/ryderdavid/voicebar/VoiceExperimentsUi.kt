@@ -33,6 +33,8 @@ fun VoiceExperimentRows(): List<@Composable () -> Unit> {
     val sample = remember { com.ryderdavid.voicebar.voice.VoiceReference.has(context) }
     var vox by remember { mutableStateOf(com.ryderdavid.voicebar.voice.VoxLock.enabled(context)) }
     val voxPack = rememberPack(com.ryderdavid.voicebar.voice.VoxLock.pack)
+    var voxAlways by remember { mutableStateOf(com.ryderdavid.voicebar.voice.VoxLock.mode(context) == com.ryderdavid.voicebar.voice.VoxLock.Mode.ALWAYS) }
+    var voxHot by remember { mutableStateOf(com.ryderdavid.voicebar.voice.VoxLock.hotPause(context)) }
     if (confirm) AlertDialog(
         onDismissRequest = { confirm = false },
         title = { Text(stringResource(R.string.corpus_delete_title)) },
@@ -93,6 +95,21 @@ fun VoiceExperimentRows(): List<@Composable () -> Unit> {
                 (voxState?.let { "$it. " } ?: "") + stringResource(if (sample) R.string.voxlock_summary else R.string.voxlock_summary_no_sample), vox) { v ->
                 vox = v; prefs.edit { putBoolean(Prefs.VOXLOCK, v) }
                 if (v) com.ryderdavid.voicebar.voice.VoxLock.pack.download(context)
+            }
+        },
+        {
+            // voicebar-495c: VoxLock costs about a core while it runs: by default only when it's needed
+            ChoiceRow(stringResource(R.string.voxlock_mode), listOf(
+                stringResource(R.string.voxlock_mode_auto) to stringResource(R.string.voxlock_mode_auto_d),
+                stringResource(R.string.voxlock_mode_always) to stringResource(R.string.voxlock_mode_always_d),
+            ), if (voxAlways) 1 else 0, enabled = vox) { i ->
+                voxAlways = i == 1
+                prefs.edit { putString(Prefs.VOXLOCK_MODE, if (i == 1) Prefs.VOXLOCK_MODE_ALWAYS else Prefs.VOXLOCK_MODE_AUTOMATIC) }
+            }
+        },
+        {
+            SwitchRow(stringResource(R.string.voxlock_hot), stringResource(R.string.voxlock_hot_summary), voxHot, enabled = vox) { v ->
+                voxHot = v; prefs.edit { putBoolean(Prefs.VOXLOCK_HOT_PAUSE, v) }
             }
         },
         {

@@ -80,8 +80,7 @@ class GeminiCleaner(
     url: String = GeminiRequest.URL,
     dictionary: () -> String = { "" },
     screen: () -> String = { "" },
-    children: () -> Boolean = { false },
     around: () -> Around? = { null },
     sending: () -> Boolean = { false },
     onUsage: ((model: String, input: Long, output: Long) -> Unit)? = null,
-) : TranslatedCleaner(GeminiRequest, apiKey, model, client, url, dictionary, screen, children, around, sending, onUsage)
+) : TranslatedCleaner(GeminiRequest, apiKey, model, client, url, dictionary, screen, around, sending, onUsage)

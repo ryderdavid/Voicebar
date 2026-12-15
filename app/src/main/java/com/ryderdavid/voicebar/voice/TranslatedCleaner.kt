@@ -48,7 +48,6 @@ open class TranslatedCleaner(
     private val url: String? = null,
     private val dictionary: () -> String = { "" },
     private val screen: () -> String = { "" },
-    private val children: () -> Boolean = { false },
     private val around: () -> Around? = { null },
     private val sending: () -> Boolean = { false },
     private val onUsage: ((model: String, input: Long, output: Long) -> Unit)? = null,
@@ -69,7 +68,7 @@ open class TranslatedCleaner(
     private fun once(cleaned: String, raw: String, paused: Boolean): Pair<String?, Boolean> {
         val aroundNow = around()
         val screenNow = screen()
-        val openAI = OpenAICleanupRequest.body(cleaned, raw, model, dictionary(), screenNow, children(), aroundNow, paused = paused, sending = !paused && sending())
+        val openAI = OpenAICleanupRequest.body(cleaned, raw, model, dictionary(), screenNow, aroundNow, paused = paused, sending = !paused && sending())
         val request = api.requestFor(apiKey, openAI, model, url)
         return client.newCall(request).execute().use { response ->
             val body = response.body?.string()
@@ -164,8 +163,7 @@ class OpenRouterCleaner(
     url: String? = null,
     dictionary: () -> String = { "" },
     screen: () -> String = { "" },
-    children: () -> Boolean = { false },
     around: () -> Around? = { null },
     sending: () -> Boolean = { false },
     onUsage: ((model: String, input: Long, output: Long) -> Unit)? = null,
-) : TranslatedCleaner(OpenRouterRequest, apiKey, model, client, url, dictionary, screen, children, around, sending, onUsage)
+) : TranslatedCleaner(OpenRouterRequest, apiKey, model, client, url, dictionary, screen, around, sending, onUsage)

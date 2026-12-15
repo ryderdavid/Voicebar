@@ -30,6 +30,22 @@ object VoxLock {
     fun enabled(context: Context) = Prefs.get(context).getBoolean(Prefs.VOXLOCK, false)
     fun active(context: Context) = enabled(context) && pack.ready(context)
 
+    /** voicebar-495c: when it runs. Automatic: only once a dictation has background noise or another voice in it. */
+    enum class Mode { AUTOMATIC, ALWAYS }
+
+    fun mode(context: Context): Mode =
+        if (Prefs.get(context).getString(Prefs.VOXLOCK_MODE, null) == Prefs.VOXLOCK_MODE_ALWAYS) Mode.ALWAYS else Mode.AUTOMATIC
+
+    /** voicebar-495c: not run while the phone is hot (off by default). */
+    fun hotPause(context: Context) = Prefs.get(context).getBoolean(Prefs.VOXLOCK_HOT_PAUSE, false)
+
+    /** Moderate or worse: Android's own step where the phone starts holding itself back. */
+    fun phoneHot(context: Context): Boolean {
+        if (android.os.Build.VERSION.SDK_INT < 29) return false
+        val pm = context.getSystemService(android.os.PowerManager::class.java) ?: return false
+        return pm.currentThermalStatus >= android.os.PowerManager.THERMAL_STATUS_MODERATE
+    }
+
     /** The denoiser (about 100 MB of memory), kept between dictations and let go after a few idle minutes. */
     object Engine {
         private const val IDLE_MS = 3 * 60_000L
@@ -53,7 +69,9 @@ object VoxLock {
                     chunkModel = pack.file(context, CHUNK).path,
                     voiceSample = sample?.path ?: "",
                 ),
-                numThreads = 2, debug = false, provider = "cpu",
+                // voicebar-495c: one thread. With two, onnxruntime's second thread spins while it waits: on the
+                // Fold8 VoxLock did 0.4 s of work per second of audio but used 1.3 s of CPU doing it
+                numThreads = 1, debug = false, provider = "cpu",
             ))).also { denoiser = it; madeWith = key }
         }
 
@@ -69,29 +87,29 @@ object VoxLock {
 }
 
 /**
- * One dictation through VoxLock: 16-bit PCM in, the user's voice out (as 16-bit PCM), about a
- * tenth of a second behind. Single-threaded. Keeps count of how long the work took against how much
- * audio went through, for the log: under 1 keeps up with talking.
+ * One dictation's VoxLock (voicebar-495c: run on spans of speech only, by [VoxStage]): float samples in, the
+ * user's voice out, about a tenth of a second behind. Single-threaded. Keeps count of how long the work took
+ * against how much audio went through, for the log: under 1 keeps up with talking.
  */
-class VoxLockPcm(context: Context) {
+class VoxLockDenoise(context: Context) : Denoise {
     private val denoiser = VoxLock.Engine.begin(context)
     private var workNanos = 0L
     private var audioSamples = 0L
 
-    fun process(pcm: ByteArray): ByteArray {
+    override fun run(samples: FloatArray): FloatArray {
         val t0 = System.nanoTime()
-        val f = pcmToFloats(pcm)
-        audioSamples += f.size
-        val out = denoiser.run(f, MicRecorder.SAMPLE_RATE).samples
+        audioSamples += samples.size
+        val out = denoiser.run(samples, MicRecorder.SAMPLE_RATE).samples
         workNanos += System.nanoTime() - t0
-        return floatsToPcm(out)
+        return out
     }
 
-    fun flush(): ByteArray = floatsToPcm(denoiser.flush().samples)
+    override fun flush(): FloatArray = denoiser.flush().samples
 
-    /** Seconds of work per second of audio. */
+    override fun reset() = denoiser.reset()
+
+    /** Seconds of work per second of audio it ran on. */
     val realTimeFactor get() = if (audioSamples == 0L) 0.0 else workNanos / 1e9 / (audioSamples.toDouble() / MicRecorder.SAMPLE_RATE)
-    val seconds get() = audioSamples.toDouble() / MicRecorder.SAMPLE_RATE
 
     fun close() = VoxLock.Engine.done()
 }

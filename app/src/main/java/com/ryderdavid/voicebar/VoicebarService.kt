@@ -577,6 +577,12 @@ class VoicebarService : InputMethodService(), Bar.Listener {
         runCatching { ngram.save(); tapLog.flush() }
         lexicalWork.shutdown()
         sentenceExecutor.shutdown()
+        // voicebar-495c: every worker goes with the service (each recreated service used to leave its threads,
+        // and the word model the swipe worker holds, behind); queued work still runs, later work is dropped
+        swipeWork.execute { releaseWordModel("keyboard service ended") }
+        swipeWork.shutdown()
+        checkWork.shutdown()
+        sendWork.shutdown()
         Prefs.get(this).unregisterOnSharedPreferenceChangeListener(typingPrefsListener)
         NativeHeapLog.event("ime.destroy")
         CorrectionWatch.onCheck = null
@@ -802,7 +808,7 @@ class VoicebarService : InputMethodService(), Bar.Listener {
         val start = SystemClock.elapsedRealtimeNanos()
         try { return block() } finally { timing.editorNanos += SystemClock.elapsedRealtimeNanos() - start }
     }
-    private val lexicalWork = java.util.concurrent.Executors.newSingleThreadExecutor { r -> Thread(r, "voicebar-lexicon").apply { isDaemon = true } }
+    private val lexicalWork = singleWorker("voicebar-lexicon")
     private val finishedWordWork = com.ryderdavid.voicebar.voice.LatestContextWork(lexicalWork)
 
     /** Which words follow which in what the user types: habits beside the language model, learned here only. */
@@ -2105,7 +2111,7 @@ class VoicebarService : InputMethodService(), Bar.Listener {
     // ---------------------------------------------------------------- swipe typing (FUTO Swipe)
 
     /** Swipes are decoded one at a time, off the main thread. */
-    private val swipeWork = java.util.concurrent.Executors.newSingleThreadExecutor { r -> Thread(r, "voicebar-swipe").apply { isDaemon = true } }
+    private val swipeWork = singleWorker("voicebar-swipe")
 
     private val contextWork = com.ryderdavid.voicebar.voice.LatestContextWork(swipeWork)
 
@@ -3750,7 +3756,7 @@ class VoicebarService : InputMethodService(), Bar.Listener {
         }
     }
 
-    private val checkWork = java.util.concurrent.Executors.newSingleThreadExecutor { r -> Thread(r, "voicebar-check").apply { isDaemon = true } }
+    private val checkWork = singleWorker("voicebar-check")
     private val checkHttp by lazy { http.newBuilder().callTimeout(SEND_CHECK_TIMEOUT_MS, TimeUnit.MILLISECONDS).build() }
 
     private fun sendNow() {
@@ -3784,7 +3790,7 @@ class VoicebarService : InputMethodService(), Bar.Listener {
     // ---------------------------------------------------------------- the send finder
 
     private val sendHandler = android.os.Handler(android.os.Looper.getMainLooper())
-    private val sendWork = java.util.concurrent.Executors.newSingleThreadExecutor { r -> Thread(r, "voicebar-send").apply { isDaemon = true } }
+    private val sendWork = singleWorker("voicebar-send")
     private val finderHttp by lazy { http.newBuilder().callTimeout(SEND_FINDER_WAIT_MS, TimeUnit.MILLISECONDS).build() }
     /** The send finder's answer for the send under way, asked for when it was swiped (alongside the cleanup). */
     private var sendGuess: java.util.concurrent.Future<SendFinder.Pick?>? = null
@@ -4176,7 +4182,6 @@ class VoicebarService : InputMethodService(), Bar.Listener {
         val screen = { if (!forField) "" else runCatching { screenNow?.get(SCREEN_WAIT_MS, TimeUnit.MILLISECONDS) }.getOrNull()?.prompt ?: "" }
         val around = { if (forField) aroundCursor else null }
         val dictionary = { Dictionary.of(this).promptSection() }
-        val children = { com.ryderdavid.voicebar.voice.ChildVoices.enabled(this) }
         // read when the last cleanup is asked for: by then a swipe to send has been seen
         val sending = { forField && sendAfterTalk.also { if (it) cleanupKnewSend = true } }
         val online = choice?.let { c ->
@@ -4185,7 +4190,6 @@ class VoicebarService : InputMethodService(), Bar.Listener {
                 c.key, c.model, http.newBuilder().callTimeout(12, TimeUnit.SECONDS).build(),
                 dictionary = dictionary,
                 screen = screen,
-                children = children,
                 around = around,
                 sending = sending,
                 onUsage = usage::addClaude,
@@ -4195,7 +4199,6 @@ class VoicebarService : InputMethodService(), Bar.Listener {
                 c.key, c.model, http.newBuilder().callTimeout(12, TimeUnit.SECONDS).build(),
                 dictionary = dictionary,
                 screen = screen,
-                children = children,
                 around = around,
                 sending = sending,
                 onUsage = usage::addClaude,
@@ -4205,7 +4208,6 @@ class VoicebarService : InputMethodService(), Bar.Listener {
                 c.key, c.model, http.newBuilder().callTimeout(12, TimeUnit.SECONDS).build(),
                 dictionary = dictionary,
                 screen = screen,
-                children = children,
                 around = around,
                 sending = sending,
                 onUsage = usage::addClaude,
@@ -4214,13 +4216,12 @@ class VoicebarService : InputMethodService(), Bar.Listener {
                 c.key, c.model, http,
                 dictionary = dictionary,
                 screen = screen,
-                children = children,
                 around = around,
                 sending = sending,
                 onUsage = usage::addClaude,
             )
         }
-        val local = { com.ryderdavid.voicebar.voice.LocalCleaner(this, dictionary, screen, children, sending) }
+        val local = { com.ryderdavid.voicebar.voice.LocalCleaner(this, dictionary, screen, sending = sending) }
         // each online cleanup is timed, for the speed and error stats (Usage page)
         val timed = online?.let { com.ryderdavid.voicebar.voice.TimedCleaner(it, choice?.model ?: "", perf::record) }
         val cleaner = when (plan) {
@@ -4260,7 +4261,7 @@ class VoicebarService : InputMethodService(), Bar.Listener {
             !prefs.getBoolean(Prefs.CLEANUP, Prefs.DEFAULT_CLEANUP) -> "cleanup off"
             aroundCursor != null -> "the field has text"
             !fieldTakesLiveText(currentInputEditorInfo) -> "not an ordinary text field"
-            com.ryderdavid.voicebar.voice.ChildVoices.enabled(this) || com.ryderdavid.voicebar.voice.Voiceprint.active(this) -> "a voice filter is on"
+            com.ryderdavid.voicebar.voice.Voiceprint.active(this) -> "a voice filter is on"
             !com.ryderdavid.voicebar.voice.OfflineCleanup.online(this) -> "no connection"
             else -> null
         }
