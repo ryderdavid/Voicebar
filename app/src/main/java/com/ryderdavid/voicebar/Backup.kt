@@ -23,9 +23,9 @@ object Backup {
     /** The shared-preferences files that travel, by their role in the file → their name on the phone (the keys file never does). */
     private val PREF_FILES = mapOf("settings" to Prefs.FILE, "usage" to "usage")
     private const val DICTIONARY = "dictionary.json"
-    private const val VOICEPRINT = "voiceprint.bin"
 
-    data class Summary(val settings: Int, val words: Int, val voiceprint: Boolean)
+    /** [voiceSample]: the file brought the user's voice sample (the WAV VoxLock isolates; voicebar-495c.1). */
+    data class Summary(val settings: Int, val words: Int, val voiceSample: Boolean)
 
     fun export(context: Context): String {
         val prefs = JSONObject()
@@ -36,7 +36,10 @@ object Backup {
             .put("exported", System.currentTimeMillis())
             .put("prefs", prefs)
         File(context.filesDir, DICTIONARY).takeIf { it.exists() }?.let { out.put("dictionary", JSONArray(it.readText())) }
-        File(context.filesDir, VOICEPRINT).takeIf { it.exists() }?.let { out.put("voiceprint", Base64.encodeToString(it.readBytes(), Base64.NO_WRAP)) }
+        // the voice sample (a WAV, up to 30 s, about 1 MB); an older file's "voiceprint" was for a removed filter and is ignored
+        com.ryderdavid.voicebar.voice.VoiceReference.file(context).takeIf { it.exists() }?.let {
+            out.put("voiceSample", Base64.encodeToString(it.readBytes(), Base64.NO_WRAP))
+        }
         // voicebar-h1rk: the tuning versions, and which one is in use
         runCatching {
             val store = com.ryderdavid.voicebar.tuning.TuningBoot.store(context)
@@ -64,8 +67,8 @@ object Backup {
             Dictionary.of(context).reload()
             words = arr.length()
         }
-        val print = root.optString("voiceprint").takeIf { it.isNotEmpty() }?.let { Base64.decode(it, Base64.NO_WRAP) }
-        if (print != null) File(context.filesDir, VOICEPRINT).writeBytes(print)
+        val sample = root.optString("voiceSample").takeIf { it.isNotEmpty() }?.let { Base64.decode(it, Base64.NO_WRAP) }
+        if (sample != null) com.ryderdavid.voicebar.voice.VoiceReference.file(context).writeBytes(sample)
         root.optJSONObject("tuning")?.let { tuning ->
             runCatching {
                 val store = com.ryderdavid.voicebar.tuning.TuningBoot.store(context)
@@ -75,7 +78,7 @@ object Backup {
                 com.ryderdavid.voicebar.tuning.Tuning.apply(store.activeValues())
             }
         }
-        return Summary(settings, words, print != null)
+        return Summary(settings, words, sample != null)
     }
 
     fun fileName(now: Long = System.currentTimeMillis()): String =

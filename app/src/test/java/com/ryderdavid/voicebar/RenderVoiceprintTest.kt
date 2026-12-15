@@ -8,8 +8,7 @@ import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.core.content.edit
 import androidx.test.core.app.ApplicationProvider
-import com.ryderdavid.voicebar.voice.ModelPack
-import com.ryderdavid.voicebar.voice.Voiceprint
+import com.ryderdavid.voicebar.voice.VoiceReference
 import org.junit.runner.RunWith
 import org.robolectric.Robolectric
 import org.robolectric.RobolectricTestRunner
@@ -20,7 +19,7 @@ import java.io.File
 import java.time.Duration
 import kotlin.test.Test
 
-/** Not a check: "Only my voice", its page in a few states and its group on the Voice page, into app/build/previews/voiceprint/. */
+/** Not a check: the voice sample page in a few states and its row on the Voice page, into app/build/previews/voiceprint/. */
 @RunWith(RobolectricTestRunner::class)
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
 class RenderVoiceprintTest {
@@ -33,8 +32,8 @@ class RenderVoiceprintTest {
     @Config(qualifiers = "w454dp-h2900dp-port-440dpi")
     @Test fun voicePage() {
         val ctx = ApplicationProvider.getApplicationContext<android.content.Context>()
-        Prefs.get(ctx).edit { clear(); putBoolean(Prefs.SETUP_DONE, true); putBoolean(Prefs.VOICEPRINT, true); putInt(Prefs.VOICEPRINT_STRENGTH, 4) }
-        Voiceprint.save(ctx, floatArrayOf(1f, 0f))
+        Prefs.get(ctx).edit { clear(); putBoolean(Prefs.SETUP_DONE, true) }
+        VoiceReference.save(ctx, ByteArray(32000))
         val intent = Intent(ctx, SettingsActivity::class.java).putExtra(SettingsActivity.EXTRA_PAGE, Page.VOICE.name)
         val controller = Robolectric.buildActivity(SettingsActivity::class.java, intent).setup()
         snap(controller.get(), "voice-page")
@@ -42,23 +41,18 @@ class RenderVoiceprintTest {
     }
 
     private val none = object : VoiceprintActions {
-        override fun download() {}
         override fun record() {}
         override fun stopRecording() {}
-        override fun check() {}
-        override fun stopCheck() {}
         override fun forget() {}
     }
 
     private fun renderAll(mode: String) {
         val frames = listOf(
             "1-fresh" to VoiceprintState(),
-            "2-downloading" to VoiceprintState(model = ModelPack.State.Downloading(11_000_000, 26_485_263)),
-            "2b-room" to VoiceprintState(model = ModelPack.State.Ready, rec = Rec.Room),
-            "2c-noisy" to VoiceprintState(model = ModelPack.State.Ready, rec = Rec.Noisy),
-            "3-recording" to VoiceprintState(model = ModelPack.State.Ready, rec = Rec.Listening(12.4f, 0.55f)),
-            "4-saved-me" to VoiceprintState(model = ModelPack.State.Ready, hasPrint = true, rec = Rec.Done(false), check = Check(0.71f, true, 0.46f)),
-            "5-check-other" to VoiceprintState(model = ModelPack.State.Ready, hasPrint = true, check = Check(0.18f, false, 0.46f)),
+            "2b-room" to VoiceprintState(rec = Rec.Room),
+            "2c-noisy" to VoiceprintState(rec = Rec.Noisy),
+            "3-recording" to VoiceprintState(rec = Rec.Listening(12.4f, 0.55f)),
+            "4-saved" to VoiceprintState(hasSample = true, rec = Rec.Done),
         )
         for ((name, state) in frames) {
             val controller = Robolectric.buildActivity(ComponentActivity::class.java).setup()

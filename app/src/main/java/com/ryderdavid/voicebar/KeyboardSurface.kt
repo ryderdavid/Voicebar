@@ -110,10 +110,6 @@ interface KeyboardSurface {
      * false: an app's rule opened it, so it isn't the mode the next field opens in.
      */
     fun openKeys(remember: Boolean = true) {}
-    /** End the dictation as the silence timeout would (no polish forced). */
-    fun finishVoice() {}
-    /** Finished words waiting for a tap to go in ([onTap] types them); stays up a while. */
-    fun showHeld(message: String, onTap: () -> Unit) = showMessage(message, onTap)
     fun reset()
     fun reloadSettings()
     /** The app's color behind the bar, to build the keyboard's colors from; null for the theme's own. */

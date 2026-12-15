@@ -86,7 +86,7 @@ object SpokenFormat {
 
     /**
      * Whether [heard] asks for quotes, parentheses or title case, which only the cleanup can carry
-     * through (AssemblyAI only gets the audio). Spoken punctuation doesn't count: [render]'s last
+     * through (the speaker check only gets the audio). Spoken punctuation doesn't count: [render]'s last
      * check covers it on every path.
      */
     fun hasFormatting(heard: String): Boolean = TAG.containsMatchIn(mark(heard, punctuation = false))

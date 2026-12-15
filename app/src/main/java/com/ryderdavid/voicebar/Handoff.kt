@@ -13,7 +13,7 @@ import org.json.JSONObject
 
 /**
  * One Voicebar install hands its setup to another on the same phone: every setting, the dictionary,
- * the voiceprint, the tuning versions, and (unlike a settings file) the API keys. It's for a
+ * the voice sample, the tuning versions, and (unlike a settings file) the API keys. It's for a
  * "Voicebar Dev" beside the real keyboard, so a trial build starts out set up like the real one.
  *
  * Only an app signed with the same key can ask: the provider sits behind a signature permission,
@@ -42,13 +42,13 @@ class Handoff : ContentProvider() {
     override fun delete(uri: Uri, selection: String?, selectionArgs: Array<String>?) = 0
     override fun update(uri: Uri, values: ContentValues?, selection: String?, selectionArgs: Array<String>?) = 0
 
-    data class Copied(val settings: Int, val words: Int, val voiceprint: Boolean, val keys: Int)
+    data class Copied(val settings: Int, val words: Int, val voiceSample: Boolean, val keys: Int)
 
     companion object {
         const val FORMAT = "voicebar-handoff"
         /** The real keyboard's id: the one a trial build copies from. */
         const val MAIN = "com.ryderdavid.voicebar"
-        val KEYS = listOf(Secrets.ELEVENLABS, Secrets.ANTHROPIC, Secrets.OPENAI, Secrets.OPENROUTER, Secrets.GEMINI, Secrets.ASSEMBLYAI)
+        val KEYS = listOf(Secrets.ELEVENLABS, Secrets.ANTHROPIC, Secrets.OPENAI, Secrets.OPENROUTER, Secrets.GEMINI)
 
         /** This install's whole setup, keys included, as one text. Never written anywhere by this class. */
         fun bundle(context: Context): String {
@@ -66,7 +66,7 @@ class Handoff : ContentProvider() {
             root.optJSONObject("keys")?.let { k ->
                 for (name in KEYS) k.optString(name).takeIf { it.isNotBlank() }?.let { if (Secrets.put(context, name, it)) keys++ }
             }
-            return Copied(s.settings, s.words, s.voiceprint, keys)
+            return Copied(s.settings, s.words, s.voiceSample, keys)
         }
 
         /** Whether this is a trial build with the real keyboard installed beside it, and able to hand over. */

@@ -8,7 +8,6 @@ import com.ryderdavid.voicebar.voice.Parakeet
 import com.ryderdavid.voicebar.voice.SileroGate
 import com.ryderdavid.voicebar.voice.SileroSpeechTest
 import com.ryderdavid.voicebar.voice.SmolLm
-import com.ryderdavid.voicebar.voice.Voiceprint
 import org.junit.Assume.assumeTrue
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -54,15 +53,6 @@ class NativeHeapProbe {
                 } finally { gate.release() }
                 SileroSpeechTest(context).use { test -> repeat(625) { test.isSpeech(FloatArray(512)) } }
                 NativeHeapLog.event("probe.vad.$i.end")
-            }
-            "voiceprint" -> {
-                assumeTrue("Speaker model must already be downloaded", Voiceprint.pack.ready(context))
-                try {
-                    repeat(iterations) { i ->
-                        repeat(20) { Voiceprint.Engine.embed(context, silence) }
-                        NativeHeapLog.event("probe.voiceprint.$i.end")
-                    }
-                } finally { Voiceprint.Engine.release() }
             }
             "parakeet", "parakeet_idle" -> {
                 assumeTrue("Parakeet must already be downloaded", Parakeet.ready(context))

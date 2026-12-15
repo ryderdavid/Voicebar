@@ -21,6 +21,17 @@
 - [x] 4.2 `VoicebarService.onDestroy` shuts down every executor it made; late work after destroy is dropped
 - [x] 4.3 Decorative animations redraw at about 30 fps
 
+## 6. Unused settings removed (voicebar-495c.1)
+
+Each keeps the behaviour of its switch being off; its stored setting is forgotten once.
+
+- [x] 6.1 Finish with AssemblyAI: finalizer, key, settings row; the stored key is deleted
+- [x] 6.2 Extra care in messaging apps: held text and the one-minute cap
+- [x] 6.3 Only my voice: the voiceprint gate and its speaker model (deleted from the phone); the voice sample VoxLock uses is kept, its page renamed
+- [x] 6.4 Hold to send: reaching the mark or a flick sends
+- [x] 6.5 Check the message before sending
+- [x] 6.6 Backup carries the voice sample instead of the voiceprint
+
 ## 5. Check on the phone
 
 - [ ] 5.1 Install on the Fold8 and measure CPU per audio second before and after

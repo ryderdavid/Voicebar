@@ -375,7 +375,6 @@ class DockView(context: Context, attrs: AttributeSet?) : View(context, attrs), K
         abcTapGboard = Prefs.get(context).getString(Prefs.ABC_TAP, Prefs.DEFAULT_ABC_TAP) == Prefs.ABC_TAP_GBOARD
         keys.swipeEnabled = Prefs.get(context).getBoolean(Prefs.SWIPE_TYPING, Prefs.DEFAULT_SWIPE_TYPING)
         keys.numberRow = Prefs.get(context).getBoolean(Prefs.NUMBER_ROW, Prefs.DEFAULT_NUMBER_ROW)
-        holdToSend = Prefs.get(context).getBoolean(Prefs.SEND_HOLD, Prefs.DEFAULT_SEND_HOLD)
         barSide = Prefs.get(context).getString(Prefs.BAR_SIDE, Prefs.DEFAULT_BAR_SIDE) ?: Prefs.DEFAULT_BAR_SIDE
         val prefs = Prefs.get(context)
         floating = (previewStyle ?: prefs.getString(Prefs.BAR_STYLE, Prefs.DEFAULT_BAR_STYLE)) == Prefs.BAR_STYLE_FLOATING
@@ -424,13 +423,6 @@ class DockView(context: Context, attrs: AttributeSet?) : View(context, attrs), K
     /** True while [reset] closes the keyboard (leaving the field), or an app's rule opens it: not a choice of mode. */
     private var resetting = false
 
-    override fun finishVoice() { if (talking) endTalk(cancel = false, polish = false) }
-
-    override fun showHeld(message: String, onTap: () -> Unit) {
-        showNote(message, onTap)
-        removeCallbacks(hideVoiceRunnable)
-        postDelayed(hideVoiceRunnable, HELD_MS)
-    }
 
     private fun startTalk(fix: Boolean = false) {
         if (talking) return
@@ -3273,11 +3265,8 @@ class DockView(context: Context, attrs: AttributeSet?) : View(context, attrs), K
         invalidate()
     }
 
-    /** Past a mark and held there long enough ([SWIPE_CONFIRM_MS]): letting go now sends (or throws away). */
+    /** At a mark while dictating (or flicked toward it): letting go now sends (or throws away). */
     private var swipeConfirmed = false
-
-    /** Swipe to send needs a hold at the mark (Prefs.SEND_HOLD); off, reaching it, or a flick toward it, is enough. */
-    private var holdToSend = Prefs.DEFAULT_SEND_HOLD
 
     /** The swipe's recent positions (time, offset), for a flick's speed when it's let go. */
     private val swipeTrail = ArrayDeque<Pair<Long, Float>>()
@@ -3288,9 +3277,9 @@ class DockView(context: Context, attrs: AttributeSet?) : View(context, attrs), K
         while (swipeTrail.size > 2 && now - swipeTrail.first().first > FLICK_WINDOW_MS) swipeTrail.removeFirst()
     }
 
-    /** Toward which mark a let-go flick carries the pill (1 send, -1 cancel), or 0: slide mode only. */
+    /** Toward which mark a let-go flick carries the pill (1 send, -1 cancel), or 0. */
     private fun flickArmed(mark: Float, toSend: Float): Int {
-        if (holdToSend || swipeTrail.size < 2) return 0
+        if (swipeTrail.size < 2) return 0
         val (t0, d0) = swipeTrail.first()
         val (t1, d1) = swipeTrail.last()
         val dt = (t1 - t0).coerceAtLeast(1L)
@@ -3302,21 +3291,17 @@ class DockView(context: Context, attrs: AttributeSet?) : View(context, attrs), K
     }
 
     /**
-     * The finger reached a mark ([armed] its side) or left it (0). Held past a mark, a soft buzz runs;
-     * once it has stayed [SWIPE_CONFIRM_MS], one firm thunk says letting go will act.
+     * The finger reached a mark ([armed] its side) or left it (0). Reaching the mark is the send point
+     * (voicebar-495c.1: "Hold to send" was removed): a firm thunk now, then a soft buzz while it's held there.
      */
     private fun setSwipeArmed(armed: Int) {
         swipeArmed = armed
         swipeConfirmed = false
         removeCallbacks(swipeConfirmRunnable)
-        if (armed != 0 && talking && !holdToSend) {
-            // slide to send: reaching the mark is the send point: the thunk now, then the buzz while it's held there
+        if (armed != 0 && talking) {
             swipeConfirmed = true
             Haptics.thunk(this)
             postDelayed(swipeConfirmRunnable, THUNK_GAP_MS)
-        } else if (armed != 0 && talking) {
-            Haptics.buzz(this)
-            postDelayed(swipeConfirmRunnable, SWIPE_CONFIRM_MS)
         } else {
             Haptics.stop(this)
             if (armed == 0) performHapticFeedback(HapticFeedbackConstants.TEXT_HANDLE_MOVE)
@@ -3325,35 +3310,25 @@ class DockView(context: Context, attrs: AttributeSet?) : View(context, attrs), K
 
     private val swipeConfirmRunnable = Runnable {
         if (!swiping || swipeArmed == 0 || !talking) return@Runnable
-        // slide to send: already confirmed at the mark; the buzz follows the thunk while it's held
-        if (!holdToSend) { Haptics.buzz(this); return@Runnable }
-        swipeConfirmed = true
-        Haptics.thunk(this)
-        invalidate()
+        // already confirmed at the mark; the buzz follows the thunk while it's held
+        Haptics.buzz(this)
     }
 
-    /** Let go: past a mark and confirmed, its action; short of it, or not held long enough, the pill springs back. */
+    /** Let go: past a mark (or flicked toward it), its action; short of it, the pill springs back. */
     private fun swipeEnd(commit: Boolean) {
         val held = SystemClock.uptimeMillis() - downAt
-        // slide to send: a flick short of the mark that's carrying it past counts as reaching it
+        // a flick short of the mark that's carrying it past counts as reaching it
         val flick = if (commit && talking && swipeArmed == 0) flickArmed(currentSwipeMark(), if (vert) -1f else 1f) else 0
         if (flick != 0) { swipeArmed = flick; swipeConfirmed = true; Haptics.thunk(this) }
-        // holding to send, let go this quickly it was a tap that slid, not a swipe: it finishes, and never sends or throws away
-        val quick = holdToSend && commit && swipeArmed != 0 && talking && held < SWIPE_MIN_MS
-        val armed = if (commit && !quick && swipeConfirmed) swipeArmed else 0
+        val armed = if (commit && swipeConfirmed) swipeArmed else 0
         if (flick != 0) AppLog.log("bar", "pill flicked toward " + (if (flick > 0) "send" else "cancel"))
-        if (quick) AppLog.log("bar", "pill moved ${(abs(swipeDx) / resources.displayMetrics.density).toInt()} dp in $held ms: a tap, not a swipe")
-        else if (commit && swipeArmed != 0 && !swipeConfirmed) AppLog.log("bar", "pill let go at the mark before the thunk: nothing done")
         removeCallbacks(swipeConfirmRunnable)
         if (swipeArmed != 0 && flick == 0) Haptics.stop(this)
         swipeTrail.clear()
         swiping = false
         swipeArmed = 0
         swipeConfirmed = false
-        if (quick) {
-            springFrom = swipeDx; springAt = SystemClock.uptimeMillis()
-            endTalk(cancel = false, polish = true)
-        } else if (armed == 0 || !talking) {
+        if (armed == 0 || !talking) {
             springFrom = swipeDx; springAt = SystemClock.uptimeMillis()
         } else {
             springFrom = 0f
@@ -4083,9 +4058,8 @@ class DockView(context: Context, attrs: AttributeSet?) : View(context, attrs), K
         swipeBody.set(r)
         if (sw > 0f) swipeBody.left += sw else swipeBody.right += sw
         val armed = swiping && abs(sw) >= swipeMark(r)
-        // held at the mark: "Hold…" until the thunk, then what letting go will do
-        swipeNote = if (!armed) null else context.getString(when {
-            !swipeConfirmed -> if (sw > 0f) R.string.dock_hold_send else R.string.dock_hold_cancel
+        // at the mark: what letting go will do
+        swipeNote = if (!armed || !swipeConfirmed) null else context.getString(when {
             sw > 0f -> R.string.dock_let_go_send
             else -> R.string.dock_let_go_cancel
         })
@@ -4919,8 +4893,6 @@ class DockView(context: Context, attrs: AttributeSet?) : View(context, attrs), K
         const val WAVE_HISTORY = 96
         const val DRAIN_AFTER_MS = 5000L
         const val MESSAGE_MS = 2600L
-        /** Held words (auto-listen in a chat) wait this long for a tap. */
-        const val HELD_MS = 60_000L
         /** How faint a control is when it's still there but can't be pressed (Material's disabled 38%). */
         const val GHOST = 0.38f
         /** The "Tap to finish recording" hint: shown first, then back every 5 s. */
@@ -4931,10 +4903,6 @@ class DockView(context: Context, attrs: AttributeSet?) : View(context, attrs), K
         /** Holding the voice pill this long while dictating sends. */
         /** How far the voice pill must slide to send (right) or cancel (left), at most. */
         const val SWIPE_MARK_DP = 84f
-        /** A swipe on the dictating pill let go sooner than this after touching it is taken as a tap. */
-        const val SWIPE_MIN_MS = 160L
-        /** How long the finger stays past the mark before letting go acts (the buzz, then the thunk). */
-        const val SWIPE_CONFIRM_MS = 300L
         /** Slide to send: the buzz starts this long after the mark's thunk, so the two don't blur. */
         const val THUNK_GAP_MS = 60L
         /** The docked bar at rest: Voice's width against the other buttons'. */

@@ -13,8 +13,6 @@ class AutoListenGuardTest {
         g.start(auto = false, chat = true, typicalLevel = 0.7f)
         assertTrue(g.engaged)
         assertFalse(g.expired())
-        assertFalse(g.hold(endedBySilence = true))
-        assertFalse(g.capped())
     }
 
     @Test fun farAwayTalkNeverEngagesSoTheWindowExpires() {
@@ -91,22 +89,6 @@ class AutoListenGuardTest {
         assertTrue(g.typesLive(liveTyping = true))
     }
 
-    @Test fun inAChatItsHeldOnlyWhenItEndedByItselfUntouched() {
-        g.start(auto = true, chat = true, typicalLevel = 0.7f, careful = true)
-        assertTrue(g.hold(endedBySilence = true))
-        assertFalse(g.hold(endedBySilence = false), "ended with ✓: typed")
-        assertTrue(g.capped())
-        g.touch()
-        assertFalse(g.hold(endedBySilence = true), "touched: it's the user's")
-        assertFalse(g.capped())
-    }
-
-    @Test fun outsideChatsNothingIsHeld() {
-        g.start(auto = true, chat = false, typicalLevel = 0.7f)
-        assertFalse(g.hold(endedBySilence = true))
-        assertFalse(g.capped())
-    }
-
     @Test fun theUsualLevelIsLearnedFromHandStartedDictations() {
         val quietTalker = List(50) { 0.5f } + List(30) { 0.1f }
         val learned = AutoListenGuard.learnTypical(0.7f, quietTalker)
@@ -117,13 +99,10 @@ class AutoListenGuardTest {
 }
 
 class AutoListenGuardCareTest {
-    @org.junit.Test fun withoutExtraCareOnlyTheStartWindowApplies() {
+    @org.junit.Test fun inAChatOnlyTheStartWindowApplies() {
         val g = AutoListenGuard()
-        g.start(auto = true, chat = true, typicalLevel = 0.7f, careful = false)
+        g.start(auto = true, chat = true, typicalLevel = 0.7f)
         kotlin.test.assertTrue(g.chat, "the OpenAI check still knows it's a chat")
-        kotlin.test.assertFalse(g.careful)
-        kotlin.test.assertFalse(g.hold(endedBySilence = true))
-        kotlin.test.assertFalse(g.capped())
         kotlin.test.assertTrue(g.expired(), "but nobody talking at the phone still stops it")
     }
 

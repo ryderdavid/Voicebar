@@ -7,7 +7,7 @@ package com.ryderdavid.voicebar.voice
  * words. The cleanup keeps a tag where it's punctuation and writes the word where the speaker meant
  * the word ("the Victorian period"). [render] turns the tags into marks, each replacing whatever
  * punctuation the recognizer had put beside it, so the text never gets two. [tidy] is the last check
- * before typing, on every path (a cleanup that kept the words, or AssemblyAI's text): "Question mark."
+ * before typing, on every path (a cleanup that kept the words, or the words as heard): "Question mark."
  * left after a sentence becomes the mark, and "Period." after a ? or ! goes.
  *
  * A punctuation word right after "a", "the", "my"… is the word itself ("a question mark over it"),

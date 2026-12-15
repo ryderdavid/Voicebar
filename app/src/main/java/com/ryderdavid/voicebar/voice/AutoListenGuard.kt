@@ -9,10 +9,6 @@ import com.ryderdavid.voicebar.tuning.T
  *   (as loud as the user's own dictation, less a margin) within [START_WINDOW_MS]; until then
  *   nothing goes into the field (the words show in the pill instead, see [typesLive]), and if it
  *   never happens the dictation stops quietly.
- * - **Held text:** in a chat or email app, an auto-started dictation that ends by itself (silence,
- *   or the [CAP_MS] cap) without the user touching the bar isn't typed: it waits in the pill for
- *   a tap. Ending it yourself (✓, the pill, swipe to send) types it as always.
- * - **Cap:** an untouched auto-started dictation in a chat or email app ends after [CAP_MS].
  *
  * Dictations the user starts by hand are never held back. Pure, so it can be tested.
  */
@@ -20,8 +16,6 @@ class AutoListenGuard {
     var auto = false; private set
     /** Auto-started in a chat or email app (what the OpenAI check looks at). */
     var chat = false; private set
-    /** "Extra care in messaging apps" is on: preview in the pill, hold what ends by itself, the cap. */
-    var careful = false; private set
     /** Someone has talked at the phone (always true for a dictation started by hand). */
     var engaged = true; private set
     var touched = false; private set
@@ -33,10 +27,9 @@ class AutoListenGuard {
     private var lastLoudAt = 0L
     private var threshold = DEFAULT_TYPICAL - MARGIN
 
-    fun start(auto: Boolean, chat: Boolean, typicalLevel: Float, careful: Boolean = true) {
+    fun start(auto: Boolean, chat: Boolean, typicalLevel: Float) {
         this.auto = auto
         this.chat = auto && chat
-        this.careful = this.chat && careful
         engaged = !auto
         touched = false
         peak = 0f
@@ -76,15 +69,8 @@ class AutoListenGuard {
     /** At the end of the start window: stop, nobody talked at the phone. */
     fun expired() = auto && !engaged
 
-    /** Whether the finished text waits in the pill instead of going into the field. */
-    fun hold(endedBySilence: Boolean) = careful && endedBySilence && !touched
-
-    /** Whether the cap ends this dictation now. */
-    fun capped() = careful && !touched
-
     companion object {
         val START_WINDOW_MS get() = T.listenStartWindowMs.v.toLong()
-        const val CAP_MS = 60_000L
         /** Loud for this long (a couple of mic chunks), not one clatter. */
         val LOUD_FOR_MS get() = T.listenLoudForMs.v.toLong()
         /** A quiet gap shorter than this is a dip in someone's speech, not the end of it. */
@@ -119,7 +105,7 @@ class AutoListenGuard {
             return (old * 0.7f + p80 * 0.3f).coerceIn(0.4f, 0.95f)
         }
 
-        /** Email apps, by package name: an auto-started dictation there is held like a chat. */
+        /** Email apps, by package name: an auto-started dictation there counts as a chat. */
         val EMAIL_PACKAGES = setOf(
             "com.google.android.gm",
             "com.microsoft.office.outlook",

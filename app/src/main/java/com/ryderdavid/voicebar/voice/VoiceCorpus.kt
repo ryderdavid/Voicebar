@@ -55,7 +55,6 @@ object VoiceCorpus {
         val meta = JSONObject()
             .put("started", System.currentTimeMillis())
             .put("mic", MicRecorder.sourceName(context))
-            .put("onlyMyVoice", Voiceprint.active(context))
             .put("voxlock", VoxLock.active(context))
             .put("engine", Prefs.get(context).getString(Prefs.SPEECH_ENGINE, Prefs.ENGINE_ELEVENLABS))
         return runCatching { Writer(File(d, "$name.wav"), File(d, "$name.json"), meta) }.getOrNull().also { current = it }

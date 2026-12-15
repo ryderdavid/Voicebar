@@ -53,7 +53,7 @@ class SpokenPunctuationTest {
     }
 
     @Test fun leftoverWordsAreCaughtBeforeTyping() {
-        // what a cleanup (or AssemblyAI) might hand back with the words still in it
+        // what a cleanup might hand back with the words still in it
         assertEquals("Are you going to the store at 5:00?", SpokenFormat.render("Are you going to the store at 5:00? Question mark."))
         assertEquals("Are you going to the store at 5:00?", SpokenFormat.render("Are you going to the store at 5:00 question mark"))
         assertEquals("Are you coming? See you there.", SpokenFormat.render("Are you coming? Question mark. See you there."))
@@ -82,7 +82,7 @@ class SpokenPunctuationTest {
         assertEquals("\"yes\" \"no\"", SpokenFormat.render("<quote>yes</quote> <quote>no</quote>"))
     }
 
-    @Test fun punctuationDoesntStopAssemblyAI() {
+    @Test fun punctuationIsntFormatting() {
         assertFalse(SpokenFormat.hasFormatting("are you coming question mark"))
         assertTrue(SpokenFormat.hasFormatting("she said quote hi end quote"))
     }

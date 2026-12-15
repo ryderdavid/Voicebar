@@ -7,7 +7,7 @@ Which on-device filters run on dictation audio, when they run, and how much CPU 
 ## ADDED Requirements
 
 ### Requirement: On-device voice models skip silence
-VoxLock and the voiceprint check SHALL process only audio that the speech detector marks as speech, plus a lead-in of up to 128 ms before it and a tail of about 320 ms after it. Audio between those spans SHALL reach the recognizer as silence of the same length, without passing through those models. Cloud recognizers SHALL still receive a continuous audio stream.
+VoxLock SHALL process only audio that the speech detector marks as speech, plus a lead-in of up to 128 ms before it and a tail of about 320 ms after it. Audio between those spans SHALL reach the recognizer as silence of the same length, without passing through those models. Cloud recognizers SHALL still receive a continuous audio stream.
 
 #### Scenario: A pause mid-dictation
 - **WHEN** the user stops talking for two seconds while VoxLock is running

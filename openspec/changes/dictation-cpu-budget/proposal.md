@@ -4,10 +4,11 @@ On the Fold8 (2026-12-15) Voicebar was the phone's largest app CPU user: about 1
 
 ## What Changes
 
-- On-device voice models never see silence. Silero VAD (already bundled) marks speech; VoxLock and the voiceprint run only on speech plus a short lead-in and tail. Silence goes on as silence. Cloud recognizers still get the full audio stream (ElevenLabs ends utterances by hearing the pause).
+- On-device voice models never see silence. Silero VAD (already bundled) marks speech; VoxLock runs only on speech plus a short lead-in and tail. Silence goes on as silence. Cloud recognizers still get the full audio stream (ElevenLabs ends utterances by hearing the pause).
 - VoxLock has a mode: **Automatic** (default) runs it only once the dictation shows background noise or other, quieter voices; **Always** runs it on all speech. In both, the model stays loaded between dictations as today (released after 3 idle minutes), so switching it on mid-dictation costs no load time.
 - An optional switch, off by default: **Pause VoxLock when the phone is hot** (thermal status moderate or worse).
 - The children's-voice filter is removed: setting, code, tests. Its preference is retired.
+- Other settings Ryder doesn't use are removed with their code, each keeping its "off" behaviour: Finish with AssemblyAI, Extra care in messaging apps, Only my voice (the voiceprint filter; the voice sample VoxLock uses stays), Hold to send, and Check the message before sending.
 - Each dictation logs CPU used per second of audio and warns above a budget.
 - Housekeeping: the keyboard service shuts down all its worker threads on destroy; decorative animations (breathing glow, bobbing arrow, tip ring, polishing sweep) redraw at about 30 fps instead of every display frame.
 

@@ -223,14 +223,12 @@ class VoicebarService : InputMethodService(), Bar.Listener {
     private val dictation: DictationController by lazy {
         DictationController(
             audio = com.ryderdavid.voicebar.voice.CorpusAudioSource(this, LazyMic(this)),
-            // started by hand, whoever's talking at the phone first is taken as the user (Only my voice without a voiceprint)
-            transcriberFactory = { pickTranscriber()?.let { com.ryderdavid.voicebar.voice.VoiceFilterTranscriber.wrap(this, it, firstVoice = !autoStartPending) } },
+            transcriberFactory = { pickTranscriber()?.let { com.ryderdavid.voicebar.voice.VoiceFilterTranscriber.wrap(this, it) } },
             cleanerFactory = {
                 val polish = forcePolish
                 forcePolish = false
                 newCleaner(polish, forField = true)
             },
-            finalizerFactory = { newFinalizer() },
             speakerCheckFactory = { newSpeakerCheck() },
             ui = object : DictationController.Ui {
                 override fun onListening() {
@@ -297,7 +295,7 @@ class VoicebarService : InputMethodService(), Bar.Listener {
                     bar?.dictations = DictationHistory.of(this@VoicebarService).all()
                     // what was heard, logged before it's cleared (it used to log the result twice)
                     AppLog.log("result", "heard " + AppLog.excerpt(heard) + " → " + AppLog.excerpt(text) +
-                        " toClipboard=$toClipboard field=${hasTextField()} hold=${guard.hold(endedBySilence)} live=$liveTyping")
+                        " toClipboard=$toClipboard field=${hasTextField()} live=$liveTyping")
                     if (!hasTextField()) {
                         // nowhere to type it right now: try to get back to the text box, and only then
                         // put the words on the clipboard, to paste wherever they're wanted
@@ -320,19 +318,6 @@ class VoicebarService : InputMethodService(), Bar.Listener {
                     if (fit.notes.isNotEmpty()) AppLog.log("infill", fit.notes.joinToString("; "))
                     // millennial mode is for the end of a message, not a fix in the middle of one
                     val final = if (aroundCursor?.inside == true) fit.text else finishMessage(fit.text)
-                    if (guard.hold(endedBySilence)) {
-                        // auto-started in a chat or email app and it ended by itself: it waits for a tap
-                        sendAfterTalk = false
-                        if (liveTyping) liveTyper.cancel()
-                        heldShown = true
-                        bar?.showHeld(getString(R.string.held_tap_to_add, final)) {
-                            heldShown = false
-                            typeDictation(final)
-                            removeLeftovers(final, fit)
-                            if (aroundCursor?.inside == true) spaceAfterInsert(final)
-                        }
-                        return
-                    }
                     // watch for hand corrections to it (never in password fields)
                     if (learnOn && fieldTakesLiveText(currentInputEditorInfo))
                         CorrectionWatch.start(final, currentInputEditorInfo?.packageName, fieldKey)
@@ -345,11 +330,6 @@ class VoicebarService : InputMethodService(), Bar.Listener {
                 }
                 override fun onFormatting(open: Set<com.ryderdavid.voicebar.voice.SpokenFormat.Kind>) {
                     bar?.showTitleCase(com.ryderdavid.voicebar.voice.SpokenFormat.Kind.TITLE in open)
-                }
-                override fun onFinishedBy(service: String) {
-                    // not the cleanup model's text: no leftover words from it, and a ✓ is used up
-                    fieldCleaner = null
-                    forcePolish = false
                 }
                 override fun onNotCleaned(why: String) {
                     CleanupProblem.save(this@VoicebarService, why)
@@ -581,7 +561,7 @@ class VoicebarService : InputMethodService(), Bar.Listener {
         // and the word model the swipe worker holds, behind); queued work still runs, later work is dropped
         swipeWork.execute { releaseWordModel("keyboard service ended") }
         swipeWork.shutdown()
-        checkWork.shutdown()
+        fixWork.shutdown()
         sendWork.shutdown()
         Prefs.get(this).unregisterOnSharedPreferenceChangeListener(typingPrefsListener)
         NativeHeapLog.event("ime.destroy")
@@ -3510,8 +3490,6 @@ class VoicebarService : InputMethodService(), Bar.Listener {
         inputViewSession++
         if (!finishingInput || editorTap?.awaitingFocus != true) editorTap = null
         (bar as? View)?.removeCallbacks(appColorRead)
-        // held words were for this message box: leaving it throws them away
-        if (heldShown) { heldShown = false; bar?.hideVoice() }
         hideTip()
         getSystemService(ClipboardManager::class.java)?.removePrimaryClipChangedListener(clipListener)
         // keep what's been typed, before the view's reset would throw out a dictation in progress
@@ -3713,8 +3691,6 @@ class VoicebarService : InputMethodService(), Bar.Listener {
 
     /** A swipe on the voice pill (or "voice bar, send"): send once the dictation has been typed. Read by the cleanup's thread. */
     @Volatile private var sendAfterTalk = false
-    /** The last cleanup was told the message would be sent, so it gave it the last read itself ([send] needn't). */
-    @Volatile private var cleanupKnewSend = false
 
     override fun onSendAfterTalk() {
         AppLog.log("send", "asked for by the pill " + if (dictation.dictating) "(once it's typed)" else "(now)")
@@ -3729,35 +3705,12 @@ class VoicebarService : InputMethodService(), Bar.Listener {
      * keyboards; otherwise the app's Send button, pressed through the accessibility service.
      */
     private fun send(settleMs: Long = 0L) {
-        val ic = currentInputConnection
-        val choice = CleanupModels.resolve(this)
-        val text = runCatching { ic?.getExtractedText(android.view.inputmethod.ExtractedTextRequest().apply { hintMaxChars = SEND_CHECK_MAX }, 0) }
-            .getOrNull()?.takeIf { it.startOffset == 0 }?.text?.toString()
-        // the box holds just the dictation its cleanup knew was being sent: that cleanup was the last read
-        val readAlready = cleanupKnewSend && text != null && SendCheck.same(text, lastDelivered)
-        cleanupKnewSend = false
-        val later = { sendHandler.postDelayed({ sendNow() }, settleMs); Unit }
-        if (readAlready) { AppLog.log("send", "no check: the cleanup knew it was being sent"); later(); return }
-        if (ic == null || choice == null || text == null || text.length >= SEND_CHECK_MAX || text.trim().split(Regex("\\s+")).size < 2 ||
-            !Prefs.get(this).getBoolean(Prefs.SEND_CHECK, Prefs.DEFAULT_SEND_CHECK)) { later(); return }
-        // one last look at the whole message first (begun now, while the app takes in the text); it's sent after, whatever happens
-        val t0 = SystemClock.uptimeMillis()
-        checkWork.execute {
-            val checked = runCatching { SendCheck.check(text, choice, checkHttp, usage::addClaude) }.getOrNull()
-            sendHandler.postDelayed({
-                AppLog.log("send", "check: " + (if (checked == null) "as it was" else "fixed: " + AppLog.excerpt(checked)) + " in ${SystemClock.uptimeMillis() - t0} ms")
-                // only if the field still holds what was looked at (nothing typed meanwhile)
-                if (checked != null && readField() == text) currentInputConnection?.let { now ->
-                    ownEdit()
-                    now.beginBatchEdit(); now.setSelection(0, text.length); now.commitText(checked, 1); now.endBatchEdit()
-                }
-                sendNow()
-            }, (settleMs - (SystemClock.uptimeMillis() - t0)).coerceAtLeast(0L))
-        }
+        // voicebar-495c.1: no last look before sending ("Check the message before sending" was removed)
+        sendHandler.postDelayed({ sendNow() }, settleMs)
     }
 
-    private val checkWork = singleWorker("voicebar-check")
-    private val checkHttp by lazy { http.newBuilder().callTimeout(SEND_CHECK_TIMEOUT_MS, TimeUnit.MILLISECONDS).build() }
+    /** Fixes by voice ([runFix]) run here, one at a time. */
+    private val fixWork = singleWorker("voicebar-fix")
 
     private fun sendNow() {
         // what's about to be sent, in case Send can't be found: it's kept and copied, never lost
@@ -3995,18 +3948,14 @@ class VoicebarService : InputMethodService(), Bar.Listener {
         val info = currentInputEditorInfo
         val chatOrEmail = com.ryderdavid.voicebar.voice.ChatApps.isChat(info) ||
             info?.packageName in com.ryderdavid.voicebar.voice.AutoListenGuard.EMAIL_PACKAGES
-        guard.start(autoStartPending, chatOrEmail, Prefs.get(this).getFloat(Prefs.NEAR_LEVEL, com.ryderdavid.voicebar.voice.AutoListenGuard.DEFAULT_TYPICAL),
-            careful = Prefs.get(this).getBoolean(Prefs.CHAT_CARE, Prefs.DEFAULT_CHAT_CARE))
+        guard.start(autoStartPending, chatOrEmail, Prefs.get(this).getFloat(Prefs.NEAR_LEVEL, com.ryderdavid.voicebar.voice.AutoListenGuard.DEFAULT_TYPICAL))
         manualLevels.clear()
-        // an auto-started dictation in a chat or email app previews in the pill: nothing reaches the
-        // message box until it's clearly yours (see onResult)
-        liveTyping = !toClipboard && !guard.careful && Prefs.get(this).getBoolean(Prefs.VOICE_LIVE, Prefs.DEFAULT_VOICE_LIVE) &&
+        liveTyping = !toClipboard && Prefs.get(this).getBoolean(Prefs.VOICE_LIVE, Prefs.DEFAULT_VOICE_LIVE) &&
             fieldTakesLiveText(currentInputEditorInfo)
         AppLog.log("dictation", "start auto=${guard.auto} chatOrEmail=$chatOrEmail live=$liveTyping toClipboard=$toClipboard in ${info?.packageName}")
         (bar as? View)?.let { v ->
-            v.removeCallbacks(guardWindow); v.removeCallbacks(guardCap)
+            v.removeCallbacks(guardWindow)
             if (guard.auto) v.postDelayed(guardWindow, com.ryderdavid.voicebar.voice.AutoListenGuard.START_WINDOW_MS)
-            if (guard.careful) v.postDelayed(guardCap, com.ryderdavid.voicebar.voice.AutoListenGuard.CAP_MS)
         }
         // nothing reaches the field until the guard engages, so until then the pill keeps the words
         bar?.voiceInField = guard.typesLive(liveTyping)
@@ -4030,7 +3979,7 @@ class VoicebarService : InputMethodService(), Bar.Listener {
     private val fixer: DictationController by lazy {
         DictationController(
             audio = LazyMic(this),
-            transcriberFactory = { pickTranscriber()?.let { com.ryderdavid.voicebar.voice.VoiceFilterTranscriber.wrap(this, it, firstVoice = true) } },
+            transcriberFactory = { pickTranscriber()?.let { com.ryderdavid.voicebar.voice.VoiceFilterTranscriber.wrap(this, it) } },
             cleanerFactory = { null },
             ui = object : DictationController.Ui {
                 override fun onListening() { bar?.showListening() }
@@ -4087,7 +4036,7 @@ class VoicebarService : InputMethodService(), Bar.Listener {
         bar?.showCleaning(inBox)
         AppLog.log("fix", "with ${choice.model}: " + if (instructions.isBlank()) "no instructions, look again" else "“" + AppLog.excerpt(instructions) + "”")
         val dictionary = Dictionary.of(this).promptSection()
-        checkWork.execute {
+        fixWork.execute {
             val t0 = SystemClock.uptimeMillis()
             // the box's own leading and trailing space (a trailing space before the next word, a final newline) is kept
             val fixed = runCatching { DictationFix.fix(inBox.trim(), instructions, choice, fixHttp, usage::addClaude, dictionary) }.getOrNull()
@@ -4143,10 +4092,6 @@ class VoicebarService : InputMethodService(), Bar.Listener {
         guardStopping = false
         bar?.hideVoice()
     }
-    /** Held words are showing in the pill: they belong to this field and go when it does. */
-    private var heldShown = false
-    /** An untouched auto-started dictation in a chat or email app has run a minute: end it (its text is held). */
-    private val guardCap = Runnable { if (dictation.dictating && guard.capped()) bar?.finishVoice() }
 
     /** A text field is focused and connected (not a raw-key view or nothing at all). */
     private fun hasTextField(): Boolean {
@@ -4183,7 +4128,7 @@ class VoicebarService : InputMethodService(), Bar.Listener {
         val around = { if (forField) aroundCursor else null }
         val dictionary = { Dictionary.of(this).promptSection() }
         // read when the last cleanup is asked for: by then a swipe to send has been seen
-        val sending = { forField && sendAfterTalk.also { if (it) cleanupKnewSend = true } }
+        val sending = { forField && sendAfterTalk }
         val online = choice?.let { c ->
             if (c.provider == CleanupModels.Provider.GOOGLE) com.ryderdavid.voicebar.voice.GeminiCleaner(
                 // Luna's room
@@ -4236,13 +4181,6 @@ class VoicebarService : InputMethodService(), Bar.Listener {
         return cleaner
     }
 
-    /**
-     * The opt-in AssemblyAI Dictation finalizer for the dictation starting now, or null (the
-     * default): only when it's switched on with a key, cleanup is on, there's a connection, and the
-     * field is an empty, ordinary text field. Mid-text insertions (it can't see the text around the
-     * cursor), password fields and the voice filters (the recording would carry the voices they
-     * keep out) stay on the usual path. Its text is checked against what was heard live.
-     */
     /** voicebar-332: the speaker check, when it's on and has what it needs. */
     private fun newSpeakerCheck(): com.ryderdavid.voicebar.voice.SpeakerCheck? {
         if (!Prefs.get(this).getBoolean(Prefs.SPEAKER_CHECK, false)) return null
@@ -4252,24 +4190,6 @@ class VoicebarService : InputMethodService(), Bar.Listener {
             ?: return null.also { AppLog.log("speaker", "not used: no voice sample (record the voiceprint again)") }
         if (!com.ryderdavid.voicebar.voice.OfflineCleanup.online(this)) return null.also { AppLog.log("speaker", "not used: no connection") }
         return com.ryderdavid.voicebar.voice.SpeakerCheck(key, sample, http.newBuilder().callTimeout(20, TimeUnit.SECONDS).build())
-    }
-
-    private fun newFinalizer(): com.ryderdavid.voicebar.voice.AudioFinalizer? {
-        val prefs = Prefs.get(this)
-        if (!prefs.getBoolean(Prefs.ASSEMBLYAI_DICTATION, Prefs.DEFAULT_ASSEMBLYAI_DICTATION)) return null
-        val skip = when {
-            !prefs.getBoolean(Prefs.CLEANUP, Prefs.DEFAULT_CLEANUP) -> "cleanup off"
-            aroundCursor != null -> "the field has text"
-            !fieldTakesLiveText(currentInputEditorInfo) -> "not an ordinary text field"
-            com.ryderdavid.voicebar.voice.Voiceprint.active(this) -> "a voice filter is on"
-            !com.ryderdavid.voicebar.voice.OfflineCleanup.online(this) -> "no connection"
-            else -> null
-        }
-        if (skip != null) { AppLog.log("cleanup", "AssemblyAI not used: $skip"); return null }
-        val key = Secrets.get(this, Secrets.ASSEMBLYAI)?.takeIf { it.isNotBlank() }
-            ?: return null.also { AppLog.log("cleanup", "AssemblyAI not used: no key") }
-        // bounded: past this, Finish goes the usual way rather than keep the user waiting
-        return com.ryderdavid.voicebar.voice.AssemblyAIDictation(key, http.newBuilder().callTimeout(10, TimeUnit.SECONDS).build())
     }
 
     /**
@@ -4350,7 +4270,7 @@ class VoicebarService : InputMethodService(), Bar.Listener {
             return
         }
         if (cancel && !guardStopping) guard.touch()
-        (bar as? View)?.let { it.removeCallbacks(guardWindow); it.removeCallbacks(guardCap) }
+        (bar as? View)?.let { it.removeCallbacks(guardWindow) }
         if (cancel && liveTyping) liveTyper.cancel()
         if (cancel) takeBackRestoredPeriod()
         dictation.stop(cancel)
@@ -4462,16 +4382,12 @@ private const val MIC_CHECK_CHUNKS = 20
 private const val SPEECH_WARM_SLOW_MS = 1_500L
 /** How long the send finder may still take once the usual search has given up, checked this often. */
 private const val SEND_FINDER_WAIT_MS = 4_000L
-/** The last look before sending: messages up to this long, and no longer than this wait. */
-private const val SEND_CHECK_MAX = 5_000
 /** Voice tapped with no text box: how long to wait for the box to come back before listening anyway. */
 private const val REGAIN_MS = 1_000L
 /** A dictation finished with no text box: how long to wait for it before the clipboard. */
 private const val REGAIN_FINISH_MS = 1_500L
 /** The most text a fix by voice sends: a long email, not a document. */
 private const val FIX_MAX = 8_000
-/** The last look before sending, when it's still asked for: past this, the message goes as it was. */
-private const val SEND_CHECK_TIMEOUT_MS = 2_000L
 private const val SEND_FINDER_POLL_MS = 120L
 /** After pressing a guessed Send, how long the app gets to empty the message box. */
 private const val SEND_CONFIRM_MS = 900L

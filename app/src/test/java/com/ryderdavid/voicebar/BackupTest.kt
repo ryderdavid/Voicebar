@@ -18,17 +18,18 @@ import kotlin.test.assertTrue
 class BackupTest {
     private val ctx = ApplicationProvider.getApplicationContext<Application>()
 
-    @Test fun settingsDictionaryAndVoiceprintTravelButKeysDoNot() {
+    @Test fun settingsDictionaryAndVoiceSampleTravelButKeysDoNot() {
         Prefs.get(ctx).edit { putBoolean(Prefs.AUTO_LISTEN, true); putInt(Prefs.SILENCE_TIMEOUT, 7); putFloat(Prefs.NEAR_LEVEL, 0.62f); putString(Prefs.BAR_KEY, "paste") }
         Secrets.put(ctx, Secrets.ANTHROPIC, "sk-ant-secret")
         File(ctx.filesDir, "dictionary.json").writeText("""[{"term":"Siona","heard":["shauna"],"vocabulary":true,"count":3,"lastSeen":1,"learned":true}]""")
-        File(ctx.filesDir, "voiceprint.bin").writeBytes(byteArrayOf(1, 2, 3, 4))
+        val sample = com.ryderdavid.voicebar.voice.VoiceReference.file(ctx)
+        sample.writeBytes(byteArrayOf(1, 2, 3, 4))
         val file = Backup.export(ctx)
         assertFalse(file.contains("sk-ant-secret"), "API keys never leave")
 
         // a fresh install
         Prefs.get(ctx).edit { clear() }
-        File(ctx.filesDir, "dictionary.json").delete(); File(ctx.filesDir, "voiceprint.bin").delete()
+        File(ctx.filesDir, "dictionary.json").delete(); sample.delete()
         Dictionary.of(ctx).reload()
 
         val s = Backup.import(ctx, file)
@@ -38,7 +39,7 @@ class BackupTest {
         assertEquals("paste", Prefs.get(ctx).getString(Prefs.BAR_KEY, null))
         assertEquals(1, s.words)
         assertTrue(Dictionary.of(ctx).all().any { it.term == "Siona" })
-        assertTrue(s.voiceprint && File(ctx.filesDir, "voiceprint.bin").readBytes().contentEquals(byteArrayOf(1, 2, 3, 4)))
+        assertTrue(s.voiceSample && sample.readBytes().contentEquals(byteArrayOf(1, 2, 3, 4)))
     }
 
     @Test fun tapOnlySurvivesBackupAndAnOlderBackupCanRestoreTheOldSwitch() {

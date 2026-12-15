@@ -211,7 +211,6 @@ class VoiceProtocolTest {
         assertTrue(!other.has("thinking"))
         for (body in listOf(
             com.ryderdavid.voicebar.DictationFix.claudeBody("text", "fix it", "claude-haiku-5-5"),
-            com.ryderdavid.voicebar.SendCheck.claudeBody("hi", "claude-haiku-5-5"),
         )) assertEquals("disabled", JSONObject(body).getJSONObject("thinking").getString("type"))
     }
 
