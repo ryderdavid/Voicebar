@@ -45,6 +45,10 @@ Each keeps the behaviour of its switch being off; its stored setting is forgotte
 - [x] 8.3 Engine choice (needs a Gemini key), usage at $0.384/h, Parakeet as backup
 - [x] 8.4 Against the real service: setup accepted, words come back; a turn ends at `voiceActivity: ACTIVITY_END` (no `turnComplete`)
 
+## 10. Parakeet streaming build (measured, not shipped)
+
+- [x] 10.1 Mac benchmark, 1 thread, 20 recordings: streaming 1.7 s of work per second of speech vs 0.28 for today's regular build (0.09 decoding once). Not shipped: it would make the heat worse.
+
 ## 5. Check on the phone
 
 - [ ] 5.1 Install on the Fold8 and measure CPU per audio second before and after

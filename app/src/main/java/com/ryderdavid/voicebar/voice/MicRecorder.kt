@@ -125,3 +125,52 @@ class LazyMic(private val context: android.content.Context) : AudioSource {
     }
     override fun stop() { mic?.stop(); mic = null }
 }
+
+/**
+ * voicebar-495c: for measuring on the phone without talking. When a 16 kHz 16-bit mono WAV has been
+ * pushed over adb to the app's own storage (`Android/data/<package>/files/replay/`), the next dictation
+ * reads the oldest such file in place of the microphone, at real-time speed, then deletes it. Nothing
+ * else can write there (it's the app's own folder; adb can), and with the folder empty this is the
+ * microphone as always.
+ */
+class ReplayOrMic(private val context: android.content.Context, private val mic: AudioSource) : AudioSource {
+    @Volatile private var playing: Thread? = null
+    private var usingMic = false
+
+    override fun start(onChunk: (ByteArray) -> Unit, onLevel: (Float) -> Unit): Boolean {
+        val file = dir(context)?.listFiles { f -> f.name.endsWith(".wav") }?.minByOrNull { it.lastModified() }
+        if (file == null) { usingMic = true; return mic.start(onChunk, onLevel) }
+        usingMic = false
+        val pcm = runCatching { file.readBytes().let { it.copyOfRange(44, it.size) } }.getOrNull()
+        file.delete()
+        if (pcm == null) return false
+        com.ryderdavid.voicebar.AppLog.log("dictation", "replaying ${file.name} (${"%.1f".format(pcm.size / 32000f)} s) in place of the microphone")
+        playing = Thread({
+            val chunk = MicRecorder.SAMPLE_RATE / 10 * 2
+            val t0 = System.nanoTime()
+            var at = 0
+            while (at < pcm.size && !Thread.currentThread().isInterrupted) {
+                val piece = pcm.copyOfRange(at, minOf(pcm.size, at + chunk))
+                onChunk(piece)
+                var sum = 0.0
+                for (i in 0 until piece.size / 2) { val s = ((piece[2 * i + 1].toInt() shl 8) or (piece[2 * i].toInt() and 0xff)).toShort() / 32768.0; sum += s * s }
+                onLevel(kotlin.math.sqrt(sum / maxOf(1, piece.size / 2)).toFloat().coerceIn(0f, 1f) * 4f)
+                at += piece.size
+                // keep to real time
+                val due = t0 + at.toLong() * 1_000_000_000L / (MicRecorder.SAMPLE_RATE * 2)
+                val wait = (due - System.nanoTime()) / 1_000_000
+                if (wait > 0) try { Thread.sleep(wait) } catch (_: InterruptedException) { break }
+            }
+        }, "voicebar-replay").apply { isDaemon = true; start() }
+        return true
+    }
+
+    override fun stop() {
+        if (usingMic) mic.stop()
+        playing?.interrupt(); playing = null
+    }
+
+    companion object {
+        fun dir(context: android.content.Context) = context.getExternalFilesDir("replay")
+    }
+}

@@ -236,7 +236,8 @@ class VoicebarService : InputMethodService(), Bar.Listener {
 
     private val dictation: DictationController by lazy {
         DictationController(
-            audio = com.ryderdavid.voicebar.voice.CorpusAudioSource(this, LazyMic(this)),
+            // a WAV pushed for measuring replaces the microphone, and isn't saved to the corpus
+            audio = com.ryderdavid.voicebar.voice.ReplayOrMic(this, com.ryderdavid.voicebar.voice.CorpusAudioSource(this, LazyMic(this))),
             transcriberFactory = { pickTranscriber()?.let { com.ryderdavid.voicebar.voice.VoiceFilterTranscriber.wrap(this, it) } },
             cleanerFactory = {
                 val polish = forcePolish
