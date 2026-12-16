@@ -1136,26 +1136,6 @@
    "max": 20000,
    "label": "How long a box waits for you to start",
    "help": "After a text box opens, how long auto-listen waits for speech before giving up."
-  },
-  {
-   "id": "listen.voxlock_noise_margin",
-   "area": "listen",
-   "type": "number",
-   "default": 0.5,
-   "min": 0.2,
-   "max": 0.8,
-   "label": "VoxLock: background noise that turns it on",
-   "help": "Automatic VoxLock starts when the quiet between your words is within this much of your usual speaking level (0.1 is about 4 dB; 0.5 is about 20 dB). Higher: it starts in quieter rooms, using more battery."
-  },
-  {
-   "id": "listen.voxlock_far_margin",
-   "area": "listen",
-   "type": "number",
-   "default": 0.1,
-   "min": 0,
-   "max": 0.4,
-   "label": "VoxLock: how much quieter another voice is",
-   "help": "Automatic VoxLock starts when speech stays this much quieter than you talking at the phone (0.1 is about 4 dB), after you have been heard. Lower: it starts for voices nearly as loud as yours."
   }
  ]
 }

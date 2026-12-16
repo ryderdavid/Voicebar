@@ -114,6 +114,4 @@ object T {
     @JvmField val listenLoudForMs = Tuning.whole("listen.loud_for_ms")
     @JvmField val listenDipMs = Tuning.whole("listen.dip_ms")
     @JvmField val listenStartWindowMs = Tuning.whole("listen.start_window_ms")
-    @JvmField val listenVoxlockNoiseMargin = Tuning.num("listen.voxlock_noise_margin")
-    @JvmField val listenVoxlockFarMargin = Tuning.num("listen.voxlock_far_margin")
 }

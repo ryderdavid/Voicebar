@@ -56,54 +56,6 @@ class SpeechSpansTest {
         assertEquals("", out.toString()) // still held as a possible lead-in
     }
 
-    // ---------------------------------------------------------------- the need for VoxLock
-
-    private fun need() = VoxNeed(typical = 0.70f, near = 0.55f, noiseMargin = 0.5f, farMargin = 0.1f)
-
-    @Test fun `a quiet room never needs VoxLock`() {
-        val n = need()
-        repeat(200) { i -> n.update(if (i % 3 == 0) 0.70f else 0.05f, speech = i % 3 == 0) }
-        assertFalse(n.needed)
-        assertNull(n.why)
-    }
-
-    @Test fun `background noise needs it, judged on a second of quiet`() {
-        val n = need()
-        repeat(VoxNeed.NOISE_WINDOWS - 1) { n.update(0.30f, speech = false) }
-        assertFalse(n.needed)
-        n.update(0.30f, speech = false)
-        assertTrue(n.needed)
-        assertTrue(n.why!!.contains("background noise"))
-    }
-
-    @Test fun `a door slam in the quiet isn't a noisy room`() {
-        val n = need()
-        repeat(60) { i -> n.update(if (i % 10 == 0) 0.9f else 0.05f, speech = false) }
-        assertFalse(n.needed)
-    }
-
-    @Test fun `a quieter voice after the user has spoken needs it`() {
-        val n = need()
-        repeat(VoxNeed.NEAR_WINDOWS) { n.update(0.70f, speech = true) }
-        repeat(VoxNeed.FAR_WINDOWS + VoxNeed.SMOOTH_WINDOWS) { n.update(0.30f, speech = true) }
-        assertTrue(n.needed)
-        assertTrue(n.why!!.contains("quieter voice"))
-    }
-
-    @Test fun `a dictation that's all whispers never counts as someone else`() {
-        val n = need()
-        repeat(300) { n.update(0.30f, speech = true) }
-        assertFalse(n.needed)
-    }
-
-    @Test fun `a word trailing off isn't another voice`() {
-        val n = need()
-        repeat(40) { n.update(0.70f, speech = true) }
-        repeat(6) { n.update(0.30f, speech = true) }
-        repeat(40) { n.update(0.70f, speech = true) }
-        assertFalse(n.needed)
-    }
-
     // ---------------------------------------------------------------- VoxLock on spans only
 
     /** A pretend VoxLock: halves the audio, and counts what it's given. */
@@ -114,14 +66,8 @@ class SpeechSpansTest {
         override fun reset() { resets++ }
     }
 
-    private fun stage(vox: FakeVox, mode: VoxLock.Mode, need: VoxNeed?, hot: () -> Boolean = { false }, sink: MutableList<FloatArray>) =
-        VoxStage(vox, mode, need, emit = { sink += it }, hot = hot, level = { MicRecorder_level(it) })
-
-    /** The keyboard's loudness scale (MicRecorder.level), kept here so the test needs no Android. */
-    private fun MicRecorder_level(s: FloatArray): Float {
-        val rms = kotlin.math.sqrt(s.sumOf { it.toDouble() * it } / s.size)
-        return (((20 * kotlin.math.log10(rms.coerceAtLeast(1e-6))) + 50) / 40).toFloat().coerceIn(0f, 1f)
-    }
+    private fun stage(vox: FakeVox, hot: () -> Boolean = { false }, sink: MutableList<FloatArray>) =
+        VoxStage(vox, emit = { sink += it }, hot = hot)
 
     private fun run(st: VoxStage, marks: String) {
         val s = SpeechSpans(bySign, out = st::accept, onWindow = st::judge, lead = 1, tail = 1)
@@ -129,9 +75,9 @@ class SpeechSpansTest {
         s.flush(); st.endSpan()
     }
 
-    @Test fun `always, VoxLock runs on speech only, silence goes on as silence of the same length`() {
+    @Test fun `VoxLock runs on speech only, silence goes on as silence of the same length`() {
         val vox = FakeVox(); val out = ArrayList<FloatArray>()
-        val st = stage(vox, VoxLock.Mode.ALWAYS, null, sink = out)
+        val st = stage(vox, sink = out)
         run(st, "......ssss......ss......")
         // speech 6 windows + lead 1 + tail 1 per span
         assertEquals((4 + 2 + 2 + 2) * w, vox.ran)
@@ -142,32 +88,9 @@ class SpeechSpansTest {
         assertTrue(out.none { a -> a.any { it == -0.001f } })
     }
 
-    @Test fun `automatic in a quiet room, VoxLock never runs and the audio goes on untouched`() {
-        val vox = FakeVox(); val out = ArrayList<FloatArray>()
-        val st = stage(vox, VoxLock.Mode.AUTOMATIC, need(), sink = out)
-        run(st, "..........ssssssssss..........")
-        assertEquals(0, vox.ran)
-        assertEquals(30 * w, out.sumOf { it.size })
-        assertTrue(st.summary().contains("not needed"))
-    }
-
-    @Test fun `automatic starts VoxLock once it's needed and keeps it for the dictation`() {
-        val vox = FakeVox(); val out = ArrayList<FloatArray>()
-        val n = need()
-        val st = stage(vox, VoxLock.Mode.AUTOMATIC, n, sink = out)
-        val s = SpeechSpans(bySign, out = st::accept, onWindow = st::judge, lead = 1, tail = 1)
-        // a noisy room: loud quiet (level ~0.33) for a second and more, then speech
-        repeat(40) { s.accept(FloatArray(w) { -0.02f }) }
-        assertTrue(n.needed)
-        repeat(5) { s.accept(win(1f)) }
-        s.flush(); st.endSpan()
-        assertTrue(vox.ran > 0)
-        assertTrue(st.summary().contains("needed: background noise"))
-    }
-
     @Test fun `hot pause, VoxLock doesn't run while the phone is hot`() {
         val vox = FakeVox(); val out = ArrayList<FloatArray>()
-        val st = stage(vox, VoxLock.Mode.ALWAYS, null, hot = { true }, sink = out)
+        val st = stage(vox, hot = { true }, sink = out)
         run(st, "....ssss....")
         assertEquals(0, vox.ran)
         assertEquals(12 * w, out.sumOf { it.size })

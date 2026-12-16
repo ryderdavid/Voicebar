@@ -95,10 +95,6 @@ object Prefs {
     const val MIC_CALL_PROCESSING = "mic_call_processing"
     /** voicebar-332: VoxLock pulls the user's voice out of the audio before recognition. */
     const val VOXLOCK = "voxlock_on"
-    /** voicebar-495c: when VoxLock runs: [VOXLOCK_MODE_AUTOMATIC] (unset) or [VOXLOCK_MODE_ALWAYS]. */
-    const val VOXLOCK_MODE = "voxlock_mode"
-    const val VOXLOCK_MODE_AUTOMATIC = "automatic"
-    const val VOXLOCK_MODE_ALWAYS = "always"
     /** voicebar-495c: VoxLock doesn't run while the phone is hot (off by default). */
     const val VOXLOCK_HOT_PAUSE = "voxlock_hot_pause"
     /** voicebar-332: at the end, the recording goes to ElevenLabs with the voice sample, and only the user's words are kept. */
@@ -306,8 +302,10 @@ object Prefs {
     private const val RETIRED_DONE = "retired_settings_1"
     /** Features taken out (voicebar-495c: the children's voice filter): what they stored is forgotten, once. */
     /** Settings whose features were removed (voicebar-495c): forgotten once, with the keys only they used. */
-    private val REMOVED = listOf("child_filter_on", "assemblyai_dictation", "auto_listen_chat_care", "voiceprint_on", "send_hold", "send_check")
-    private const val REMOVED_DONE = "retired_settings_2"
+    private val REMOVED = listOf("child_filter_on", "assemblyai_dictation", "auto_listen_chat_care", "voiceprint_on", "send_hold", "send_check",
+        // voicebar-495c.11: VoxLock's Automatic mode; it's on or off by its switch alone
+        "voxlock_mode")
+    private const val REMOVED_DONE = "retired_settings_3"
 
     /** Once: forgets what was stored for the [RETIRED] settings, so their defaults apply. */
     fun retireSettings(context: Context) {

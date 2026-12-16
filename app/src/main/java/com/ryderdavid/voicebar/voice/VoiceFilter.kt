@@ -26,18 +26,13 @@ class VoiceFilterTranscriber(private val context: Context, private val inner: Tr
         val t0 = android.os.SystemClock.uptimeMillis()
         val d = VoxLockDenoise(context).also { vox = it }
         val v = SileroSpeechTest(context).also { voxVad = it }
-        val mode = VoxLock.mode(context)
-        val typical = com.ryderdavid.voicebar.Prefs.get(context)
-            .getFloat(com.ryderdavid.voicebar.Prefs.NEAR_LEVEL, AutoListenGuard.DEFAULT_TYPICAL)
-        val need = if (mode == VoxLock.Mode.ALWAYS) null else VoxNeed(typical, AutoListenGuard.nearThreshold(typical),
-            com.ryderdavid.voicebar.tuning.T.listenVoxlockNoiseMargin.v, com.ryderdavid.voicebar.tuning.T.listenVoxlockFarMargin.v)
         val hotPause = VoxLock.hotPause(context)
-        val stage = VoxStage(d, mode, need, emit = { afterVox(floatsToPcm(it)) },
+        val stage = VoxStage(d, emit = { afterVox(floatsToPcm(it)) },
             hot = { hotPause && VoxLock.phoneHot(context) },
             log = { com.ryderdavid.voicebar.AppLog.log("filter", it) }).also { voxStage = it }
         spans = SpeechSpans(v, out = stage::accept, onWindow = stage::judge)
         com.ryderdavid.voicebar.AppLog.log("filter", "VoxLock ready in ${android.os.SystemClock.uptimeMillis() - t0} ms, " +
-            "${mode.name.lowercase()}${if (hotPause) ", pauses when hot" else ""}, " +
+            "${if (hotPause) "pauses when hot, " else ""}" +
             if (VoiceReference.has(context)) "keeping the voice in your voice sample" else "no voice sample: keeping the first voice it hears")
     }
 
@@ -100,7 +95,7 @@ class VoiceFilterTranscriber(private val context: Context, private val inner: Tr
         fun wrap(context: Context, t: Transcriber): Transcriber {
             val voxlock = VoxLock.active(context)
             com.ryderdavid.voicebar.AppLog.log("filter", "recognizer ${if (t is ParakeetTranscriber) "Parakeet" else "ElevenLabs"}; " +
-                "VoxLock ${if (voxlock) VoxLock.mode(context).name.lowercase() else "off"}")
+                "VoxLock ${if (voxlock) "on" else "off"}")
             return if (voxlock) VoiceFilterTranscriber(context.applicationContext, t) else t
         }
     }

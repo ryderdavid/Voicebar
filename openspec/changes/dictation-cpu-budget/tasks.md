@@ -7,7 +7,7 @@
 
 ## 2. VoxLock modes
 
-- [x] 2.1 Mode pref (Automatic default / Always) and the need decision (noise floor, quieter speech) with tunables; tests
+- [x] 2.1 Mode pref (Automatic default / Always) and the need decision (noise floor, quieter speech) with tunables; tests (removed again in 11.4)
 - [x] 2.2 Hot pause switch (off by default) using thermal status; tests
 - [x] 2.3 Settings rows for both; render test still passes
 
@@ -56,6 +56,7 @@ Each keeps the behaviour of its switch being off; its stored setting is forgotte
 - [x] 11.1 Each pause (about 0.6 s) is committed, so ElevenLabs writes the last word without waiting for End; the fallback splits its kept audio at those commits
 - [x] 11.2 With Gemini as the engine: ElevenLabs Scribe takes over when Gemini refuses or fails, and Parakeet behind it with no connection
 - [x] 11.3 The text a dictation was left as after hand fixes is saved beside its audio ("kept"), and the latest 5 fixes go to the online cleanup as examples
+- [x] 11.4 VoxLock's Automatic mode removed: on or off by its switch (voicebar-495c.11)
 
 ## 10. Parakeet streaming build (measured, not shipped)
 

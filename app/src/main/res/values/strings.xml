@@ -661,11 +661,6 @@
     <string name="voxlock_downloading">Downloading, %1$d%%</string>
     <string name="voxlock_checking">Checking the download</string>
     <string name="voxlock_failed">Download failed: %1$s</string>
-    <string name="voxlock_mode">When VoxLock runs</string>
-    <string name="voxlock_mode_auto">Automatic</string>
-    <string name="voxlock_mode_auto_d">Only once a dictation has background noise or another voice in it. Uses far less battery</string>
-    <string name="voxlock_mode_always">Always</string>
-    <string name="voxlock_mode_always_d">On everything you say. Uses about a full processor core while you talk</string>
     <string name="voxlock_hot">Pause VoxLock when the phone is hot</string>
     <string name="voxlock_hot_summary">While the phone is holding itself back to cool down, other voices aren\'t removed</string>
     <string name="speaker_check">Speaker check at the end</string>

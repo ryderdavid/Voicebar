@@ -31,16 +31,16 @@ Pausing dictation SHALL send no audio and SHALL finish the open cloud connection
 - **WHEN** speech begins after silence
 - **THEN** the lead-in before the first speech window goes through VoxLock with the speech
 
-### Requirement: VoxLock runs automatically by default
-With VoxLock on and its mode Automatic, VoxLock SHALL run only after the dictation has shown background noise louder than a set fraction of the user's speaking level, or speech quieter than the user's speaking level (another voice); once started it SHALL keep running until the dictation ends. Before that, audio SHALL pass through unchanged. With the mode Always, VoxLock SHALL run on all speech from the start. In both modes the model SHALL be loaded at the start of each dictation (or kept from the last one).
+### Requirement: VoxLock is on or off by its switch alone
+VoxLock SHALL have no automatic mode: with its switch on it SHALL run on all speech from the start of each dictation, and with it off it SHALL never run. It SHALL NOT turn itself on or off during a dictation (except the hot-phone pause below). The model SHALL be loaded at the start of each dictation (or kept from the last one). A stored `voxlock_mode` setting SHALL be forgotten once.
 
-#### Scenario: Quiet room
-- **WHEN** the user dictates alone in a quiet room with mode Automatic
-- **THEN** VoxLock never runs and the log says it was not needed
+#### Scenario: Switch off
+- **WHEN** VoxLock's switch is off and a television plays in the background
+- **THEN** VoxLock never runs
 
-#### Scenario: TV in the background
-- **WHEN** a television plays quieter than the user's voice
-- **THEN** VoxLock starts running within about a second of it being heard
+#### Scenario: Switch on
+- **WHEN** VoxLock's switch is on and the user dictates alone in a quiet room
+- **THEN** VoxLock runs on the user's speech from the first word
 
 ### Requirement: VoxLock can pause when the phone is hot
 With "Pause VoxLock when the phone is hot" on (off by default), VoxLock SHALL not run while the phone's thermal status is moderate or worse, and audio SHALL pass through unchanged meanwhile.

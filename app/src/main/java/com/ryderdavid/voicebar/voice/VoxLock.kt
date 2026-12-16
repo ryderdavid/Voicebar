@@ -30,12 +30,6 @@ object VoxLock {
     fun enabled(context: Context) = Prefs.get(context).getBoolean(Prefs.VOXLOCK, false)
     fun active(context: Context) = enabled(context) && pack.ready(context)
 
-    /** voicebar-495c: when it runs. Automatic: only once a dictation has background noise or another voice in it. */
-    enum class Mode { AUTOMATIC, ALWAYS }
-
-    fun mode(context: Context): Mode =
-        if (Prefs.get(context).getString(Prefs.VOXLOCK_MODE, null) == Prefs.VOXLOCK_MODE_ALWAYS) Mode.ALWAYS else Mode.AUTOMATIC
-
     /** voicebar-495c: not run while the phone is hot (off by default). */
     fun hotPause(context: Context) = Prefs.get(context).getBoolean(Prefs.VOXLOCK_HOT_PAUSE, false)
 
