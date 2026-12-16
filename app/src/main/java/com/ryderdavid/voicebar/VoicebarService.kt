@@ -256,6 +256,7 @@ class VoicebarService : InputMethodService(), Bar.Listener {
                 newCleaner(polish, forField = true)
             },
             speakerCheckFactory = { newSpeakerCheck() },
+            keepsCapital = { w -> suggester.properCase(w.lowercase()) != null },
             ui = object : DictationController.Ui {
                 override fun onListening() {
                     // Gemma takes a few seconds to load: start now, so it's ready when the talking stops
@@ -4016,6 +4017,7 @@ class VoicebarService : InputMethodService(), Bar.Listener {
             audio = LazyMic(this),
             transcriberFactory = { pickTranscriber()?.let { com.ryderdavid.voicebar.voice.VoiceFilterTranscriber.wrap(this, it) } },
             cleanerFactory = { null },
+            keepsCapital = { w -> suggester.properCase(w.lowercase()) != null },
             ui = object : DictationController.Ui {
                 override fun onListening() { bar?.showListening() }
                 override fun onRecognizerReady() { bar?.heardSpeech(); bar?.showReady() }

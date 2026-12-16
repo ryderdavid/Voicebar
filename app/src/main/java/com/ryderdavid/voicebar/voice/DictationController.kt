@@ -31,6 +31,8 @@ class DictationController(
      * the whole dictation is checked together.
      */
     private val speakerCheckFactory: () -> SpeakerCheck? = { null },
+    /** Whether a word keeps its capital mid-sentence (a name): see [PauseJoin]. */
+    private val keepsCapital: (String) -> Boolean = { false },
 ) {
     interface Ui {
         fun onListening()
@@ -67,7 +69,7 @@ class DictationController(
     private val committed = ArrayList<String>()
     private var partial = ""
 
-    private fun fullText() = (committed + partial).filter { it.isNotBlank() }.joinToString(" ") { it.trim() }.trim()
+    private fun fullText() = PauseJoin.join(committed + partial, keepsCapital)
 
     /** Words already typed for good (before a key press mid-dictation); what follows starts fresh. */
     private var skipWords = 0
