@@ -26,6 +26,11 @@ interface Transcriber {
         fun onError(message: String)
         /** Ready to hear: connected to the service, or the model loaded. Audio before this was held, not lost. */
         fun onReady() {}
+        /**
+         * The recognizer is about to commit what came before, on its own (a pause, voicebar-495c.8): audio
+         * from here on belongs to the next stretch. Told before the commit goes out, on the thread sending audio.
+         */
+        fun onCommitAsked() {}
     }
 
     fun start(listener: Listener)

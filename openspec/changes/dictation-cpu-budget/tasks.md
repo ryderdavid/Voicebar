@@ -51,6 +51,12 @@ Each keeps the behaviour of its switch being off; its stored setting is forgotte
 - [x] 9.2 Recommendation: Gemini about as accurate, fewer stray words from other voices; VoxLock a noisy-place switch with Gemini, Automatic with ElevenLabs; Gemini as default only after the "high demand" refusals prove rare
 - [x] 9.3 SMART mode can't replace cleanup: drops words, rewrites the whole session each turn
 
+## 11. Follow-ups from use (voicebar-495c.8, .9, .10)
+
+- [x] 11.1 Each pause (about 0.6 s) is committed, so ElevenLabs writes the last word without waiting for End; the fallback splits its kept audio at those commits
+- [x] 11.2 With Gemini as the engine: ElevenLabs Scribe takes over when Gemini refuses or fails, and Parakeet behind it with no connection
+- [x] 11.3 The text a dictation was left as after hand fixes is saved beside its audio ("kept"), and the latest 5 fixes go to the online cleanup as examples
+
 ## 10. Parakeet streaming build (measured, not shipped)
 
 - [x] 10.1 Mac benchmark, 1 thread, 20 recordings: streaming 1.7 s of work per second of speech vs 0.28 for today's regular build (0.09 decoding once). Not shipped: it would make the heat worse.

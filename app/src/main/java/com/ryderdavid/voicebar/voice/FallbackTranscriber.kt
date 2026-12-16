@@ -80,6 +80,11 @@ class FallbackTranscriber(
                 listener.onCommitted(text)
             }
 
+            // the primary commits a pause on its own: what's said next is a new piece, read on its own if it comes to that
+            override fun onCommitAsked() {
+                synchronized(lock) { if (taken == null && !ended) pending.addLast(ArrayList()) }
+            }
+
             override fun onError(message: String) {
                 synchronized(lock) { if (taken != null || ended) return }
                 // nothing heard isn't the connection's fault: Parakeet wouldn't hear more

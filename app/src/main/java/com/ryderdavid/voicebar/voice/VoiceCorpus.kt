@@ -40,6 +40,9 @@ object VoiceCorpus {
     private var current: Writer? = null
     /** The note of the dictation that just ended, waiting for its text. */
     private var lastNote: File? = null
+    /** The note of the last dictation typed, and what was last written as kept in it (voicebar-495c.10). */
+    private var typedNote: File? = null
+    private var keptWritten: String? = null
 
     /** A writer for a dictation starting now, or null when the setting is off or the cap is reached. */
     fun open(context: Context): Writer? = synchronized(lock) {
@@ -71,10 +74,26 @@ object VoiceCorpus {
     fun note(heard: String?, typed: String?): Unit = synchronized(lock) {
         val f = lastNote ?: return
         lastNote = null
+        typedNote = f; keptWritten = null
         runCatching {
             val j = JSONObject(f.readText())
             heard?.let { j.put("heard", it) }
             typed?.let { j.put("typed", it) }
+            f.writeText(j.toString(1))
+        }
+    }
+
+    /**
+     * voicebar-495c.10: what the last dictation typed was left as in the field after the user's own fixes
+     * ("kept" beside "typed"), so a comparison is scored against what they actually kept.
+     */
+    fun kept(text: String): Unit = synchronized(lock) {
+        val f = typedNote ?: return
+        if (text == keptWritten) return
+        keptWritten = text
+        runCatching {
+            val j = JSONObject(f.readText())
+            j.put("kept", text)
             f.writeText(j.toString(1))
         }
     }

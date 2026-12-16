@@ -55,6 +55,23 @@ class CloudStreamTest {
         assertTrue(logs.any { it.startsWith("sent 0.4 s of 1.1 s heard") }, logs.toString())
     }
 
+    /** voicebar-495c.8: with the quiet cut, the last word of a stretch would wait for the dictation's end. */
+    @Test fun eachPauseIsCommittedOnceAndOnlyAfterSpeech() {
+        val c = stream()
+        // quiet windows are held back as a possible lead-in before they count as dropped
+        val pause = CloudStream.TAIL_WINDOWS + CloudStream.LEAD_WINDOWS + (CloudStream.PAUSE_COMMIT_SAMPLES + w - 1) / w
+        pcm(".".repeat(40)).forEach(c::send)
+        assertEquals(0, sessions[0].commits, "quiet with no speech: nothing to commit")
+        pcm("sss" + ".".repeat(pause - 1)).forEach(c::send)
+        assertEquals(0, sessions[0].commits, "a short pause between words: no commit")
+        pcm(".").forEach(c::send)
+        assertEquals(1, sessions[0].commits, "about 0.6 s of quiet: the stretch is committed")
+        pcm(".".repeat(100)).forEach(c::send)
+        assertEquals(1, sessions[0].commits, "once per pause")
+        pcm("ss" + ".".repeat(pause)).forEach(c::send)
+        assertEquals(2, sessions[0].commits)
+    }
+
     @Test fun aLongSilenceStillSendsATinyKeepAlive() {
         val c = stream(keepAlive = 10 * w)
         pcm(".".repeat(43)).forEach(c::send)

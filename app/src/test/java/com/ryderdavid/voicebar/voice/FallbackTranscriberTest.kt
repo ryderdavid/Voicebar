@@ -97,6 +97,38 @@ class FallbackTranscriberTest {
         assertEquals(listOf("One."), heard.events)
     }
 
+    /** voicebar-495c.8: the cloud stream commits pauses on its own; what's said after one isn't forgotten. */
+    @Test fun aPauseTheRecognizerCommitsOnItsOwnSplitsTheKeptAudio() {
+        val (f, eleven, parakeet) = setup()
+        f.start(Heard())
+        eleven.listener!!.onReady()
+        f.send(pcm("one"))
+        eleven.listener!!.onCommitAsked()       // the stream committed the pause by itself
+        f.send(pcm("two"))                      // said before the first piece's words came back
+        eleven.listener!!.onCommitted("One.")
+        eleven.listener!!.onError("Can't reach the speech service")
+        assertEquals(listOf("two"), parakeet.sent, "only what wasn't committed is read again")
+    }
+
+    /** voicebar-495c.9: a backup can itself have a backup (Gemini, then Scribe, then Parakeet). */
+    @Test fun backupsChain() {
+        val gemini = Fake(); val scribe = Fake(); val parakeet = Fake()
+        val inner = FallbackTranscriber(scribe, { parakeet }, connectWaitMs = 60_000, warmAfterMs = 60_000, primaryName = "ElevenLabs")
+        val f = FallbackTranscriber(gemini, { inner }, connectWaitMs = 60_000, warmAfterMs = 60_000, primaryName = "Gemini", backupName = "ElevenLabs")
+        val heard = Heard()
+        f.start(heard)
+        gemini.listener!!.onReady()
+        f.send(pcm("a"))
+        gemini.listener!!.onError("This model is currently experiencing high demand")
+        assertEquals(listOf("a"), scribe.sent, "Scribe reads what Gemini was refused")
+        scribe.listener!!.onReady()
+        f.send(pcm("b"))
+        scribe.listener!!.onError("Can't reach the speech service")
+        assertEquals(listOf("a", "b"), parakeet.sent, "and Parakeet, when Scribe fails too")
+        parakeet.listener!!.onCommitted("AB.")
+        assertEquals(listOf("AB."), heard.events)
+    }
+
     @Test fun hearingNothingIsNotTheConnectionsFault() {
         val (f, eleven, _) = setup()
         val heard = Heard()

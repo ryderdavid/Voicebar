@@ -213,23 +213,34 @@ class VoicebarService : InputMethodService(), Bar.Listener {
                     readScreen()
                     val lead = aroundCursor?.before?.let { ScreenContext.leadIn(it) }
                     // silent gaps cut to about 0.3 s, and a new connection after the pause button (voicebar-495c.2)
-                    val cloud = com.ryderdavid.voicebar.voice.CloudStream(
+                    fun stream(useGemini: Boolean, key: String) = com.ryderdavid.voicebar.voice.CloudStream(
                         open = {
-                            if (gemini) com.ryderdavid.voicebar.voice.GeminiLiveTranscriber(it, http, vocabulary = terms, onAudio = usage::addGeminiAudio)
-                            else ElevenLabsTranscriber(it, http, onAudio = usage::addAudio, keyterms = terms,
+                            if (useGemini) com.ryderdavid.voicebar.voice.GeminiLiveTranscriber(key, http, vocabulary = terms, onAudio = usage::addGeminiAudio)
+                            else ElevenLabsTranscriber(key, http, onAudio = usage::addAudio, keyterms = terms,
                                 context = if (lead == null) null else ({ ElevenLabsTranscriber.Context(terms, lead) }))
                         },
                         speech = { com.ryderdavid.voicebar.voice.SileroSpeechTest(this) },
-                        sessionLimitMs = if (gemini) com.ryderdavid.voicebar.voice.GeminiLiveTranscriber.SESSION_LIMIT_MS else null,
+                        sessionLimitMs = if (useGemini) com.ryderdavid.voicebar.voice.GeminiLiveTranscriber.SESSION_LIMIT_MS else null,
                     )
-                    AppLog.log("dictation", "speech on $cloudName")
                     // Parakeet downloaded: it takes over if the connection is slow, drops, or loses the last words
-                    if (!com.ryderdavid.voicebar.voice.Parakeet.standsBy(this)) cloud
+                    fun withParakeet(t: Transcriber, name: String): Transcriber =
+                        if (!com.ryderdavid.voicebar.voice.Parakeet.standsBy(this)) t
+                        else com.ryderdavid.voicebar.voice.FallbackTranscriber(
+                            t,
+                            backup = { com.ryderdavid.voicebar.voice.ParakeetTranscriber(this) },
+                            warmBackup = { com.ryderdavid.voicebar.voice.Parakeet.Engine.warm(this, evenIfStandingBy = true) },
+                            primaryName = name,
+                        )
+                    AppLog.log("dictation", "speech on $cloudName")
+                    val scribeKey = if (gemini) Secrets.get(this, Secrets.ELEVENLABS) else null
+                    if (scribeKey == null) withParakeet(stream(gemini, it), cloudName)
+                    // Gemini refused ("high demand") or failed: ElevenLabs Scribe reads on, and Parakeet
+                    // behind it when there's no connection at all (voicebar-495c.9)
                     else com.ryderdavid.voicebar.voice.FallbackTranscriber(
-                        cloud,
-                        backup = { com.ryderdavid.voicebar.voice.ParakeetTranscriber(this) },
-                        warmBackup = { com.ryderdavid.voicebar.voice.Parakeet.Engine.warm(this, evenIfStandingBy = true) },
-                        primaryName = cloudName,
+                        stream(true, it),
+                        backup = { withParakeet(stream(false, scribeKey), "ElevenLabs") },
+                        primaryName = "Gemini",
+                        backupName = "ElevenLabs",
                     )
                 }
     }
@@ -474,6 +485,15 @@ class VoicebarService : InputMethodService(), Bar.Listener {
             ?: GboardButtonService.running?.focusedText()
 
     /** Compares the field with what was typed; corrections go to Claude to judge, in the background. */
+    /** voicebar-495c.10: what the dictation was left as after the user's fixes: kept beside the saved audio, and as a cleanup example. */
+    private fun noteKept(p: CorrectionWatch.Pending, field: String) {
+        val kept = Corrections.kept(p.text, field) ?: return
+        com.ryderdavid.voicebar.voice.VoiceCorpus.kept(kept)
+        if (learnOn && cleanupExamples.note(p.text, kept)) AppLog.log("learn", "cleanup example: " + AppLog.excerpt(p.text) + " → " + AppLog.excerpt(kept))
+    }
+
+    private val cleanupExamples by lazy { com.ryderdavid.voicebar.voice.CleanupExamples(java.io.File(filesDir, "cleanup-examples.json")) }
+
     private fun checkCorrections(p: CorrectionWatch.Pending, field: String): Boolean {
         // re-capitalized words need no judging: how the user writes them, kept once it's happened twice
         val casings = Corrections.casings(p.text, field).take(3)
@@ -559,7 +579,7 @@ class VoicebarService : InputMethodService(), Bar.Listener {
         Prefs.get(this).registerOnSharedPreferenceChangeListener(typingPrefsListener)
         // the clipboard history is gone (1.7): what an earlier version kept goes too
         runCatching { deleteSharedPreferences("clip_history") }
-        CorrectionWatch.onCheck = { p, field -> learnOn && checkCorrections(p, field) }
+        CorrectionWatch.onCheck = { p, field -> noteKept(p, field); learnOn && checkCorrections(p, field) }
     }
 
     override fun onDestroy() {
@@ -4141,7 +4161,10 @@ class VoicebarService : InputMethodService(), Bar.Listener {
         ProviderIcons.current = ProviderIcons.of(choice, local = plan == com.ryderdavid.voicebar.voice.OfflineCleanup.Plan.LOCAL)
         val screen = { if (!forField) "" else runCatching { screenNow?.get(SCREEN_WAIT_MS, TimeUnit.MILLISECONDS) }.getOrNull()?.prompt ?: "" }
         val around = { if (forField) aroundCursor else null }
-        val dictionary = { Dictionary.of(this).promptSection() }
+        // the dictionary, and the latest dictations as the user fixed them by hand (voicebar-495c.10)
+        val dictionary = { listOf(Dictionary.of(this).promptSection(), cleanupExamples.promptSection()).filter { it.isNotEmpty() }.joinToString("\n\n") }
+        // the phone's own model gets the dictionary only: examples would make its prompt much longer, and it slower
+        val dictionaryOnly = { Dictionary.of(this).promptSection() }
         // read when the last cleanup is asked for: by then a swipe to send has been seen
         val sending = { forField && sendAfterTalk }
         val online = choice?.let { c ->
@@ -4181,7 +4204,7 @@ class VoicebarService : InputMethodService(), Bar.Listener {
                 onUsage = usage::addClaude,
             )
         }
-        val local = { com.ryderdavid.voicebar.voice.LocalCleaner(this, dictionary, screen, sending = sending) }
+        val local = { com.ryderdavid.voicebar.voice.LocalCleaner(this, dictionaryOnly, screen, sending = sending) }
         // each online cleanup is timed, for the speed and error stats (Usage page)
         val timed = online?.let { com.ryderdavid.voicebar.voice.TimedCleaner(it, choice?.model ?: "", perf::record) }
         val cleaner = when (plan) {

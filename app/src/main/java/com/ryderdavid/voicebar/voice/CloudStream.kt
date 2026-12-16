@@ -9,6 +9,9 @@ package com.ryderdavid.voicebar.voice
  *   Streamed seconds are billed, and pauses are most of a dictation. In a long pause a little silence
  *   ([KEEPALIVE_SAMPLES]) still goes every [keepAliveSamples], so the connection isn't closed as idle.
  *   With no speech test (it couldn't load), everything goes on as before.
+ * - **Each pause is committed** ([pauseCommitSamples] of quiet past the tail, about 0.6 s in all): with
+ *   the quiet cut, a service that writes a word only once it hears what follows (ElevenLabs) would
+ *   otherwise hold the last word until the dictation ends (voicebar-495c.8).
  * - **The pause button closes the connection.** [hold] on: the session in progress finishes (its last
  *   words still come back) and nothing more is sent. [hold] off: a new session opens ([open]). Words
  *   from the new one wait until the old one's last words are in, so they keep their order.
@@ -24,6 +27,7 @@ class CloudStream(
     private val speech: () -> SpeechTest? = { null },
     private val keepAliveSamples: Int = KEEPALIVE_EVERY_SAMPLES,
     private val sessionLimitMs: Long? = null,
+    private val pauseCommitSamples: Int? = PAUSE_COMMIT_SAMPLES,
     private val clock: () -> Long = { System.nanoTime() / 1_000_000 },
     private val log: (String) -> Unit = { com.ryderdavid.voicebar.AppLog.log("speech", it) },
 ) : Transcriber {
@@ -52,6 +56,9 @@ class CloudStream(
     private var sessionStart = 0L
     /** The last window went out as speech (or its lead-in or tail): not a pause. */
     private var inSpeech = false
+    /** Speech went out since the last commit, and a pause long enough to commit it has come. */
+    private var spokeSinceCommit = false
+    private var commitDue = false
 
     override fun start(listener: Transcriber.Listener) {
         synchronized(lock) { this.listener = listener }
@@ -100,6 +107,10 @@ class CloudStream(
             else { s.accept(pcmToFloats(pcm)); session to takeBatch() }
         }
         if (to != null) for (p in out) to.send(p)
+        if (to != null && synchronized(lock) { commitDue.also { commitDue = false } }) {
+            synchronized(lock) { listener }?.onCommitAsked()
+            to.commit()
+        }
         if (to != null && dueForNewSession(to)) swap(to)
     }
 
@@ -125,8 +136,10 @@ class CloudStream(
     /** One window from the spans: speech (with its lead-in and tail) goes; past that, only the keep-alive. */
     private fun emit(w: FloatArray, inSpan: Boolean) {
         inSpeech = inSpan
-        if (inSpan) { droppedSince = 0; sent += w.size; batch += floatsToPcm(w); return }
+        if (inSpan) { droppedSince = 0; spokeSinceCommit = true; sent += w.size; batch += floatsToPcm(w); return }
         droppedSince += w.size
+        val after = pauseCommitSamples
+        if (after != null && spokeSinceCommit && droppedSince >= after) { spokeSinceCommit = false; commitDue = true }
         if (droppedSince >= keepAliveSamples) {
             droppedSince = 0
             sent += KEEPALIVE_SAMPLES
@@ -157,6 +170,7 @@ class CloudStream(
 
     override fun commit() {
         flushSpans()
+        synchronized(lock) { spokeSinceCommit = false; commitDue = false }
         synchronized(lock) { if (held) null else session }?.commit()
     }
 
@@ -233,6 +247,8 @@ class CloudStream(
         /** In a long pause: 100 ms of silence every 5 s. */
         const val KEEPALIVE_SAMPLES = 1600
         const val KEEPALIVE_EVERY_SAMPLES = 5 * 16000
+        /** A pause is committed once this much quiet is dropped: 0.3 s, which with the tail and the lead-in held back is about 0.6 s after the last word. */
+        const val PAUSE_COMMIT_SAMPLES = 4800
         /** Swap at the next pause once this close to a session's time limit... */
         const val SOFT_MARGIN_MS = 90_000L
         /** ...and regardless, this close. */
