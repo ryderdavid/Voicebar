@@ -62,12 +62,15 @@ interface Transcriber {
 /** The ElevenLabs realtime speech-to-text WebSocket protocol, kept pure so it can be tested. */
 object ElevenLabsProtocol {
     const val MODEL = "scribe_v2_realtime"
+    const val LANGUAGE = "en"
 
     /** [keyterms]: names and terms to listen for (the personal dictionary), at most 50 of 20 characters. */
     fun url(base: String, keyterms: List<String> = emptyList()): HttpUrl = "$base/v1/speech-to-text/realtime".replace("wss://", "https://").replace("ws://", "http://")
         .toHttpUrl().newBuilder()
         .addQueryParameter("model_id", MODEL)
         .addQueryParameter("audio_format", "pcm_16000")
+        // English, always: left to guess, it took a short or quiet stretch for Spanish ("Sí.", "que")
+        .addQueryParameter("language_code", LANGUAGE)
         // dictation: we commit at a pause (to polish what's said so far) and when it ends
         .addQueryParameter("commit_strategy", "manual")
         .apply { keyterms.filter { it.length in 1..20 }.take(50).forEach { addQueryParameter("keyterms", it) } }

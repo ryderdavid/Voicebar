@@ -41,6 +41,7 @@ class VoiceProtocolTest {
         assertEquals("scribe_v2_realtime", url.queryParameter("model_id"))
         assertEquals("pcm_16000", url.queryParameter("audio_format"))
         assertEquals("manual", url.queryParameter("commit_strategy"))
+        assertEquals("en", url.queryParameter("language_code"))
     }
 
     @Test fun audioChunkIsBase64Pcm() {
