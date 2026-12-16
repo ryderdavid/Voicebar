@@ -17,6 +17,7 @@ import java.util.concurrent.LinkedBlockingQueue
 import java.util.concurrent.TimeUnit
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertFalse
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
 
@@ -140,6 +141,7 @@ class VoiceProtocolTest {
             override fun onCommitted(text: String) { events.add(text) }
             override fun onError(message: String) { events.add("ERROR $message") }
             override fun onReady() { events.add("ready") }
+            override fun onCommitSkipped() { events.add("skipped") }
         })
         assertEquals("ready", events.poll(5, TimeUnit.SECONDS))
         t.send(ByteArray(3200)) // 0.1 s
@@ -148,11 +150,14 @@ class VoiceProtocolTest {
         assertEquals("hi", events.poll(5, TimeUnit.SECONDS))
         t.commit()
         assertNull(received.poll(300, TimeUnit.MILLISECONDS), "nothing new: no commit")
+        assertEquals("skipped", events.poll(1, TimeUnit.SECONDS), "and the caller is told (voicebar-495c.13)")
+        assertFalse(t.allIn, "not finished yet")
         val t0 = System.nanoTime()
         val done = CountDownLatch(1)
         t.finish { done.countDown() }
         assertTrue(done.await(1, TimeUnit.SECONDS), "nothing left: finished without waiting out the timeout")
         assertTrue((System.nanoTime() - t0) / 1_000_000 < 1_000)
+        assertTrue(t.allIn, "every commit's words came back")
     }
 
     /** The first connection after a while idle can be slow: finishing before it opens still gets the words. */

@@ -31,7 +31,18 @@ interface Transcriber {
          * from here on belongs to the next stretch. Told before the commit goes out, on the thread sending audio.
          */
         fun onCommitAsked() {}
+        /**
+         * A commit asked for ([commit], or one [onCommitAsked] announced) didn't go out: nothing new had
+         * been sent since the last one, so no committed text will come for it (voicebar-495c.13).
+         */
+        fun onCommitSkipped() {}
     }
+
+    /**
+     * After [finish]'s onDone: true when every word for the audio sent came back, false when the finish
+     * was cut short (a timeout, a failure) or this recognizer can't tell (voicebar-495c.13).
+     */
+    val allIn: Boolean get() = false
 
     fun start(listener: Listener)
     /** 16 kHz, 16-bit, mono little-endian PCM. */
@@ -161,6 +172,8 @@ class ElevenLabsTranscriber(
     private var socket: WebSocket? = null
     private var listener: Transcriber.Listener? = null
     @Volatile private var finishing = false
+    @Volatile override var allIn = false
+        private set
     @Volatile private var pendingPartial = false
     @Volatile private var audioSent = false
     private val done = AtomicBoolean(false)
@@ -220,7 +233,7 @@ class ElevenLabsTranscriber(
                         pendingPartial = false
                         val left = commitsOut.updateAndGet { maxOf(0, it - 1) }
                         listener.onCommitted(e.text)
-                        if (finishing && left == 0) complete()
+                        if (finishing && left == 0) complete(clean = true)
                     }
                     is ElevenLabsProtocol.Event.Error -> {
                         if (finishing) complete() else listener.onError(ElevenLabsProtocol.describe(e))
@@ -230,6 +243,8 @@ class ElevenLabsTranscriber(
             }
 
             override fun onFailure(webSocket: WebSocket, t: Throwable, response: Response?) {
+                // closed by us already (finished, or thrown away): the line dropping after that isn't a failure
+                if (done.get()) return
                 com.ryderdavid.voicebar.AppLog.log("speech", "ElevenLabs failed after ${since()} ms (opened=$opened): ${response?.code ?: t.javaClass.simpleName}")
                 if (finishing) { complete(); return }
                 if (done.get()) return // cancelled
@@ -285,8 +300,9 @@ class ElevenLabsTranscriber(
 
     /** A commit mid-session: ElevenLabs closes the segment and keeps its context for what follows. */
     override fun commit() {
-        val ws = socket ?: return
-        if (!finishing && audioSent && readyToCommit(ws)) ws.send(ElevenLabsProtocol.audioChunk(ByteArray(0), commit = true))
+        val ws = socket
+        if (ws != null && !finishing && audioSent && readyToCommit(ws)) ws.send(ElevenLabsProtocol.audioChunk(ByteArray(0), commit = true))
+        else listener?.onCommitSkipped()
     }
 
     override fun finish(onDone: () -> Unit) {
@@ -296,7 +312,7 @@ class ElevenLabsTranscriber(
         val ws = socket ?: return complete()
         if (readyToCommit(ws)) ws.send(ElevenLabsProtocol.audioChunk(ByteArray(0), commit = true))
         // nothing new to commit and no earlier commit's text still coming: done now
-        else if (commitsOut.get() == 0 && opened) return complete()
+        else if (commitsOut.get() == 0 && opened) return complete(clean = true)
         // with audio sent, the text may still be on its way (a cold connection or a quick phrase can
         // finish before the first partial arrives): wait for it. Without audio nothing is coming.
         // the reply can beat us here and shut the timer down already; then there's nothing to wait for
@@ -323,8 +339,10 @@ class ElevenLabsTranscriber(
             ", got ${messageTally()})")
     }
 
-    private fun complete() {
+    /** [clean]: every commit's text came back (not a timeout, a failure or the service closing). */
+    private fun complete(clean: Boolean = false) {
         if (!done.compareAndSet(false, true)) return
+        if (clean) allIn = true
         logEnd(if (heardAny) "ended" else "ended with no words back")
         socket?.close(1000, null)
         timer.shutdown()

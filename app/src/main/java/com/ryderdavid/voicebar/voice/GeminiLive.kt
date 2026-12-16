@@ -199,7 +199,7 @@ class GeminiLiveTranscriber(
                     s to (finishing && turnsOut == 0 && !inTurn)
                 }
                 if (said != null) l.onCommitted(said)
-                if (last) complete()
+                if (last) complete(clean = true)
             }
             is GeminiLiveProtocol.Event.GoAway -> log("Gemini will close the connection in ${e.timeLeft}")
             is GeminiLiveProtocol.Event.Error -> {
@@ -252,7 +252,10 @@ class GeminiLiveTranscriber(
         true
     }
 
-    override fun commit() { endTurn("commit") }
+    override fun commit() { if (!endTurn("commit")) synchronized(lock) { listener }?.onCommitSkipped() }
+
+    @Volatile override var allIn = false
+        private set
 
     override fun finish(onDone: () -> Unit) {
         val waiting = synchronized(lock) {
@@ -262,7 +265,7 @@ class GeminiLiveTranscriber(
             finishing = true
             turnsOut > 0
         }
-        if (!waiting) { complete(); return }
+        if (!waiting) { complete(clean = true); return }
         // the last words may still be on their way: wait for them, not forever
         runCatching { timer.schedule({ complete() }, if (ready) finishTimeoutMs else NOT_READY_WAIT_MS, TimeUnit.MILLISECONDS) }
             .onFailure { complete() }
@@ -270,8 +273,10 @@ class GeminiLiveTranscriber(
 
     private fun since() = (System.nanoTime() - startedAt) / 1_000_000
 
-    private fun complete() {
+    /** [clean]: every turn's text came back (not a timeout or an error). */
+    private fun complete(clean: Boolean = false) {
         if (!done.compareAndSet(false, true)) return
+        if (clean) allIn = true
         val (ws, ms, cb) = synchronized(lock) {
             Triple(socket, audioBytes * 1000 / (MicRecorder.SAMPLE_RATE * 2L), onDone.also { onDone = null })
         }

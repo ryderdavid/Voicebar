@@ -91,6 +91,8 @@ class CloudStream(
         }
         override fun onPartial(text: String) = pass { it.onPartial(text) }
         override fun onCommitted(text: String) = pass { it.onCommitted(text) }
+        // told at once, not held back with an older session's words: it only settles what was asked just now
+        override fun onCommitSkipped() { synchronized(lock) { listener }?.onCommitSkipped() }
         override fun onError(message: String) {
             // a paused session failing on its way out isn't this dictation's problem; its finish still ends
             if (synchronized(lock) { session !== from }) return
@@ -129,7 +131,7 @@ class CloudStream(
             session = null
         }
         log("the connection is near its time limit: a new one")
-        old.finish { drained() }
+        old.finish { noteFinished(old); drained() }
         openSession()
     }
 
@@ -171,8 +173,15 @@ class CloudStream(
     override fun commit() {
         flushSpans()
         synchronized(lock) { spokeSinceCommit = false; commitDue = false }
-        synchronized(lock) { if (held) null else session }?.commit()
+        val to = synchronized(lock) { if (held) null else session }
+        if (to != null) to.commit() else synchronized(lock) { listener }?.onCommitSkipped()
     }
+
+    /** Whether every connection this dictation used got all its words back. */
+    private var allSessionsIn = true
+    private var finished = false
+    private fun noteFinished(t: Transcriber) { val ok = t.allIn; synchronized(lock) { if (!ok) allSessionsIn = false } }
+    override val allIn: Boolean get() = synchronized(lock) { finished && allSessionsIn }
 
     override fun hold(on: Boolean) {
         if (on) {
@@ -184,7 +193,7 @@ class CloudStream(
                 session.also { session = null }
             }
             log("paused: the connection closes once its last words are in")
-            if (old == null) drained() else old.finish { drained() }
+            if (old == null) drained() else old.finish { noteFinished(old); drained() }
         } else {
             synchronized(lock) {
                 if (ended || !held) return
@@ -209,11 +218,11 @@ class CloudStream(
 
     override fun finish(onDone: () -> Unit) {
         flushSpans()
-        val end = { close(); onDone() }
+        val end = { synchronized(lock) { finished = true }; close(); onDone() }
         val now: (() -> Unit)? = synchronized(lock) {
             if (ended) return
             val t = session
-            val then: () -> Unit = if (t == null) end else ({ t.finish(end) })
+            val then: () -> Unit = if (t == null) end else ({ t.finish { noteFinished(t); end() } })
             if (draining > 0) { onDrained = then; null } else then
         }
         now?.invoke()
