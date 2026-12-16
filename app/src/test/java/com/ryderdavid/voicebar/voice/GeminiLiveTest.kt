@@ -71,7 +71,7 @@ class GeminiLiveTest {
     }
 
     /** A fake Live API: answers the setup, an interim on the first audio, and a final plus the turn's end at each activityEnd. */
-    private fun fakeServer(received: LinkedBlockingQueue<String>, words: String = "hello world") {
+    private fun fakeServer(received: LinkedBlockingQueue<String>, words: String = "hello world", noFinal: Boolean = false) {
         server.enqueue(MockResponse().withWebSocketUpgrade(object : WebSocketListener() {
             var interim = false
             override fun onOpen(webSocket: WebSocket, response: Response) {
@@ -85,7 +85,7 @@ class GeminiLiveTest {
                     j.getJSONObject("realtimeInput").has("activityEnd") -> {
                         received.add("end")
                         // as the service does it: the final, then generation done, then the activity's end
-                        webSocket.send("""{"serverContent":{"inputTranscription":{"text":"$words"}}}""")
+                        if (!noFinal) webSocket.send("""{"serverContent":{"inputTranscription":{"text":"$words"}}}""")
                         webSocket.send("""{"serverContent":{"generationComplete":true}}""")
                         webSocket.send("""{"serverContent":{},"voiceActivity":{"type":"ACTIVITY_END","audioOffset":"1s"}}""")
                         webSocket.send("""{"serverContent":{"turnComplete":true}}""")
@@ -171,6 +171,21 @@ class GeminiLiveTest {
         assertEquals("partial:one", ev.next())
         assertEquals("committed:one", ev.next(), "no commit asked for: the pause did it")
         t.cancel()
+    }
+
+    /** Seen on 23 of 325 real turns (2026-12-15): the turn ends with interim text and no final. The interim stands. */
+    @Test fun aTurnThatEndsWithNoFinalKeepsWhatWasHeard() {
+        val received = LinkedBlockingQueue<String>()
+        fakeServer(received, noFinal = true)
+        val t = GeminiLiveTranscriber("k", client, baseUrl = base(), pauseMs = 10_000, log = {})
+        val ev = Events()
+        t.start(ev)
+        assertEquals("ready", ev.next())
+        t.send(ByteArray(3200) { 1 })
+        assertEquals("partial:hello wor", ev.next())
+        t.finish { ev.q.add("finished") }
+        assertEquals("committed:hello wor", ev.next())
+        assertEquals("finished", ev.next())
     }
 
     @Test fun theKeepAliveInALongPauseOpensNoTurn() {
