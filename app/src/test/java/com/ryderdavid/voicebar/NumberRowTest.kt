@@ -100,14 +100,17 @@ class NumberRowTest {
         near(rect("z").top, z0.top, "z stays put; the panel grows upward")
     }
 
-    @Test fun theBottomRowStaysPutWhenPagingWithTheRowOn() {
+    @Test fun theBottomRowKeepsItsHeightAndVerticalPositionWhenPagingWithTheRowOn() {
         turnOn()
         val space = RectF(keys.testKind(PopKeys.Kind.SPACE)!!)
         val page = RectF(rect("?123"))
         val letterH = rect("e").height()
         tapKind(PopKeys.Kind.PAGE)
         assertEquals(PopKeys.Page.NUMBERS, keys.page)
-        assertEquals(space, keys.testKind(PopKeys.Kind.SPACE))
+        val numbersSpace = keys.testKind(PopKeys.Kind.SPACE)!!
+        near(numbersSpace.top, space.top, "Space's top")
+        near(numbersSpace.bottom, space.bottom, "Space's bottom")
+        assertTrue(space.width() > numbersSpace.width(), "the removed Menu key gives Space room on letters")
         assertEquals(page, rect("ABC"), "ABC where ?123 was")
         // ?123's three upper rows share the band: taller than the letters
         assertTrue(rect("1").height() > letterH)

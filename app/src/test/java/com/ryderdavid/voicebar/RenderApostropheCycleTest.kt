@@ -143,6 +143,9 @@ class RenderApostropheCycleTest {
         val keys = keyboard()
         keys.suggestions = listOf("well", "wall", "will")
         keys.cycleReady = true
+        val comma = keys.testKey(",")!!
+        keys.down(0, comma.centerX(), comma.centerY())
+        keys.testHoldNow(0)
         shot(keys, "3-cycle-key")
     }
 }
