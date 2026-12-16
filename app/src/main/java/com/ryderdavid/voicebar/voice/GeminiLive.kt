@@ -144,10 +144,18 @@ class GeminiLiveTranscriber(
         val request = Request.Builder().url(GeminiLiveProtocol.url(baseUrl, apiKey)).build()
         // OkHttp queues what's sent before the socket opens: the setup goes first, audio after it
         val ws = client.newWebSocket(request, object : WebSocketListener() {
-            override fun onMessage(webSocket: WebSocket, text: String) = handle(text)
+            // each step logged, to see where a slow start is stuck: the socket, or the answer to the setup
+            override fun onOpen(webSocket: WebSocket, response: Response) {
+                log("Gemini socket open in ${since()} ms (HTTP ${response.code}), waiting for the setup's answer")
+            }
+
+            override fun onMessage(webSocket: WebSocket, text: String) {
+                if (!ready) log("Gemini first message in ${since()} ms: ${text.take(80).replace('\n', ' ')}")
+                handle(text)
+            }
 
             override fun onFailure(webSocket: WebSocket, t: Throwable, response: Response?) {
-                log("Gemini failed after ${since()} ms (ready=$ready): ${response?.code ?: t.javaClass.simpleName}")
+                log("Gemini failed after ${since()} ms (ready=$ready): ${response?.code ?: t.javaClass.simpleName} ${t.message.orEmpty().take(120)}")
                 if (finishingNow()) { complete(); return }
                 if (done.get()) return
                 listener.onError(GeminiLiveProtocol.describe(response?.code, response?.message))
@@ -173,6 +181,7 @@ class GeminiLiveTranscriber(
             GeminiLiveProtocol.Event.Ready -> {
                 ready = true
                 log("Gemini connected in ${since()} ms")
+                com.ryderdavid.voicebar.ProviderIcons.listening = com.ryderdavid.voicebar.ProviderIcons.GEMINI
                 l.onReady()
             }
             is GeminiLiveProtocol.Event.Interim -> {

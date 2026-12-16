@@ -232,6 +232,7 @@ class VoicebarService : InputMethodService(), Bar.Listener {
                             primaryName = name,
                         )
                     AppLog.log("dictation", "speech on $cloudName")
+                    ProviderIcons.listening = if (gemini) ProviderIcons.GEMINI else ProviderIcons.ELEVENLABS
                     val scribeKey = if (gemini) Secrets.get(this, Secrets.ELEVENLABS) else null
                     if (scribeKey == null) withParakeet(stream(gemini, it), cloudName)
                     // Gemini refused ("high demand") or failed: ElevenLabs Scribe reads on, and Parakeet

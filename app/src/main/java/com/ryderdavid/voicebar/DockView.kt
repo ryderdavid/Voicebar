@@ -3574,6 +3574,19 @@ class DockView(context: Context, attrs: AttributeSet?) : View(context, attrs), K
         return polishDrawable
     }
 
+    /** The voice pill's left mark: who is listening ([ProviderIcons.listening]); null for none. */
+    private var listeningDrawable: android.graphics.drawable.Drawable? = null
+    private var listeningDrawableRes = 0
+    private fun listeningIcon(): android.graphics.drawable.Drawable? {
+        val res = ProviderIcons.listening
+        if (res == 0) return null
+        if (res != listeningDrawableRes) {
+            listeningDrawable = androidx.core.content.ContextCompat.getDrawable(context, res)?.mutate()
+            listeningDrawableRes = res
+        }
+        return listeningDrawable
+    }
+
     private val text = Paint(Paint.ANTI_ALIAS_FLAG).apply {
         textAlign = Paint.Align.CENTER
         typeface = AppFont.medium()
@@ -4451,8 +4464,12 @@ class DockView(context: Context, attrs: AttributeSet?) : View(context, attrs), K
                 // the waveform, centered in the pill and clear of the timer on the right
                 val bw = dp(3f)
                 val bg2 = dp(3f)
-                val half = min(cx - (r.left + dp(16f)), (right - labelW - dp(12f)) - cx)
-                val wx0 = if (showText) r.left + dp(16f) else cx - half
+                // who is listening (ElevenLabs, Gemini, Parakeet): its mark at the far left
+                val engine = listeningIcon()
+                val engineSize = dp(16f)
+                val leftEdge = r.left + dp(16f) + if (engine != null) engineSize + dp(8f) else 0f
+                val half = min(cx - leftEdge, (right - labelW - dp(12f)) - cx)
+                val wx0 = if (showText) leftEdge else cx - half
                 val wx1 = if (showText) right - labelW - dp(12f) else cx + half
                 text.textSize = dp(14f)
                 // the hint gets the whole pill (the timer steps aside); shrink it if it still won't fit
@@ -4493,6 +4510,16 @@ class DockView(context: Context, attrs: AttributeSet?) : View(context, attrs), K
                     canvas.scale(s, s, cx, cy)
                     canvas.drawText(hintText, cx, cy - (text.ascent() + text.descent()) / 2 + dp(5f) * (1f - hint), text)
                     canvas.restore()
+                }
+                if (engine != null) {
+                    // it stays while connecting (that's when it matters which one); a wide hint covers it
+                    val ex = r.left + dp(16f)
+                    val ea = if (connecting || held) al else al * (1f - hint)
+                    if (ea > 0.01f) {
+                        engine.setTint(alpha(if (drain < 1f && ex > r.left + r.width() * drain) pal.onCenter else fg, ea))
+                        engine.setBounds(ex.toInt(), (cy - engineSize / 2).toInt(), (ex + engineSize).toInt(), (cy + engineSize / 2).toInt())
+                        engine.draw(canvas)
+                    }
                 }
                 text.textSize = dp(14f)
                 text.textAlign = Paint.Align.RIGHT

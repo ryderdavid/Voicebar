@@ -211,6 +211,7 @@ class ElevenLabsTranscriber(
             override fun onOpen(webSocket: WebSocket, response: Response) {
                 opened = true
                 com.ryderdavid.voicebar.AppLog.log("speech", "ElevenLabs connected in ${since()} ms")
+                com.ryderdavid.voicebar.ProviderIcons.listening = com.ryderdavid.voicebar.ProviderIcons.ELEVENLABS
                 listener.onReady()
             }
 
