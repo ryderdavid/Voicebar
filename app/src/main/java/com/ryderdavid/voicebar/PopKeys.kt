@@ -241,13 +241,14 @@ class PopKeys(private val host: Host) {
 
     /**
      * voicebar-abm: Gboard's number row, 1 to 0 over the letters ([Prefs.NUMBER_ROW]). The panel is a
-     * band taller on every page ([numberRowExtraDp]); the letters page puts the row in it, and the
-     * other pages' upper rows share it. The top letter row's holds then lose their digits.
+     * band taller on every page ([numberRowExtraDp]); the letters page puts the row in it, and so do
+     * ?123 and =\< (voicebar-vxu3), so their keys are the letters' size. The cursor pad and emoji
+     * panel's grids take the band. The top letter row's holds then lose their digits.
      */
     var numberRow = false
         set(v) { if (field == v) return; field = v; build(); host.invalidate() }
-    /** The number row is up: on, and on the letters. */
-    private val numberRowShown get() = numberRow && page == Page.LETTERS
+    /** The number row is up: on, and on a page of keys that shows it (letters, ?123, =\<). */
+    private val numberRowShown get() = numberRow && (page == Page.LETTERS || page == Page.NUMBERS || page == Page.SYMBOLS)
 
     /**
      * A word is entered and the strip has others it could be: ⋮ shows a cycle arrow, and a tap puts
@@ -387,8 +388,10 @@ class PopKeys(private val host: Host) {
                     listOf(Key(Kind.PAGE, "ABC", flex = 1f, to = Page.LETTERS), e(4, PAD_DIGIT_FLEX), d('0'), e(5, PAD_DIGIT_FLEX), Key(Kind.ENTER, "↵", flex = side)),
                 )
             }
-            Page.NUMBERS -> listOf(
-                chars("1234567890"),
+            // voicebar-vxu3: with the number row on, ?123's digits are that row, and where q–p sit it
+            // gains the marks otherwise only on =\<; @#$… and *"'… land under a–l and z–m, where the
+            // letters hold them
+            Page.NUMBERS -> (if (numberRow) listOf(chars(NUMBER_ROW), chars(NUMBERS_ROW_WITH_NUMBER_ROW)) else listOf(chars(NUMBER_ROW))) + listOf(
                 chars("@#\$_&-+()/"),
                 listOf(Key(Kind.PAGE, "=\\<", flex = 1.5f, to = Page.SYMBOLS)) + chars("*\"':;!?") + back,
                 listOf(Key(Kind.PAGE, "ABC", flex = 1.3f, to = Page.LETTERS), menu, Key(Kind.CHAR, ","), space, Key(Kind.CHAR, "."), enter),
@@ -401,7 +404,7 @@ class PopKeys(private val host: Host) {
                 listOf(Key(Kind.PAGE, "ABC", flex = 1.3f, to = Page.LETTERS)) +
                     (listOf(RECENT_TAB) + (host.emoji()?.groups?.map { it.id } ?: emptyList())).map { Key(Kind.EMOJI_TAB, it, flex = EMOJI_TAB_FLEX) } +
                     Key(Kind.BACK, "⌫", flex = 1.3f))
-            Page.SYMBOLS -> listOf(
+            Page.SYMBOLS -> (if (numberRow) listOf(chars(NUMBER_ROW)) else emptyList()) + listOf(
                 chars("~`|•√π÷×¶∆"),
                 chars("£¢€¥^°={}\\"),
                 listOf(Key(Kind.PAGE, "?123", flex = 1.5f, to = Page.NUMBERS)) + chars("%©®™✓[]") + back,
@@ -2607,6 +2610,8 @@ class PopKeys(private val host: Host) {
 
         /** voicebar-abm: the number row's keys, as Gboard's (1 to 9, then 0). */
         const val NUMBER_ROW = "1234567890"
+        /** voicebar-vxu3: ?123's row where q–p sit when the number row has its digits. */
+        const val NUMBERS_ROW_WITH_NUMBER_ROW = "%^~|=[]{}\\"
         /** A digit held (the number row, or ?123's): Gboard's superscript, then the fractions it starts. */
         val DIGIT_HOLDS = mapOf(
             "1" to "¹½⅓¼⅛", "2" to "²⅔", "3" to "³¾⅜", "4" to "⁴⅘", "5" to "⁵⅝",
