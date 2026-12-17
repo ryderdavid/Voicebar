@@ -4355,7 +4355,7 @@ class DockView(context: Context, attrs: AttributeSet?) : View(context, attrs), K
                 tmp.set(r); tmp.inset(-i * dp(1.1f), -i * dp(1.1f))
                 canvas.drawRoundRect(tmp, rad + i * dp(1.1f), rad + i * dp(1.1f), fill)
             }
-            invalidateSlow()
+            invalidatePill()
         }
         fill.color = alpha(bg, al)
         canvas.drawRoundRect(r, rad, rad, fill)
@@ -4391,7 +4391,7 @@ class DockView(context: Context, attrs: AttributeSet?) : View(context, attrs), K
                     icon.draw(canvas)
                     canvas.drawText(label, left + size + gap + text.measureText(label) / 2f, base, text)
                 }
-                invalidateSlow()
+                invalidatePill()
             }
             message -> {
                 var t = voiceText
@@ -4853,9 +4853,14 @@ class DockView(context: Context, attrs: AttributeSet?) : View(context, attrs), K
      */
     private fun invalidateSlow() = postInvalidateDelayed(SLOW_FRAME_MS)
 
+    /** The pill's own loops (the command glow, the polishing sweep): about 60 a second, smoother than [invalidateSlow]. */
+    private fun invalidatePill() = postInvalidateDelayed(PILL_FRAME_MS)
+
     private companion object {
         /** About 30 frames a second, for decorative loops ([invalidateSlow]). */
         const val SLOW_FRAME_MS = 33L
+        /** About 60 frames a second, for the pill's glow and sweep ([invalidatePill]). */
+        const val PILL_FRAME_MS = 16L
         const val BAR_DP = 52f
         /** The keyboard panel's height short of its room plus the bar's: 4 dp under the room's top, 2 dp over the bar's bottom. */
         const val KEYS_PANEL_INSET_DP = 6f
