@@ -139,6 +139,11 @@ class RenderApostropheCycleTest {
     @org.robolectric.annotation.Config(qualifiers = "night")
     @Test fun cornerHintsDark() = shot(keyboard(), "14-corner-hints-dark")
 
+    @Test fun cornerHintsInCapitals() {
+        shot(keyboard().apply { autoCap = true }, "15-corner-hints-capitals")
+        shot(keyboard().apply { autoCap = true; numberRow = true }, "16-corner-hints-capitals-number-row")
+    }
+
     @Test fun cycleKey() {
         val keys = keyboard()
         keys.suggestions = listOf("well", "wall", "will")

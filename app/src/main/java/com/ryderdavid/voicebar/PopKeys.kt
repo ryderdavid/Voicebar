@@ -371,7 +371,8 @@ class PopKeys(private val host: Host) {
                 // Gboard's held symbols (its "long press for symbols"), hinted in each key's corner
                 listOf(Key(Kind.SPACER, "", flex = 0.5f)) + chars("asdfghjkl", "@#\$_&-+()") + Key(Kind.SPACER, "", flex = 0.5f),
                 listOf(Key(Kind.SHIFT, "⇧", flex = 1.5f)) + chars("zxcvbnm", "*\"':;!?") + back,
-                listOf(Key(Kind.PAGE, "?123", flex = 1.3f, to = if (pad != null) Page.PAD else Page.NUMBERS), Key(Kind.CHAR, ","), Key(Kind.SPACE, " ", flex = 4.95f), Key(Kind.CHAR, ".", flex = 1.25f), enter),
+                // the comma as wide as the period (the apostrophe while swiping), from Space
+                listOf(Key(Kind.PAGE, "?123", flex = 1.3f, to = if (pad != null) Page.PAD else Page.NUMBERS), Key(Kind.CHAR, ",", flex = 1.25f), Key(Kind.SPACE, " ", flex = 4.7f), Key(Kind.CHAR, ".", flex = 1.25f), enter),
             )
             // a phone-style pad: big digits in three columns, the field's few other characters at the
             // sides, and ABC for anything else
@@ -2171,13 +2172,13 @@ class PopKeys(private val host: Host) {
             fn -> min(r.height() / 2, keyRadius * FN_ROUNDNESS)
             else -> keyRadius
         }
-        // while swiping, the comma is the apostrophe: a key in the bold accent
+        // while swiping, the comma is the apostrophe: a function key's tone, as ⇧ and ⌫ (no bright accent)
         val swipeKey = k === apostropheKey() && touches.values.any { it.swiping }
         val colors = when {
-            !down && swipeKey -> keyColors(pal, pal.pressed, pal.onPressed)
+            !down && swipeKey -> keyColors(pal, pal.diagonal, pal.onDiagonal)
             !down -> keyColors(pal, bg, fg)
-            // the apostrophe a swipe dipped into: the bold accent, a little lighter; a letter, the press's own color
-            k === apostropheKey() -> keyColors(pal, ColorUtils.blendARGB(pal.pressed, pal.onPressed, 0.18f), pal.onPressed)
+            // the apostrophe a swipe dipped into: pressed as a function key is; a letter, the press's own color
+            k === apostropheKey() -> keyColors(pal, ColorUtils.blendARGB(pal.diagonal, pal.onDiagonal, 0.16f), pal.onDiagonal)
             k.kind == Kind.CHAR -> keyColors(pal, pal.pressed, pal.onPressed)
             else -> keyColors(pal, ColorUtils.blendARGB(bg, fg, 0.16f), fg)
         }
@@ -2251,7 +2252,9 @@ class PopKeys(private val host: Host) {
                 val interrobang = k.label == "." && page == Page.LETTERS
                 val s = if (interrobang) "‽" else if (upper) k.label.uppercase() else k.label
                 label.textSize = host.dp(if (s.length > 1) 15f else 22f)
-                val baseline = r.centerY() - (label.ascent() + label.descent()) / 2
+                // capitals sit a little lower when that's what lets their row keep its hints
+                val drop = if (page == Page.LETTERS && k.label.length == 1 && k.label[0] in 'a'..'z') hintDrop(r, rowLetters(k)) ?: 0f else 0f
+                val baseline = r.centerY() - (label.ascent() + label.descent()) / 2 + drop
                 val dotTop = if (interrobang) interrobangDotTop() else null
                 if (dotTop == null) {
                     label.color = c
@@ -2334,8 +2337,8 @@ class PopKeys(private val host: Host) {
     private val magentaHue by lazy { Palette.Lab.of(APOSTROPHE_HUE_OF).h }
     private val magentaCache = HashMap<Int, Int>()
 
-    /** Whether a row's hints fit, cached for its letters, a key size and case. */
-    private val hintsFitCache = HashMap<Triple<String, Pair<Float, Float>, Boolean>, Boolean>()
+    /** How far a row's letters are lowered for its hints (null: no hints), cached for its letters, a key size and case. */
+    private val hintDropCache = HashMap<Triple<String, Pair<Float, Float>, Boolean>, Float?>()
 
     /** The letters of [k]'s row, for [hintsFit]. */
     private fun rowLetters(k: Key): String = when (k.label) {
@@ -2346,14 +2349,21 @@ class PopKeys(private val host: Host) {
 
     /**
      * Whether a row's hints (the top row's numbers, the symbols below) have room in their corner
-     * beside its [letters], on keys like [r]: on narrow keys (a floating or one-handed keyboard), and
-     * with capitals on (wider and taller letters), they'd run into them, so none are drawn. Decided
-     * for the whole row, so it doesn't show hints on some keys and not others.
+     * beside its [letters], on keys like [r]: on narrow keys (a floating or one-handed keyboard) they'd
+     * run into them, so none are drawn; capitals (taller) are lowered a little to make room ([hintDrop]).
+     * Decided for the whole row, so it doesn't show hints on some keys and not others.
      */
-    private fun hintsFit(r: RectF, letters: String): Boolean {
+    private fun hintsFit(r: RectF, letters: String): Boolean = hintDrop(r, letters) != null
+
+    /**
+     * How far [letters] are lowered on keys like [r] so their hints fit: 0 when they already do (lower
+     * case, as a rule), a few dp for capitals, which reach up into the hint's corner; null when even
+     * lowered (as far as [HINT_MAX_DROP] of the key) they'd still meet the hints, and none are drawn.
+     */
+    private fun hintDrop(r: RectF, letters: String): Float? {
         val at = Triple(letters, r.width() to r.height(), upper)
-        hintsFitCache[at]?.let { return it }
-        if (hintsFitCache.size > 32) hintsFitCache.clear()
+        if (at in hintDropCache) return hintDropCache[at]
+        if (hintDropCache.size > 32) hintDropCache.clear()
         val size = label.textSize
         val b = android.graphics.Rect()
         label.textSize = host.dp(22f)
@@ -2370,7 +2380,13 @@ class PopKeys(private val host: Host) {
         val hintLeft = r.right - host.dp(HINT_IN_DP) - label.measureText("0") / 2
         val hintBottom = r.top + host.dp(HINT_DOWN_DP) + host.dp(1f)
         label.textSize = size
-        return (glyphRight + host.dp(1f) <= hintLeft || glyphTop >= hintBottom).also { hintsFitCache[at] = it }
+        val drop = when {
+            glyphRight + host.dp(1f) <= hintLeft || glyphTop >= hintBottom -> 0f
+            upper && hintBottom - glyphTop <= r.height() * HINT_MAX_DROP -> hintBottom - glyphTop
+            else -> null
+        }
+        hintDropCache[at] = drop
+        return drop
     }
 
     /** Full width: two corners pulling apart. */
@@ -2489,6 +2505,9 @@ class PopKeys(private val host: Host) {
     @androidx.annotation.VisibleForTesting internal fun testKey(label: String): RectF? =
         rows.flatten().firstOrNull { it.label == label && it.kind != Kind.SPACER }?.rect
     @androidx.annotation.VisibleForTesting internal fun testRowLabels(): List<String> = rows.map { r -> r.filter { it.kind == Kind.CHAR }.joinToString("") { it.label } }
+    /** How far [label]'s row is lowered to keep its corner hints (null: they're not drawn). */
+    @androidx.annotation.VisibleForTesting internal fun testHintDrop(label: String): Float? =
+        rows.flatten().first { it.kind == Kind.CHAR && it.label == label }.let { hintDrop(it.rect, rowLetters(it)) }
     @androidx.annotation.VisibleForTesting internal fun testKind(kind: Kind): RectF? = rows.flatten().firstOrNull { it.kind == kind }?.rect
     @androidx.annotation.VisibleForTesting internal val testVoiceButton get() = RectF(voiceButton)
     @androidx.annotation.VisibleForTesting internal val testCleanButton get() = RectF(cleanButton)
@@ -2722,6 +2741,8 @@ class PopKeys(private val host: Host) {
         const val CHIP_DISABLED_ALPHA = 0.38f
         /** A swipe in the comma key counts as the apostrophe below this share of its height (its top edge doesn't). */
         const val APOSTROPHE_TOP_EDGE = 0.2f
+        /** At most this share of a key's height that capitals are lowered by to keep their row's hints. */
+        const val HINT_MAX_DROP = 0.14f
         /** The straight way into and out of the apostrophe key: points this many letter widths from the line. */
         const val DETOUR_TOLERANCE_KEYS = 0.35f
         /** A finger this many key widths from where it came down, on the letters, is swiping. */

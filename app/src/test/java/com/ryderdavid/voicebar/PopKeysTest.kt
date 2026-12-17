@@ -1244,6 +1244,8 @@ class PopKeysTest {
         val space = RectF(keys.testKind(PopKeys.Kind.SPACE)!!)
         val page = RectF(keys.testKey("?123")!!)
         val period = RectF(keys.testKey(".")!!)
+        // the comma (the apostrophe while swiping) as wide as the period, from Space
+        assertEquals(period.width(), keys.testKey(",")!!.width(), .001f)
         val enter = RectF(keys.testKind(PopKeys.Kind.ENTER)!!)
         assertEquals(PopKeys.ROW_GAP_DP + PopKeys.LETTER_ROW_EXTRA_GAP_DP, space.top - z.bottom, .001f)
         assertEquals(PopKeys.ROW_GAP_DP, z.top - a.bottom, .001f)
