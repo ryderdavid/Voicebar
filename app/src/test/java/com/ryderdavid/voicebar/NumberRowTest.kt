@@ -78,14 +78,37 @@ class NumberRowTest {
         assertTrue(rect("5").top > keys.testSlot(1).bottom)
     }
 
-    @Test fun theRowIsOnTheLettersOnly() {
+    @Test fun offThe123AndSymbolPagesKeepTheirFourRows() {
+        tapKind(PopKeys.Kind.PAGE) // ?123
+        assertEquals(listOf("1234567890", "@#\$_&-+()/", "*\"':;!?", ",."), keys.testRowLabels())
+        tapKind(PopKeys.Kind.PAGE) // =\<
+        assertEquals(4, keys.testRowLabels().size)
+        assertEquals("~`|•√π÷×¶∆", keys.testRowLabels().first())
+    }
+
+    @Test fun onThe123AndSymbolPagesGetTheRowTooAnd123AddsARowOfSymbols() {
         turnOn()
         tapKind(PopKeys.Kind.PAGE) // ?123
         assertEquals(PopKeys.Page.NUMBERS, keys.page)
-        assertEquals(4, keys.testRowLabels().size)
-        assertEquals("1234567890", keys.testRowLabels().first())
+        assertEquals(listOf("1234567890", "%=<>[]{}|\\", "@#\$_&-+()/", "*\"':;!?", ",."), keys.testRowLabels())
+        tap("["); tap("7")
+        assertEquals(listOf("[", "7"), out)
         tapKind(PopKeys.Kind.PAGE) // =\<
-        assertEquals(4, keys.testRowLabels().size)
+        assertEquals(PopKeys.Page.SYMBOLS, keys.page)
+        assertEquals(listOf("1234567890", "~`|•√π÷×¶∆", "£¢€¥^°={}\\", "%©®™✓[]", "<>"), keys.testRowLabels())
+    }
+
+    @Test fun withTheRowOnTheKeysKeepTheirSizeAndPlaceFromPageToPage() {
+        turnOn()
+        val one = RectF(rect("1")); val e = RectF(rect("e")); val a = RectF(rect("a")); val z = RectF(rect("z"))
+        tapKind(PopKeys.Kind.PAGE) // ?123
+        near(rect("1").top, one.top, "the number row's top on ?123"); near(rect("1").height(), one.height(), "a digit's height on ?123")
+        near(rect("%").top, e.top, "the new row sits where q–p are"); near(rect("%").height(), e.height(), "its height")
+        near(rect("@").top, a.top, "@ sits where a–l are"); near(rect("*").top, z.top, "* sits where z–m are")
+        tapKind(PopKeys.Kind.PAGE) // =\<
+        near(rect("1").top, one.top, "the number row's top on =\\<")
+        near(rect("~").top, e.top, "~ sits where q–p are"); near(rect("~").height(), e.height(), "its height")
+        near(rect("£").top, a.top, "£ sits where a–l are"); near(rect("©").top, z.top, "© sits where z–m are")
     }
 
     @Test fun thePanelGrowsByExactlyOneLetterRowSoTheLettersAndBottomRowKeepTheirSize() {
@@ -112,8 +135,8 @@ class NumberRowTest {
         near(numbersSpace.bottom, space.bottom, "Space's bottom")
         assertTrue(space.width() > numbersSpace.width(), "the removed Menu key gives Space room on letters")
         assertEquals(page, rect("ABC"), "ABC where ?123 was")
-        // ?123's three upper rows share the band: taller than the letters
-        assertTrue(rect("1").height() > letterH)
+        // ?123 has the number row too: its symbol rows are the letters' height
+        near(rect("@").height(), letterH, "@'s height")
     }
 
     @Test fun theBandAndItsInverseAgree() {
