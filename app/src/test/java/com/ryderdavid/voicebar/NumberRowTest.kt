@@ -78,14 +78,49 @@ class NumberRowTest {
         assertTrue(rect("5").top > keys.testSlot(1).bottom)
     }
 
-    @Test fun theRowIsOnTheLettersOnly() {
+    @Test fun offTheSymbolPagesKeepTheirFourRows() {
+        tapKind(PopKeys.Kind.PAGE) // ?123
+        assertEquals(PopKeys.Page.NUMBERS, keys.page)
+        assertEquals(listOf("1234567890", "@#\$_&-+()/", "*\"':;!?", ",."), keys.testRowLabels())
+        tapKind(PopKeys.Kind.PAGE) // =\<
+        assertEquals(4, keys.testRowLabels().size)
+    }
+
+    /** voicebar-vxu3: the symbol pages get the number row too, so their keys are the letters' size. */
+    @Test fun onTheSymbolPagesShowTheNumberRowAndQ123GainsARowOfMarks() {
         turnOn()
         tapKind(PopKeys.Kind.PAGE) // ?123
         assertEquals(PopKeys.Page.NUMBERS, keys.page)
-        assertEquals(4, keys.testRowLabels().size)
-        assertEquals("1234567890", keys.testRowLabels().first())
+        assertEquals(listOf("1234567890", "%^~|=[]{}\\", "@#\$_&-+()/", "*\"':;!?", ",."), keys.testRowLabels())
+        tap("%"); tap("7"); tap("\\")
+        assertEquals(listOf("%", "7", "\\"), out)
+        assertEquals(PopKeys.Page.NUMBERS, keys.page, "digits and marks keep ?123 up")
         tapKind(PopKeys.Kind.PAGE) // =\<
-        assertEquals(4, keys.testRowLabels().size)
+        assertEquals(PopKeys.Page.SYMBOLS, keys.page)
+        val rows = keys.testRowLabels()
+        assertEquals(5, rows.size)
+        assertEquals(listOf("1234567890", "~`|•√π÷×¶∆", "£¢€¥^°={}\\"), rows.take(3))
+        out.clear(); tap("3")
+        assertEquals(listOf("3"), out)
+    }
+
+    @Test fun onTheSymbolPagesEveryRowIsTheLettersRowsSizeAndPlace() {
+        turnOn()
+        val letters = listOf("1", "q", "a", "z").map { RectF(rect(it)) }
+        val space = RectF(keys.testKind(PopKeys.Kind.SPACE)!!)
+        for ((page, firsts) in listOf(
+            PopKeys.Page.NUMBERS to listOf("1", "%", "@", "*"),
+            PopKeys.Page.SYMBOLS to listOf("1", "~", "£", "%"),
+        )) {
+            tapKind(PopKeys.Kind.PAGE)
+            assertEquals(page, keys.page)
+            for ((l, s) in letters.zip(firsts)) {
+                val r = rect(s)
+                near(r.height(), l.height(), "$page $s's height")
+                near(r.top, l.top, "$page $s's top")
+            }
+            assertEquals(space, keys.testKind(PopKeys.Kind.SPACE), "$page keeps Space put")
+        }
     }
 
     @Test fun thePanelGrowsByExactlyOneLetterRowSoTheLettersAndBottomRowKeepTheirSize() {
@@ -109,8 +144,8 @@ class NumberRowTest {
         assertEquals(PopKeys.Page.NUMBERS, keys.page)
         assertEquals(space, keys.testKind(PopKeys.Kind.SPACE))
         assertEquals(page, rect("ABC"), "ABC where ?123 was")
-        // ?123's three upper rows share the band: taller than the letters
-        assertTrue(rect("1").height() > letterH)
+        // voicebar-vxu3: ?123 has the number row too, so its digits are the letters page's digits' size
+        near(rect("1").height(), letterH * PopKeys.NUMBER_ROW_HEIGHT, "?123's 1")
     }
 
     @Test fun theBandAndItsInverseAgree() {
