@@ -35,6 +35,7 @@ Each keeps the behaviour of its switch being off; its stored setting is forgotte
 ## 7. Cloud audio (voicebar-495c.2)
 
 - [x] 7.1 `CloudStream`: silent gaps cut to about 0.3 s, a keep-alive in long pauses; unit tests
+- [x] 7.4 Pauses up to 3 s sent whole; only longer ones cut (the 0.3 s cut lost soft words, voicebar-495c.18)
 - [x] 7.2 Pause closes the connection, going on opens a new one, text kept in order; `Transcriber.hold` passed through VoxLock and the Parakeet fallback; unit tests
 - [ ] 7.3 On the phone: a pause and resume with ElevenLabs keeps every word, and the log shows seconds sent vs heard
 

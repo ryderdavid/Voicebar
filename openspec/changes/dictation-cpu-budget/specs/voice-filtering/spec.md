@@ -13,12 +13,16 @@ VoxLock SHALL process only audio that the speech detector marks as speech, plus 
 - **WHEN** the user stops talking for two seconds while VoxLock is running
 - **THEN** VoxLock processes no audio after the tail, and the recognizer receives two seconds of silence
 
-### Requirement: Cloud recognizers get short pauses
-Audio sent to a cloud recognizer SHALL keep each stretch of speech with a lead-in of about 96 ms and a tail of about 224 ms; the rest of a silent gap SHALL be dropped, except 100 ms of silence for every 5 s dropped, so the connection stays open. If the speech detector can't load, all audio SHALL be sent.
+### Requirement: Cloud recognizers get pauses up to 3 s whole
+Audio sent to a cloud recognizer SHALL include every pause of 3 s or less in full. Of a longer pause, it SHALL send the first 3 s and a lead-in of about 320 ms before the next speech; the rest SHALL be dropped, except 100 ms of silence for every 5 s dropped, so the connection stays open. If the speech detector can't load, all audio SHALL be sent. (Cutting every pause to about 0.3 s lost soft words, voicebar-495c.18.)
+
+#### Scenario: A short pause
+- **WHEN** the user stops talking for two seconds while dictating with ElevenLabs
+- **THEN** all two seconds are sent, including any soft sound the speech detector judged quiet
 
 #### Scenario: A long pause
-- **WHEN** the user stops talking for two seconds while dictating with ElevenLabs
-- **THEN** about 0.3 s of that pause is sent, and the log at the end says how many seconds were sent out of how many heard
+- **WHEN** the user stops talking for ten seconds
+- **THEN** about 3.3 s of that pause is sent, and the log at the end says how many seconds were sent out of how many heard
 
 ### Requirement: The pause button closes the cloud connection
 Pausing dictation SHALL send no audio and SHALL finish the open cloud connection, so its last words still arrive. Going on SHALL open a new connection. Text from the new connection SHALL reach the dictation only after the old connection's last text, and finishing while paused SHALL open no new connection.

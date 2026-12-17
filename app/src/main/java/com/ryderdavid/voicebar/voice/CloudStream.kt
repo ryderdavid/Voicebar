@@ -3,15 +3,17 @@ package com.ryderdavid.voicebar.voice
 /**
  * voicebar-495c.2: what a cloud recognizer (ElevenLabs, Gemini) is sent, and when it's connected.
  *
- * - **Silence is cut short.** Speech (judged by [speech], Silero in 32 ms windows) goes on with a short
- *   lead-in before it and a short tail after it ([SpeechSpans]); the rest of each pause is dropped, so a
- *   pause reaches the service as about [LEAD_WINDOWS] + [TAIL_WINDOWS] windows (about 0.3 s) of quiet.
- *   Streamed seconds are billed, and pauses are most of a dictation. In a long pause a little silence
+ * - **Only long pauses are cut short.** Speech (judged by [speech], Silero in 32 ms windows) goes on
+ *   with everything after it for up to [TAIL_WINDOWS] windows (3 s): a pause of 3 s or less goes on
+ *   whole, so a quiet word in it, or a soft start the detector missed, still reaches the service
+ *   (cut to about 0.3 s, pauses lost words: "deploy" came back as "Ploy"). Past 3 s the rest of the
+ *   pause is dropped, but for a [LEAD_WINDOWS] lead-in (320 ms) before the next speech. Streamed
+ *   seconds are billed, and long pauses are much of a dictation. In a long pause a little silence
  *   ([KEEPALIVE_SAMPLES]) still goes every [keepAliveSamples], so the connection isn't closed as idle.
  *   With no speech test (it couldn't load), everything goes on as before.
- * - **Each pause is committed** ([pauseCommitSamples] of quiet past the tail, about 0.6 s in all): with
- *   the quiet cut, a service that writes a word only once it hears what follows (ElevenLabs) would
- *   otherwise hold the last word until the dictation ends (voicebar-495c.8).
+ * - **Each pause is committed** ([pauseCommitSamples] of quiet after the last speech, 0.6 s): a
+ *   service that writes a word only once it hears what follows (ElevenLabs) would otherwise hold the
+ *   last word through the pause (voicebar-495c.8). The pause's quiet still goes on after the commit.
  * - **The pause button closes the connection.** [hold] on: the session in progress finishes (its last
  *   words still come back) and nothing more is sent. [hold] off: a new session opens ([open]). Words
  *   from the new one wait until the old one's last words are in, so they keep their order.
@@ -49,6 +51,8 @@ class CloudStream(
     /** What the spans let through, gathered for one call, sent once the lock is let go. */
     private val batch = ArrayList<ByteArray>()
     private var droppedSince = 0
+    /** Samples of quiet since the last window judged speech (raw, before the lead-in and tail). */
+    private var quietRun = 0
     /** For the log: samples heard and sent, and sessions opened. */
     private var heard = 0L
     private var sent = 0L
@@ -135,13 +139,19 @@ class CloudStream(
         openSession()
     }
 
-    /** One window from the spans: speech (with its lead-in and tail) goes; past that, only the keep-alive. */
-    private fun emit(w: FloatArray, inSpan: Boolean) {
-        inSpeech = inSpan
-        if (inSpan) { droppedSince = 0; spokeSinceCommit = true; sent += w.size; batch += floatsToPcm(w); return }
-        droppedSince += w.size
+    /** Every window as it's judged: a pause long enough after speech is committed (its quiet still goes on). */
+    private fun judged(w: FloatArray, isSpeech: Boolean) {
+        if (isSpeech) { quietRun = 0; spokeSinceCommit = true; inSpeech = true; return }
+        quietRun += w.size
+        if (quietRun >= SWAP_QUIET_SAMPLES) inSpeech = false
         val after = pauseCommitSamples
-        if (after != null && spokeSinceCommit && droppedSince >= after) { spokeSinceCommit = false; commitDue = true }
+        if (after != null && spokeSinceCommit && quietRun >= after) { spokeSinceCommit = false; commitDue = true }
+    }
+
+    /** One window from the spans: speech (with its lead-in and up to 3 s after it) goes; past that, only the keep-alive. */
+    private fun emit(w: FloatArray, inSpan: Boolean) {
+        if (inSpan) { droppedSince = 0; sent += w.size; batch += floatsToPcm(w); return }
+        droppedSince += w.size
         if (droppedSince >= keepAliveSamples) {
             droppedSince = 0
             sent += KEEPALIVE_SAMPLES
@@ -155,7 +165,7 @@ class CloudStream(
         if (!triedTest) {
             triedTest = true
             test = runCatching(speech).onFailure { logW("cloud speech test", it) }.getOrNull()
-            spans = test?.let { SpeechSpans(it, out = ::emit, lead = LEAD_WINDOWS, tail = TAIL_WINDOWS) }
+            spans = test?.let { SpeechSpans(it, out = ::emit, onWindow = ::judged, lead = LEAD_WINDOWS, tail = TAIL_WINDOWS) }
         }
         return spans
     }
@@ -249,15 +259,17 @@ class CloudStream(
 
     companion object {
         private const val RATE = 16000f
-        /** Lead-in kept before speech: 3 windows, 96 ms (Silero notices speech a little late). */
-        const val LEAD_WINDOWS = 3
-        /** Tail kept after speech: 7 windows, 224 ms, so the last sound isn't clipped. */
-        const val TAIL_WINDOWS = 7
+        /** Lead-in kept before speech after a long pause: 10 windows, 320 ms (Silero notices a soft start late). */
+        const val LEAD_WINDOWS = 10
+        /** Kept after speech: 94 windows, 3 s. A pause up to this long goes on whole; only longer ones are cut. */
+        const val TAIL_WINDOWS = 94
         /** In a long pause: 100 ms of silence every 5 s. */
         const val KEEPALIVE_SAMPLES = 1600
         const val KEEPALIVE_EVERY_SAMPLES = 5 * 16000
-        /** A pause is committed once this much quiet is dropped: 0.3 s, which with the tail and the lead-in held back is about 0.6 s after the last word. */
-        const val PAUSE_COMMIT_SAMPLES = 4800
+        /** A pause is committed after this much quiet following speech: 0.6 s. */
+        const val PAUSE_COMMIT_SAMPLES = 9600
+        /** This much quiet and it's a pause, where a connection near its time limit may be swapped: 0.3 s. */
+        const val SWAP_QUIET_SAMPLES = 4800
         /** Swap at the next pause once this close to a session's time limit... */
         const val SOFT_MARGIN_MS = 90_000L
         /** ...and regardless, this close. */
