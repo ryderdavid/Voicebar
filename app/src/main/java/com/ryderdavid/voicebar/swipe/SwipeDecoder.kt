@@ -172,6 +172,40 @@ object SwipeDecoder {
             return if (spelling(n, apostrophe) == a) p else a
         }
 
+        /** [display]'s node, or -1 when it isn't spelled out here (or has other than a to z). */
+        private fun node(display: String): Int {
+            var n = 0
+            for (raw in display) {
+                if (raw == '\'' || raw == '’') continue
+                val c = raw.lowercaseChar() - 'a'
+                if (c !in 0..25) return -1
+                n = child(n, c)
+                if (n < 0) return -1
+            }
+            return if (n == 0) -1 else n
+        }
+
+        /** How common the word spelled by [display]'s letters is (whatever its case or spelling), or null if there's none. */
+        fun freqOf(display: String): Int? = node(display).takeIf { it > 0 && word[it] != null }?.let { freq[it] }
+
+        /**
+         * [display] (a to z only) at [f], up or down from what it was: a word learned from swiping.
+         * Never touches another word with the same letters ("Will" when "will" is here).
+         */
+        fun put(display: String, f: Int) {
+            val n = node(display)
+            if (n < 0 || word[n] == null) { add(display, f); return }
+            if (word[n] != display || apos[n] != null) return
+            word[n] = display; freq[n] = f; plain[n] = display; plainFreq[n] = f
+        }
+
+        /** Takes [display] out, when it's its letters' only word (one [put] in). */
+        fun remove(display: String) {
+            val n = node(display)
+            if (n < 0 || word[n] != display || apos[n] != null) return
+            word[n] = null; freq[n] = 0; plain[n] = null; plainFreq[n] = 0
+        }
+
         internal fun letter(n: Int) = ch[n].toInt()
         internal fun depth(n: Int) = depth[n]
         internal fun word(n: Int) = word[n]

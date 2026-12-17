@@ -1462,7 +1462,7 @@ class VoicebarService : InputMethodService(), Bar.Listener {
             editorSnapshot = null; lastKeyState = null; predictedFor = null; predicted = emptyList()
             updateKeys()
             // the swipe models take a moment to load: now, so the first swipe doesn't wait
-            if (Prefs.get(this).getBoolean(Prefs.SWIPE_TYPING, Prefs.DEFAULT_SWIPE_TYPING)) swipeWork.execute { swiper }
+            if (Prefs.get(this).getBoolean(Prefs.SWIPE_TYPING, Prefs.DEFAULT_SWIPE_TYPING)) { swipeWork.execute { swiper }; refreshSwipeWords() }
             // SmolLM2 fetched by itself on Wi-Fi when it isn't here yet
             swipeWork.execute { com.ryderdavid.voicebar.voice.WordModels.fetchIfDue(this) }
             // and the word model too, so the first space doesn't wait for it
@@ -2003,7 +2003,7 @@ class VoicebarService : InputMethodService(), Bar.Listener {
                             val g = guard ?: com.ryderdavid.voicebar.voice.FutoContextLm.load(this).also { guard = it }
                             g.score(before, candidates)
                         } else null
-                    val swipeWeight = if (p.bySwipe) swiper?.first?.lmAlpha ?: T.swipeNextWordWeight.v.toDouble() else T.swipeNextWordWeight.v.toDouble()
+                    val swipeWeight = if (p.bySwipe) swiper?.models?.lmAlpha ?: T.swipeNextWordWeight.v.toDouble() else T.swipeNextWordWeight.v.toDouble()
                     com.ryderdavid.voicebar.voice.NextWordCheck.choose(p, next, m::score, confirm, swipeWeight, corroborate = search)
                 } finally {
                     // The corroborating model is needed only for a proposed initial contraction.
@@ -2132,8 +2132,28 @@ class VoicebarService : InputMethodService(), Bar.Listener {
 
     private val contextWork = com.ryderdavid.voicebar.voice.LatestContextWork(swipeWork)
 
+    /**
+     * The swipe models and the dictionary's tree, built again ([lexicon]) when your dictionary changes.
+     * [built] is the dictionary's and the learned words' revisions it was built from.
+     */
+    private class Swiper(val models: com.ryderdavid.voicebar.swipe.SwipeModels, @Volatile var lexicon: com.ryderdavid.voicebar.swipe.SwipeDecoder.Lexicon, var built: Pair<Long, Long>)
+
+    /** Swiping's words learned from you: a word typed in place of a swipe's (voicebar-acvo). Touched on [swipeWork]. */
+    private val swipeLearner by lazy { com.ryderdavid.voicebar.swipe.SwipeLearner.of(this) }
+
+    private fun swipeRevisions() = Dictionary.of(this).revision to swipeLearner.revision
+
+    /** The swipe dictionary: the word lists, your dictionary, and the words swiping learned from you. */
+    private fun swipeLexicon(): com.ryderdavid.voicebar.swipe.SwipeDecoder.Lexicon {
+        val lexicon = com.ryderdavid.voicebar.swipe.SwipeDecoder.Lexicon(usageLines().asSequence())
+        Dictionary.of(this).all().forEach { lexicon.add(it.term, PERSONAL_WORD_FREQ) }
+        swipeLearner.cap = PERSONAL_WORD_FREQ
+        swipeLearner.words().forEach { lexicon.put(it.word, it.freq ?: return@forEach) }
+        return lexicon
+    }
+
     /** The models and the dictionary's tree; null when they couldn't load. Touched only on [swipeWork]. */
-    private val swiper: Pair<com.ryderdavid.voicebar.swipe.SwipeModels, com.ryderdavid.voicebar.swipe.SwipeDecoder.Lexicon>? by lazy {
+    private val swiperLoad = lazy<Swiper?> {
         val prefs = Prefs.get(this)
         // a native crash can't be caught: if the last load never finished, it took the keyboard down
         // with it, so swipe typing goes off rather than crash the keyboard every time it opens
@@ -2146,15 +2166,63 @@ class VoicebarService : InputMethodService(), Bar.Listener {
         prefs.edit().putBoolean(Prefs.SWIPE_LOADING, true).commit()
         runCatching {
             val t0 = SystemClock.uptimeMillis()
-            val lexicon = com.ryderdavid.voicebar.swipe.SwipeDecoder.Lexicon(usageLines().asSequence())
-            Dictionary.of(this).all().forEach { lexicon.add(it.term, PERSONAL_WORD_FREQ) }
+            val built = swipeRevisions()
+            val lexicon = swipeLexicon()
             NativeHeapLog.event("swipe.load.begin")
             val models = com.ryderdavid.voicebar.swipe.SwipeModels.load(this)
             NativeHeapLog.event("swipe.load.end")
             AppLog.log("swipe", "ready in ${SystemClock.uptimeMillis() - t0} ms (${lexicon.nodes} dictionary nodes)")
-            models to lexicon
+            Swiper(models, lexicon, built)
         }.onFailure { AppLog.log("swipe", "couldn't load", it) }.getOrNull()
             .also { prefs.edit().putBoolean(Prefs.SWIPE_LOADING, false).apply() }
+    }
+    private val swiper: Swiper? get() = swiperLoad.value
+
+    /**
+     * On [swipeWork]: the swipe dictionary built again if your dictionary changed or a learned word
+     * was taken out since, and learned words unused for weeks faded. Only once swiping has loaded.
+     */
+    private fun refreshSwipeWords() {
+        if (!swiperLoad.isInitialized()) return
+        swipeWork.execute {
+            val s = swiper ?: return@execute
+            val now = swipeRevisions()
+            if (now != s.built) {
+                val t0 = SystemClock.uptimeMillis()
+                s.lexicon = swipeLexicon(); s.built = now
+                AppLog.log("swipe", "dictionary built again in ${SystemClock.uptimeMillis() - t0} ms")
+            }
+            applySwipeLearned(s, swipeLearner.fade(System.currentTimeMillis()))
+        }
+    }
+
+    /** On [swipeWork]: [changes] the learner made, put into the swipe dictionary and saved. */
+    private fun applySwipeLearned(s: Swiper, changes: List<com.ryderdavid.voicebar.swipe.SwipeLearner.Change>) {
+        if (changes.isEmpty()) return
+        for (c in changes) {
+            val f = c.freq
+            if (f == null) s.lexicon.remove(c.word) else s.lexicon.put(c.word, f)
+            AppLog.log("swipe", if (f == null) "forgot a learned word (${c.word.length} letters)" else "learned word (${c.word.length} letters) now counts $f")
+        }
+        if (mayLearnTyping()) com.ryderdavid.voicebar.swipe.SwipeLearner.save(this)
+    }
+
+    /**
+     * Tells the swipe learner about a word, on [swipeWork] where the swipe dictionary lives. Nothing
+     * when swiping isn't loaded or typing isn't learned from (a private field).
+     */
+    private fun swipeLearn(event: (com.ryderdavid.voicebar.swipe.SwipeLearner, com.ryderdavid.voicebar.swipe.SwipeDecoder.Lexicon) -> List<com.ryderdavid.voicebar.swipe.SwipeLearner.Change>) {
+        if (!swiperLoad.isInitialized() || !mayLearnTyping()) return
+        swipeWork.execute {
+            val s = swiper ?: return@execute
+            applySwipeLearned(s, event(swipeLearner, s.lexicon))
+        }
+    }
+
+    /** You finished [word] after [left]: the swipe learner hears of it (a retake of a swipe's word, or not). */
+    private fun swipeFinished(word: String, left: String) {
+        val now = System.currentTimeMillis()
+        swipeLearn { l, lex -> l.finished(word, left, now, lex::freqOf) }
     }
 
     /** The word a swipe just typed, and the other words it might have been (shown over the keyboard). */
@@ -2207,7 +2275,7 @@ class VoicebarService : InputMethodService(), Bar.Listener {
             val t0 = SystemClock.uptimeMillis()
             val lm = if (useLm) wordModel() else null
             val weigh = lm?.let { m -> { cands: List<String> -> runCatching { m.score(context, cands) }.onFailure { AppLog.log("swipe", "word model failed", it) }.getOrNull() } }
-            val found = s?.let { (models, lexicon) -> runCatching { models.decode(points, keys, lexicon, SWIPE_WORDS, weigh, apostrophe) }.onFailure { AppLog.log("swipe", "decode failed", it) }.getOrNull() }
+            val found = s?.let { sw -> runCatching { sw.models.decode(points, keys, sw.lexicon, SWIPE_WORDS, weigh, apostrophe) }.onFailure { AppLog.log("swipe", "decode failed", it) }.getOrNull() }
                 .orEmpty()
             val words = found.map { it.word }
             val ms = SystemClock.uptimeMillis() - t0
@@ -2247,6 +2315,8 @@ class VoicebarService : InputMethodService(), Bar.Listener {
                     showOffer(learnedFixes.finished(word, left, t))
                     learnedFixes.made(word, left, t)
                 }
+                val wall = System.currentTimeMillis()
+                swipeLearn { l, lex -> l.finished(word, left, wall, lex::freqOf) + l.swiped(word, left, wall) }
                 val scored = found.map { cased(it.word) to it.score }.let { l -> if (l.none { it.first == word }) listOf(word to (found.firstOrNull()?.score ?: 0.0)) + l else l }
                 wordFinished(word, left, swipe = scored)
                 updateKeys()
@@ -2520,6 +2590,8 @@ class VoicebarService : InputMethodService(), Bar.Listener {
                         if (keyFix == null && fixed != null) learnedFixes.made(fixed, left, now)
                         else showOffer(learnedFixes.finished(fixed ?: word, left, now))
                     }
+                    // as typed, it may be a swipe's word retyped (autocorrect's own word waits for ⌫: [undoFix])
+                    if (fixed == null) swipeFinished(word, left)
                     val meant = fixed ?: word
                     wordFinished(meant.substringAfterLast(' '), left + meant.substringBeforeLast(' ', "").let { if (it.isEmpty()) "" else "$it " })
                 }
@@ -2556,6 +2628,7 @@ class VoicebarService : InputMethodService(), Bar.Listener {
                 if (word.isNotEmpty()) {
                     val left = before.dropLast(word.length)
                     if (mayLearnTyping()) showOffer(learnedFixes.finished(word, left, now))
+                    swipeFinished(word, left)
                     wordFinished(word, left)
                 }
                 pendingWord = null
@@ -2642,6 +2715,7 @@ class VoicebarService : InputMethodService(), Bar.Listener {
         lastFix = null
         // another of the swipe's words, or a word typed over the keyboard's own: a correction
         if (typed.isNotEmpty() && mayLearnTyping()) showOffer(learnedFixes.finished(word, left, SystemClock.uptimeMillis()))
+        if (typed.isNotEmpty()) swipeFinished(word, left)
         // the word before is weighed with this one (a swipe's word already was); a word picked isn't second-guessed
         wordFinished(word, left, check = !replacingSwipe)
         pendingWord = null
@@ -2696,6 +2770,11 @@ class VoicebarService : InputMethodService(), Bar.Listener {
         swipeAdded = swipeAdded?.takeIf { it.endsWith(word) }?.let { it.dropLast(word.length) + now }
         if (swipeAdded != null && swipeEnd >= 0) swipeEnd += now.length - word.length
         cycleRound = CycleRound(words, next)
+        // to the swipe learner, the word swapped for another of its words is a retake, and the new one a swipe
+        if (lastSwipe?.first == word) {
+            val left = state.before.dropLast(word.length); val wall = System.currentTimeMillis()
+            swipeLearn { l, lex -> l.finished(now, left, wall, lex::freqOf) + l.swiped(now, left, wall) }
+        }
         lastSwipe = now to words.filter { it != now }
         editorSnapshot = null; lastKeyState = null; editorRevision++
         AppLog.log("swipe", "cycle key: ${next + 1} of ${words.size}")
@@ -2830,6 +2909,8 @@ class VoicebarService : InputMethodService(), Bar.Listener {
         val cursor = if (state.start < 0) -1 else state.start - fixed.length - 1 + typed.length
         editorSnapshot = state.copy(before = (before.dropLast(fixed.length + 1) + typed).takeLast(LM_CONTEXT_CHARS), start = cursor, end = cursor)
         if (mayLearnTyping()) learnedFixes.forget(before.dropLast(fixed.length + 1))
+        // the word you typed, put back: maybe a swipe's word retyped (a name autocorrect didn't know)
+        swipeFinished(typed, before.dropLast(fixed.length + 1))
         // once is left as typed for now (⌫ is often just the start of deleting it); twice, kept for good
         if (lastFixCorrected && lexiconReady && mayLearnTyping() && suggester.undone(typed, fixed))
             AppLog.log("keys", "\"$typed\" put back twice after a fix: kept as typed")

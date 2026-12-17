@@ -200,6 +200,8 @@ object Prefs {
     const val LAST_MODE_KEYS = "last_mode_keys"
     /** Corrections to the keyboard's own words, learned once made twice (LearnedFixes' JSON). */
     const val LEARNED_FIXES = "learned_fixes"
+    /** Words learned from swiping: typed in place of a swipe's word (swipe.SwipeLearner). */
+    const val SWIPE_LEARNED = "swipe_learned"
     /** The seven-button bar's own key between ⋮ and Cursor: a [Bar.ExtraKey]'s pref ("space", "paste", "enter", "menu", …). */
     /** voicebar-h1rk: the docked bar's row, as laid out in settings ([BarLayout]); unset is the usual seven. */
     const val BAR_LAYOUT = "bar_layout"

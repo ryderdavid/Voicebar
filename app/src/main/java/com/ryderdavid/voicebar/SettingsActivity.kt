@@ -1072,6 +1072,7 @@ private fun DictionaryPage(onBack: () -> Unit) {
     val dict = remember { com.ryderdavid.voicebar.voice.Dictionary.of(context) }
     var version by remember { mutableIntStateOf(0) }
     val entries = remember(version) { dict.all() }
+    val swiped = remember(version) { com.ryderdavid.voicebar.swipe.SwipeLearner.of(context).words() }
     var adding by remember { mutableStateOf(false) }
     SettingsPage(stringResource(R.string.page_dictionary), onBack) {
         group(R.string.dict_words, listOf<@Composable () -> Unit>({
@@ -1099,6 +1100,22 @@ private fun DictionaryPage(onBack: () -> Unit) {
                 )
             }
         }, footnote = R.string.dict_footnote)
+        if (swiped.isNotEmpty()) group(R.string.dict_swiped, swiped.sortedBy { it.word.lowercase() }.map { w ->
+            @Composable {
+                SettingRow(
+                    w.word, stringResource(R.string.dict_swiped_row, w.freq ?: 0, 255),
+                    leading = { RowIcon(FluentIcons.TouchApp, cs.surfaceContainerHighest, cs.onSurfaceVariant) },
+                    trailing = {
+                        androidx.compose.material3.IconButton(onClick = {
+                            com.ryderdavid.voicebar.swipe.SwipeLearner.of(context).remove(w.word)
+                            com.ryderdavid.voicebar.swipe.SwipeLearner.save(context); version++
+                        }) {
+                            Icon(FluentIcons.Close, stringResource(R.string.dict_remove), tint = cs.onSurfaceVariant)
+                        }
+                    },
+                )
+            }
+        }, footnote = R.string.dict_swiped_footnote)
     }
     if (adding) {
         var term by remember { mutableStateOf("") }

@@ -54,6 +54,9 @@
     <string name="dict_learned">learned</string>
     <string name="dict_added">added by you</string>
     <string name="dict_remove">Remove</string>
+    <string name="dict_swiped">Learned from swiping</string>
+    <string name="dict_swiped_row">counts %1$d of %2$d</string>
+    <string name="dict_swiped_footnote">Words you typed in place of a swipe\'s word. Swiping offers them without taking any word away: each time you keep one it counts for more, each time you change it back it counts for less, and words you stop using fade.</string>
     <string name="dict_footnote">Kept on this phone only. Words you add, or that are misheard twice, are always fixed. Fix a word\'s capitals twice, or add it in its own capitals, and it\'s always written that way.</string>
     <string name="page_help">Help and about</string>
     <string name="page_help_summary">How to use it, try it, logs and licenses</string>
