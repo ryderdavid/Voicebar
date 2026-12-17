@@ -195,6 +195,7 @@ class LiveTyper(
                 userSelStart = newSelStart
                 userSelEnd = newSelEnd
                 draftStart = candidatesStart
+                runCatching { com.ryderdavid.voicebar.AppLog.log("dictation", "the cursor moved off the draft (to $newSelStart-$newSelEnd, draft ends $candidatesEnd)") }
                 onUserEdit()
             }
         } else if (confirmed) {
@@ -204,7 +205,10 @@ class LiveTyper(
             appendOk = false
             val wasFrozen = frozen
             frozen = true
-            if (!wasFrozen) onUserEdit()
+            if (!wasFrozen) {
+                runCatching { com.ryderdavid.voicebar.AppLog.log("dictation", "the app ended the draft (cursor $newSelStart-$newSelEnd)") }
+                onUserEdit()
+            }
         }
     }
 
