@@ -18,12 +18,12 @@ With the number row on, tapping a key in the row SHALL type its digit, and the k
 - **WHEN** the user taps 7 on the number row
 - **THEN** 7 is typed and the keyboard stays on the letters page
 
-### Requirement: Number row only on the letters page
-The number row SHALL appear only on the letters page. The ?123 and =\< pages, the cursor pad and the emoji panel MUST NOT show it.
+### Requirement: Number row only on the typing pages
+The number row SHALL appear on the letters page and, as the number-row-symbol-pages change specifies, on ?123 and =\<. The cursor pad, the emoji panel and the number pad MUST NOT show it.
 
-#### Scenario: Paging to ?123
-- **WHEN** the number row is on and the user taps ?123
-- **THEN** the ?123 page shows its usual four rows
+#### Scenario: Opening the cursor pad
+- **WHEN** the number row is on and the user opens the cursor pad
+- **THEN** the cursor pad shows no number row
 
 ### Requirement: Height with the number row
 Turning the number row on SHALL make the keyboard taller by one letter row and the gap under it, at any set keyboard height. The letter keys and the bottom row MUST keep the size they have with the row off, and Space and the page key MUST stay in the same place on every page. The keyboard height setting and the handle's grip MUST keep setting the height without the number row, and while the grip is dragged the keyboard's top edge MUST follow the finger.
