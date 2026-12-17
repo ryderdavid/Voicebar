@@ -70,30 +70,34 @@ class GeminiLiveTest {
         assertEquals("Can't reach the speech service", GeminiLiveProtocol.describe(null, null))
     }
 
-    /** A fake Live API: answers the setup, an interim on the first audio, and a final plus the turn's end at each activityEnd. */
+    /**
+     * A fake Live API: answers the setup, an interim on the first audio, and a final plus the turn's end at each activityEnd.
+     * Like the real service, it sends its JSON in binary frames (text frames went unread on the phone, 2026-12-16).
+     */
     private fun fakeServer(received: LinkedBlockingQueue<String>, words: String = "hello world", noFinal: Boolean = false) {
         server.enqueue(MockResponse().withWebSocketUpgrade(object : WebSocketListener() {
             var interim = false
+            fun WebSocket.sendJson(json: String): Boolean = send(okio.ByteString.Companion.run { json.encodeUtf8() })
             override fun onOpen(webSocket: WebSocket, response: Response) {
                 received.add("path " + server.takeRequest().path!!.substringAfter("?"))
             }
             override fun onMessage(webSocket: WebSocket, text: String) {
                 val j = JSONObject(text)
                 when {
-                    j.has("setup") -> { received.add("setup"); webSocket.send("""{"setupComplete":{}}""") }
+                    j.has("setup") -> { received.add("setup"); webSocket.sendJson("""{"setupComplete":{}}""") }
                     j.getJSONObject("realtimeInput").has("activityStart") -> received.add("start")
                     j.getJSONObject("realtimeInput").has("activityEnd") -> {
                         received.add("end")
                         // as the service does it: the final, then generation done, then the activity's end
-                        if (!noFinal) webSocket.send("""{"serverContent":{"inputTranscription":{"text":"$words"}}}""")
-                        webSocket.send("""{"serverContent":{"generationComplete":true}}""")
-                        webSocket.send("""{"serverContent":{},"voiceActivity":{"type":"ACTIVITY_END","audioOffset":"1s"}}""")
-                        webSocket.send("""{"serverContent":{"turnComplete":true}}""")
+                        if (!noFinal) webSocket.sendJson("""{"serverContent":{"inputTranscription":{"text":"$words"}}}""")
+                        webSocket.sendJson("""{"serverContent":{"generationComplete":true}}""")
+                        webSocket.sendJson("""{"serverContent":{},"voiceActivity":{"type":"ACTIVITY_END","audioOffset":"1s"}}""")
+                        webSocket.sendJson("""{"serverContent":{"turnComplete":true}}""")
                     }
                     else -> {
                         val bytes = java.util.Base64.getDecoder().decode(j.getJSONObject("realtimeInput").getJSONObject("audio").getString("data"))
                         received.add("audio ${bytes.size}")
-                        if (!interim) { interim = true; webSocket.send("""{"serverContent":{"interimInputTranscription":{"text":"hello wor"}}}""") }
+                        if (!interim) { interim = true; webSocket.sendJson("""{"serverContent":{"interimInputTranscription":{"text":"hello wor"}}}""") }
                     }
                 }
             }

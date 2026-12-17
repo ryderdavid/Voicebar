@@ -149,7 +149,12 @@ class GeminiLiveTranscriber(
                 log("Gemini socket open in ${since()} ms (HTTP ${response.code}), waiting for the setup's answer")
             }
 
-            override fun onMessage(webSocket: WebSocket, text: String) {
+            override fun onMessage(webSocket: WebSocket, text: String) = received(text)
+
+            // the Live API sends its JSON in binary frames (setupComplete, transcripts and all): read as UTF-8
+            override fun onMessage(webSocket: WebSocket, bytes: okio.ByteString) = received(bytes.utf8())
+
+            private fun received(text: String) {
                 if (!ready) log("Gemini first message in ${since()} ms: ${text.take(80).replace('\n', ' ')}")
                 handle(text)
             }
