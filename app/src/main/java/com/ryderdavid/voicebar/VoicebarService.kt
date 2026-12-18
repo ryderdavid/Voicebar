@@ -212,16 +212,18 @@ class VoicebarService : InputMethodService(), Bar.Listener {
                     // sentence you typed in this box.
                     readScreen()
                     val lead = aroundCursor?.before?.let { ScreenContext.leadIn(it) }
-                    // all the audio goes, pauses and all (cutting pauses lost words, voicebar-495c.18); the speech
-                    // test only times a commit at each pause, so the last word shows (voicebar-495c.8); the pause
-                    // button still opens a new connection
+                    // all the audio goes, pauses and all, with no commit at each pause: the old way. Cutting pauses
+                    // lost words (voicebar-495c.18), and a commit at each pause cut sentences in two ("Why did you do
+                    // that? As ASCII, ..."): ElevenLabs reads each committed piece as a sentence of its own. With the
+                    // quiet sent, it writes the last word during the pause by itself (voicebar-495c.8 came from the
+                    // cutting). The pause button still opens a new connection.
                     fun stream(useGemini: Boolean, key: String) = com.ryderdavid.voicebar.voice.CloudStream(
                         open = {
                             if (useGemini) com.ryderdavid.voicebar.voice.GeminiLiveTranscriber(key, http, vocabulary = terms, onAudio = usage::addGeminiAudio)
                             else ElevenLabsTranscriber(key, http, onAudio = usage::addAudio, keyterms = terms,
                                 context = if (lead == null) null else ({ ElevenLabsTranscriber.Context(terms, lead) }))
                         },
-                        speech = { com.ryderdavid.voicebar.voice.SileroSpeechTest(this) },
+                        speech = { null },
                         sessionLimitMs = if (useGemini) com.ryderdavid.voicebar.voice.GeminiLiveTranscriber.SESSION_LIMIT_MS else null,
                     )
                     // Parakeet downloaded: it takes over if the connection is slow, drops, or loses the last words
