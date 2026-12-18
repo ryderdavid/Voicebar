@@ -3,6 +3,8 @@ package com.ryderdavid.voicebar.voice
 /**
  * voicebar-495c.2: what a cloud recognizer (ElevenLabs, Gemini) is sent, and when it's connected.
  *
+ * - **Pauses go whole** unless [cutPauses] (off in the app since voicebar-495c.18: cutting them lost
+ *   words). The speech test still times the pause commits below. With [cutPauses]:
  * - **Only long pauses are cut short.** Speech (judged by [speech], Silero in 32 ms windows) goes on
  *   with everything after it for up to [TAIL_WINDOWS] windows (3 s): a pause of 3 s or less goes on
  *   whole, so a quiet word in it, or a soft start the detector missed, still reaches the service
@@ -30,6 +32,8 @@ class CloudStream(
     private val keepAliveSamples: Int = KEEPALIVE_EVERY_SAMPLES,
     private val sessionLimitMs: Long? = null,
     private val pauseCommitSamples: Int? = PAUSE_COMMIT_SAMPLES,
+    /** Drop the quiet of pauses over 3 s; off, every window goes and the speech test only times commits. */
+    private val cutPauses: Boolean = false,
     private val clock: () -> Long = { System.nanoTime() / 1_000_000 },
     private val log: (String) -> Unit = { com.ryderdavid.voicebar.AppLog.log("speech", it) },
 ) : Transcriber {
@@ -150,7 +154,7 @@ class CloudStream(
 
     /** One window from the spans: speech (with its lead-in and up to 3 s after it) goes; past that, only the keep-alive. */
     private fun emit(w: FloatArray, inSpan: Boolean) {
-        if (inSpan) { droppedSince = 0; sent += w.size; batch += floatsToPcm(w); return }
+        if (inSpan || !cutPauses) { droppedSince = 0; sent += w.size; batch += floatsToPcm(w); return }
         droppedSince += w.size
         if (droppedSince >= keepAliveSamples) {
             droppedSince = 0
@@ -165,7 +169,9 @@ class CloudStream(
         if (!triedTest) {
             triedTest = true
             test = runCatching(speech).onFailure { logW("cloud speech test", it) }.getOrNull()
-            spans = test?.let { SpeechSpans(it, out = ::emit, onWindow = ::judged, lead = LEAD_WINDOWS, tail = TAIL_WINDOWS) }
+            spans = test?.let { SpeechSpans(it, out = ::emit, onWindow = ::judged,
+                // not cutting: no lead-in held back, so nothing waits
+                lead = if (cutPauses) LEAD_WINDOWS else 0, tail = TAIL_WINDOWS) }
         }
         return spans
     }

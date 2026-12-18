@@ -212,15 +212,16 @@ class VoicebarService : InputMethodService(), Bar.Listener {
                     // sentence you typed in this box.
                     readScreen()
                     val lead = aroundCursor?.before?.let { ScreenContext.leadIn(it) }
-                    // all the audio goes, pauses and all, as before voicebar-495c.2 (cutting pauses lost words and
-                    // broke sessions, voicebar-495c.18); the pause button still opens a new connection
+                    // all the audio goes, pauses and all (cutting pauses lost words, voicebar-495c.18); the speech
+                    // test only times a commit at each pause, so the last word shows (voicebar-495c.8); the pause
+                    // button still opens a new connection
                     fun stream(useGemini: Boolean, key: String) = com.ryderdavid.voicebar.voice.CloudStream(
                         open = {
                             if (useGemini) com.ryderdavid.voicebar.voice.GeminiLiveTranscriber(key, http, vocabulary = terms, onAudio = usage::addGeminiAudio)
                             else ElevenLabsTranscriber(key, http, onAudio = usage::addAudio, keyterms = terms,
                                 context = if (lead == null) null else ({ ElevenLabsTranscriber.Context(terms, lead) }))
                         },
-                        speech = { null },
+                        speech = { com.ryderdavid.voicebar.voice.SileroSpeechTest(this) },
                         sessionLimitMs = if (useGemini) com.ryderdavid.voicebar.voice.GeminiLiveTranscriber.SESSION_LIMIT_MS else null,
                     )
                     // Parakeet downloaded: it takes over if the connection is slow, drops, or loses the last words

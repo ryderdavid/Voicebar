@@ -42,9 +42,24 @@ class CloudStreamTest {
         override fun onReady() { events += "ready" }
     }
 
-    private fun stream(test: SpeechTest? = bySign, keepAlive: Int = CloudStream.KEEPALIVE_EVERY_SAMPLES) =
+    private fun stream(test: SpeechTest? = bySign, keepAlive: Int = CloudStream.KEEPALIVE_EVERY_SAMPLES, cut: Boolean = true) =
         CloudStream(open = { Session("s${sessions.size + 1}").also { sessions += it } }, speech = { test }, keepAliveSamples = keepAlive,
-            log = { logs += it }).also { it.start(listener) }
+            cutPauses = cut, log = { logs += it }).also { it.start(listener) }
+
+    /** voicebar-495c.18: the app sends every window; the speech test only times a commit at each pause (voicebar-495c.8). */
+    @Test fun notCuttingSendsEverythingAndStillCommitsEachPause() {
+        val c = stream(cut = false)
+        val pause = (CloudStream.PAUSE_COMMIT_SAMPLES + w - 1) / w
+        val audio = pcm("sss" + ".".repeat(pause - 1))
+        audio.forEach(c::send)
+        assertEquals(0, sessions[0].commits, "a short gap between words: no commit")
+        pcm(".").forEach(c::send)
+        assertEquals(1, sessions[0].commits, "0.6 s of quiet: the stretch is committed")
+        pcm(".".repeat(300) + "ss" + ".".repeat(pause)).forEach(c::send)
+        assertEquals(2, sessions[0].commits, "once per pause, and again after the next speech")
+        c.finish {}
+        assertEquals((3 + pause + 300 + 2 + pause) * w * 2, sessions[0].bytes, "every window went, a long pause too")
+    }
 
     @Test fun aPauseUpToThreeSecondsGoesOnWhole() {
         val c = stream()
