@@ -310,12 +310,10 @@ class RenderVideoTest {
                     touch(MotionEvent.ACTION_DOWN, item(DockView.Act.KEYBOARD)); touch(MotionEvent.ACTION_UP, item(DockView.Act.KEYBOARD))
                     idle(30); relayout(); dock.settle()
                     fun handKey(k: PopKeys.Kind) = dock.testKeys.testHandKey(k)!!.let { PointF(it.centerX(), it.centerY() + dock.testBarTop) }
-                    // Hold comma, slide right to Menu, then select One-handed.
+                    // ?123, then ⋮ for the menu, then select One-handed.
                     val menuAt = cue("menu")
-                    gesture(menuAt, { key(",") }, listOf(menuAt + 11 to {
-                        if (dock.testKeys.testChoices(0) == null) dock.testKeys.testHoldNow(0)
-                        PointF(dock.testKeys.testChoices(0)!![1].centerX(), key(",").y)
-                    }), menuAt + 13)
+                    tap(menuAt) { key("?123") }
+                    tap(menuAt + 8) { key("menu") }
                     tap(maxOf(cue("one"), menuAt + 16)) { dock.testMenuAt(DockView.MenuItem.ONE_HAND)!! }
                     // the arrow moves the keys across; the corners spread them back out
                     tap(maxOf(cue("arrow"), cue("one") + 20)) { handKey(PopKeys.Kind.HAND_MOVE) }

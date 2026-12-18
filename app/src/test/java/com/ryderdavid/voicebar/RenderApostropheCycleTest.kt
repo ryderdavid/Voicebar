@@ -144,6 +144,22 @@ class RenderApostropheCycleTest {
         shot(keyboard().apply { autoCap = true; numberRow = true }, "16-corner-hints-capitals-number-row")
     }
 
+    /** The comma held: the D-pad, as it opens (the smiley lit), slid up to the gear, and with Cycle on the right. */
+    @Test fun commaDpad() {
+        fun held(cycle: Boolean, dy: Float = 0f, name: String) {
+            val keys = keyboard()
+            if (cycle) { keys.suggestions = listOf("well", "wall", "will"); keys.cycleReady = true }
+            val comma = keys.testKey(",")!!
+            keys.down(0, comma.centerX(), comma.centerY())
+            keys.testHoldNow(0)
+            if (dy != 0f) keys.move(0, comma.centerX(), comma.centerY() + dy)
+            shot(keys, name)
+        }
+        held(false, name = "4-comma-dpad")
+        held(false, dy = -30 * s, name = "5-comma-dpad-gear")
+        held(true, name = "6-comma-dpad-cycle")
+    }
+
     @Test fun cycleKey() {
         val keys = keyboard()
         keys.suggestions = listOf("well", "wall", "will")

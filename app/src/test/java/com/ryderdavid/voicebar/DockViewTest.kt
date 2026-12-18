@@ -123,20 +123,19 @@ class DockViewTest {
         val to = PointF(from.x, from.y + 120 * d)
         touch(MotionEvent.ACTION_DOWN, from); touch(MotionEvent.ACTION_MOVE, to); touch(MotionEvent.ACTION_UP, to); idle(20)
     }
+    /** The keyboard's menu: ⋮ on the ?123 page (the comma hold is the gear and the smiley now). */
     private fun openKeysMenu() {
-        val comma = keyMiddle(",")
-        touch(MotionEvent.ACTION_DOWN, comma)
-        idle(500)
-        val menu = dock.testKeys.testChoices(0)!![1]
-        val selected = PointF(menu.centerX(), comma.y)
-        touch(MotionEvent.ACTION_MOVE, selected)
-        touch(MotionEvent.ACTION_UP, selected)
+        val menu = keysSymbolMenuKey()
+        touch(MotionEvent.ACTION_DOWN, menu); touch(MotionEvent.ACTION_UP, menu)
         idle(20)
     }
 
+    /** ⋮, going to the ?123 page for it if the letters are up. */
     private fun keysSymbolMenuKey(): PointF {
-        val page = keyMiddle("?123")
-        touch(MotionEvent.ACTION_DOWN, page); touch(MotionEvent.ACTION_UP, page)
+        if (dock.testKeys.testKind(PopKeys.Kind.MENU) == null) {
+            val page = keyMiddle("?123")
+            touch(MotionEvent.ACTION_DOWN, page); touch(MotionEvent.ACTION_UP, page)
+        }
         return keyMiddle("menu")
     }
 
@@ -1800,7 +1799,7 @@ class DockViewTest {
         // it has the bar's row: the bar's keys give way, and its bottom row sits in that row
         assertFalse(dock.testHas(DockView.Act.KEYBOARD) || dock.testHas(DockView.Act.MIC) || dock.testHas(DockView.Act.MORE))
         assertNull(dock.testKeys.testKind(PopKeys.Kind.MENU))
-        // Comma hold opens the same menu over the keyboard.
+        // ⋮ on the ?123 page opens the same menu over the keyboard.
         openKeysMenu()
         relayout()
         assertTrue(dock.testMenu)
@@ -1939,7 +1938,7 @@ class DockViewTest {
         assertTrue(picker)
     }
 
-    @Test fun theCommaHoldMenuOpensTheSameList() {
+    @Test fun theKeyboardsMenuOpensTheSameList() {
         tap(DockView.Act.KEYBOARD)
         relayout()
         openKeysMenu()
@@ -1973,6 +1972,7 @@ class DockViewTest {
         assertEquals(DockView.MenuItem.SWITCH, dock.testMenuItems().let { it[it.indexOf(DockView.MenuItem.ONE_HAND) + 1] })
         menu(DockView.MenuItem.ONE_HAND)
         assertEquals(PopKeys.Hand.RIGHT, dock.testKeys.hand, "right-handed to begin with")
+        keyMiddle("ABC").let { touch(MotionEvent.ACTION_DOWN, it); touch(MotionEvent.ACTION_UP, it) }; relayout()
         assertTrue(dock.testKeys.testKey("q")!!.left > q0)
         assertTrue(Prefs.get(activity).getBoolean(Prefs.ONE_HAND_NARROW, false))
         assertFalse(Prefs.get(activity).getBoolean(Prefs.ONE_HAND_WIDE, false), "a wide screen keeps its own")
