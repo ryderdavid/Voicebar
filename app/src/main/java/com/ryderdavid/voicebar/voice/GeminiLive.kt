@@ -160,6 +160,8 @@ class GeminiLiveTranscriber(
             }
 
             override fun onFailure(webSocket: WebSocket, t: Throwable, response: Response?) {
+                // thrown away by us (cancel): the line dropping after that isn't a failure, and isn't logged as one
+                if (done.get() && !finishingNow()) return
                 log("Gemini failed after ${since()} ms (ready=$ready): ${response?.code ?: t.javaClass.simpleName} ${t.message.orEmpty().take(120)}")
                 if (finishingNow()) { complete(); return }
                 if (done.get()) return

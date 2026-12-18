@@ -144,6 +144,8 @@ class ElevenLabsTranscriber(
     /** When start was called, and whether the connection has opened and words have come back: for the log. */
     private val startedAt = android.os.SystemClock.uptimeMillis()
     @Volatile private var opened = false
+    /** Thrown away before it connected (the backup took over): the attempt goes on a while, only to log how long it took. */
+    @Volatile private var probing = false
     @Volatile private var heardAny = false
     /** Opening in the background (after [context]): audio waits here. */
     private var opening = false
@@ -209,6 +211,12 @@ class ElevenLabsTranscriber(
         // OkHttp queues sends made before the socket opens, so audio captured meanwhile isn't lost
         socket = client.newWebSocket(request, object : WebSocketListener() {
             override fun onOpen(webSocket: WebSocket, response: Response) {
+                if (probing) {
+                    probing = false // the cancel below fails the call: not "never connected"
+                    com.ryderdavid.voicebar.AppLog.log("speech", "ElevenLabs connected late: ${since()} ms after the tap (the backup had already taken over)")
+                    webSocket.cancel()
+                    return
+                }
                 opened = true
                 com.ryderdavid.voicebar.AppLog.log("speech", "ElevenLabs connected in ${since()} ms")
                 com.ryderdavid.voicebar.ProviderIcons.listening = com.ryderdavid.voicebar.ProviderIcons.ELEVENLABS
@@ -247,6 +255,11 @@ class ElevenLabsTranscriber(
             }
 
             override fun onFailure(webSocket: WebSocket, t: Throwable, response: Response?) {
+                if (probing) {
+                    probing = false
+                    com.ryderdavid.voicebar.AppLog.log("speech", "ElevenLabs never connected: failed ${since()} ms after the tap: ${response?.code ?: t.javaClass.simpleName} ${t.message.orEmpty().take(120)}")
+                    return
+                }
                 // closed by us already (finished, or thrown away): the line dropping after that isn't a failure
                 if (done.get()) return
                 com.ryderdavid.voicebar.AppLog.log("speech", "ElevenLabs failed after ${since()} ms (opened=$opened): ${response?.code ?: t.javaClass.simpleName}")
@@ -359,10 +372,25 @@ class ElevenLabsTranscriber(
         done.set(true)
         timer.shutdownNow()
         report()
-        socket?.cancel()
+        val s = socket
         socket = null
+        if (s != null && !opened) {
+            // not connected yet: let the attempt run up to [PROBE_MS] more, so the log says how slow it was
+            probing = true
+            Thread({
+                runCatching { Thread.sleep(PROBE_MS) }
+                if (probing) {
+                    probing = false
+                    com.ryderdavid.voicebar.AppLog.log("speech", "ElevenLabs still not connected ${since()} ms after the tap: given up")
+                    s.cancel()
+                }
+            }, "voicebar-elevenlabs-probe").apply { isDaemon = true }.start()
+        } else s?.cancel()
     }
 }
+
+/** How long a connection thrown away before it opened may go on, only to log how slow it was. */
+private const val PROBE_MS = 20_000L
 
 /** 0.35 s of 16 kHz 16-bit audio: a commit needs at least 0.3 s. */
 private const val MIN_COMMIT_BYTES = 11_200L
