@@ -66,7 +66,6 @@ class PopKeysTest {
                 swipes += Triple(points, keys, caps); swipeApostrophes += apostrophe
             }
             override fun cycle() { out += "cycle" }
-            override fun settings() { out += "settings" }
             override fun stickStart() { out += "stick:start" }
             override fun stickStep(cols: Int, lines: Int, selecting: Boolean) { out += "stick:$cols,$lines${if (selecting) ",sel" else ""}" }
             override fun stickTap() { out += "stick:tap" }
@@ -544,13 +543,13 @@ class PopKeysTest {
         assertEquals(emptyList(), out, "cancelling the hold selects nothing")
 
         slideCommaTo(1)
-        assertEquals(listOf("settings"), out, "onto the gear: settings")
+        assertEquals(listOf("menu"), out, "onto the gear: the menu")
         assertFalse(closed)
         tapKind(PopKeys.Kind.PAGE)
         tapKind(PopKeys.Kind.MENU)
         val (mx, my) = center(keys.testKind(PopKeys.Kind.MENU)!!)
         keys.down(0, mx, my); elapse(); keys.up(0, mx, my)
-        assertEquals(listOf("settings", "menu", "gboard"), out)
+        assertEquals(listOf("menu", "menu", "gboard"), out)
     }
 
     /** A short slide is enough: the way it goes picks the side, short of the bubble itself. */
@@ -558,13 +557,13 @@ class PopKeysTest {
         val (x, y) = center(keys.testKey(",")!!)
         fun slide(dx: Float, dy: Float) { keys.down(0, x, y); elapse(); keys.move(0, x + dx, y + dy); keys.up(0, x + dx, y + dy) }
         slide(4f, -30f)
-        assertEquals(listOf("settings"), out, "up, a little right of straight: the gear")
+        assertEquals(listOf("menu"), out, "up, a little right of straight: the gear")
         slide(0f, 30f)
-        assertEquals(listOf("settings"), out, "down: nothing")
+        assertEquals(listOf("menu"), out, "down: nothing")
         assertEquals(PopKeys.Page.LETTERS, keys.page)
         slide(-30f, 6f)
         assertEquals(PopKeys.Page.EMOJI, keys.page, "left: the emoji")
-        assertEquals(listOf("settings"), out, "and no comma typed")
+        assertEquals(listOf("menu"), out, "and no comma typed")
     }
 
     private fun slideCommaTo(index: Int) {
@@ -672,7 +671,7 @@ class PopKeysTest {
         slideCommaTo(2)
         slideCommaTo(2)
         slideCommaTo(1)
-        assertEquals(listOf("cycle", "cycle", "settings"), out)
+        assertEquals(listOf("cycle", "cycle", "menu"), out)
         tap(",")
         assertEquals(",", out.last(), "comma tap still types a comma")
     }

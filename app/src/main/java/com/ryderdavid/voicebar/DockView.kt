@@ -1519,7 +1519,6 @@ class DockView(context: Context, attrs: AttributeSet?) : View(context, attrs), K
         override fun gboard() { resumeAfterDrawer = false; setDrawer(Drawer.NONE); onUsed?.invoke("abc"); listener?.onSwitchToGboard() }
         override fun swipe(points: List<com.ryderdavid.voicebar.swipe.SwipeDecoder.Point>, keys: FloatArray, caps: Int, apostrophe: Boolean) { listener?.onSwipe(points, keys, caps, apostrophe) }
         override fun cycle() { listener?.onKeyCycle() }
-        override fun settings() { setDrawer(Drawer.NONE); listener?.onOpenSettings() }
         override fun cleanup() { listener?.onCleanupKey() }
         override fun keysHeight() = keysDp()
         override fun heightRange() = keysRange()

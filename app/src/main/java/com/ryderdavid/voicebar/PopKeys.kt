@@ -21,7 +21,7 @@ import kotlin.math.min
  * Voicebar's own keyboard: a full QWERTY that pops up from ABC and takes over the bar's row too,
  * so its bottom row (?123, comma, space, period, ↵) is where the thumbs already are. Pull the
  * handle down to put the bar back (hold it still instead and it's a grip that sets the keyboard's
- * height). Hold comma for a small D-pad: slide up to the gear (Settings), left to the smiley
+ * height). Hold comma for a small D-pad: slide up to the gear (the bar's menu), left to the smiley
  * (emoji), right to cycle an entered word's suggestions when there's one.
  * On the symbol pages, ⋮ opens the menu and its hold switches to Gboard.
  * While swiping, the comma is the apostrophe: a dip down to it spells the word with one ("we'll").
@@ -78,8 +78,6 @@ class PopKeys(private val host: Host) {
         fun swipe(points: List<com.ryderdavid.voicebar.swipe.SwipeDecoder.Point>, keys: FloatArray, caps: Int, apostrophe: Boolean) {}
         /** Cycle selected from the comma hold: the word just entered becomes its next suggestion. */
         fun cycle() {}
-        /** The comma hold's gear: Voicebar's settings. */
-        fun settings() {}
         /** The cleanup key (the space bar's right end after a pause, [clean]): clean up what's typed. */
         fun cleanup() {}
         /**
@@ -1663,7 +1661,7 @@ class PopKeys(private val host: Host) {
     private fun isLetterComma(k: Key?) = page == Page.LETTERS && k?.kind == Kind.CHAR && k.label == ","
 
     /**
-     * The comma hold's D-pad: each choice a bubble on its own side of the key, the gear above, the
+     * The comma hold's D-pad: each choice a bubble on its own side of the key, the gear (menu) above, the
      * smiley to the left, Cycle (when there's a word to cycle) to the right. Let go without sliding:
      * emoji, as before.
      */
@@ -1675,7 +1673,7 @@ class PopKeys(private val host: Host) {
         t.choiceRects.clear()
         for (c in choices) {
             val (ox, oy) = when (c) {
-                COMMA_SETTINGS -> cx to k.rect.top - gap - s / 2
+                COMMA_MENU -> cx to k.rect.top - gap - s / 2
                 COMMA_EMOJI -> k.rect.left - gap - s / 2 to cy
                 else -> k.rect.right + gap + s / 2 to cy
             }
@@ -1710,7 +1708,7 @@ class PopKeys(private val host: Host) {
     private fun commitHeldChoice(t: Touch, choice: String) {
         when (choice) {
             COMMA_EMOJI -> showEmojiPanel()
-            COMMA_SETTINGS -> host.settings()
+            COMMA_MENU -> t.key?.let { host.menu(RectF(it.rect)) }
             COMMA_CYCLE -> host.cycle()
             else -> { typeChar(choice); backToLetters(choice) }
         }
@@ -1720,7 +1718,7 @@ class PopKeys(private val host: Host) {
         if (k.kind != Kind.CHAR) return emptyList()
         if (isLetterComma(k)) return buildList {
             if (host.emoji() != null) add(COMMA_EMOJI)
-            add(COMMA_SETTINGS)
+            add(COMMA_MENU)
             if (cycleReady) add(COMMA_CYCLE)
         }
         val base = k.label.lowercase()
@@ -2587,7 +2585,7 @@ class PopKeys(private val host: Host) {
     private fun dpadPath(t: Touch, o: Float): Path? {
         val choices = t.choices ?: return null
         val k = t.key ?: return null
-        val gear = t.choiceRects.getOrNull(choices.indexOf(COMMA_SETTINGS)) ?: return null
+        val gear = t.choiceRects.getOrNull(choices.indexOf(COMMA_MENU)) ?: return null
         val left = t.choiceRects.getOrNull(choices.indexOf(COMMA_EMOJI))
         val right = t.choiceRects.getOrNull(choices.indexOf(COMMA_CYCLE))
         val s = gear.width()
@@ -2649,11 +2647,11 @@ class PopKeys(private val host: Host) {
     companion object {
         private val EMPTY_RECT = RectF()
         private const val COMMA_EMOJI = "Emoji"
-        private const val COMMA_SETTINGS = "Settings"
+        private const val COMMA_MENU = "Menu"
         private const val COMMA_CYCLE = "Cycle"
         /** The comma hold's D-pad: each choice's side of the key (x, y, a unit step), and its icon. */
-        private val DPAD_DIRS = mapOf(COMMA_EMOJI to (-1f to 0f), COMMA_SETTINGS to (0f to -1f), COMMA_CYCLE to (1f to 0f))
-        private val DPAD_GLYPHS = mapOf(COMMA_EMOJI to Icons.Glyph.MOOD, COMMA_SETTINGS to Icons.Glyph.SETTINGS, COMMA_CYCLE to Icons.Glyph.CYCLE)
+        private val DPAD_DIRS = mapOf(COMMA_EMOJI to (-1f to 0f), COMMA_MENU to (0f to -1f), COMMA_CYCLE to (1f to 0f))
+        private val DPAD_GLYPHS = mapOf(COMMA_EMOJI to Icons.Glyph.MOOD, COMMA_MENU to Icons.Glyph.SETTINGS, COMMA_CYCLE to Icons.Glyph.CYCLE)
         /** A D-pad bubble's size, and how far the finger slides before a side is picked. */
         private const val DPAD_DP = 52f
         private const val DPAD_DEAD_DP = 14f
