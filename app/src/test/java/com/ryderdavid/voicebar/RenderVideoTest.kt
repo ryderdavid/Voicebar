@@ -171,6 +171,7 @@ class RenderVideoTest {
             Prefs.get(activity).edit {
                 clear()
                 putString(Prefs.BAR_KEY, "paste")
+                putString(Prefs.ABC_TAP, Prefs.ABC_TAP_KEYS)
                 putString(Prefs.BAR_KEY_RIGHT, "backspace")
             }
             dock.listener = object : Bar.Listener {

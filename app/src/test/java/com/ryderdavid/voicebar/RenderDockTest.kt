@@ -33,7 +33,7 @@ class RenderDockTest {
 
     private fun renderAll(mode: String) {
         val activity = Robolectric.buildActivity(Activity::class.java).setup().get()
-        Prefs.get(activity).edit { clear() }
+        Prefs.get(activity).edit { clear(); putString(Prefs.ABC_TAP, Prefs.ABC_TAP_KEYS) }
         val dock = DockView(activity, null)
         var down = 0L
         dock.listener = object : Bar.Listener {
