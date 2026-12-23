@@ -3342,15 +3342,6 @@ class VoicebarService : InputMethodService(), Bar.Listener {
      * Show the bar even with a physical keyboard attached (Android hides on-screen keyboards then,
      * unless "Show on-screen keyboard" is on): it's one row, and voice is still a tap away.
      */
-    /** Home-screen apps (their text boxes are searches), looked up now and then: apps come and go. */
-    private var homeAppsCache: Set<String> = emptySet()
-    private var homeAppsAt = 0L
-    private fun homeApps(): Set<String> {
-        val now = SystemClock.uptimeMillis()
-        if (homeAppsAt == 0L || now - homeAppsAt > 10 * 60_000L) { homeAppsCache = AppModes.homeApps(this); homeAppsAt = now }
-        return homeAppsCache
-    }
-
     override fun onEvaluateInputViewShown(): Boolean {
         super.onEvaluateInputViewShown()
         return true
@@ -3382,20 +3373,19 @@ class VoicebarService : InputMethodService(), Bar.Listener {
         // …but not with a physical keyboard attached: you're about to type, so the bar just opens
         val config = resources.configuration
         val keyboard = HardKeyboard.attached(config)
-        // the app's own choice (Settings › Apps), or a suggestion; otherwise the mode last chosen opens
-        // again: the keyboard if you were typing (then no listening by itself)
+        // the mode last chosen opens again, whatever the app: the keyboard if you were typing (then no
+        // listening by itself)
         val prefs = Prefs.get(this)
         val instantListen = Prefs.instantListen(prefs)
-        val mode = AppModes.of(prefs, info?.packageName, info?.packageName in homeApps(), instantListen)
-        val opening = AppModes.opening(mode, instantListen,
+        val opening = FieldOpening.of(instantListen,
             prefs.getBoolean(Prefs.LAST_MODE_KEYS, false), restarting, fromGboard, keyboard, fieldTakesLiveText(info), numbers = pad != null)
         val keysFirst = opening.keys
         val skip = opening.skip
         val autoListen = skip == null
-        // an app's rule, or a box for numbers, opening the keyboard isn't a choice of mode: the next unset app still opens in the last one chosen
-        if (keysFirst) (bar as? android.view.View)?.post { if (inputShown && !dictation.dictating) bar?.openKeys(remember = mode == AppModes.Mode.USUAL && pad == null) }
+        // a box for numbers opening the pad isn't a choice of mode: the next box still opens in the last one chosen
+        if (keysFirst) (bar as? android.view.View)?.post { if (inputShown && !dictation.dictating) bar?.openKeys(remember = pad == null) }
         inputShown = true
-        AppLog.log("field", "opened ${info?.packageName} type=0x${Integer.toHexString(info?.inputType ?: 0)} restarting=$restarting mode=${mode.key}${pad?.let { " pad=" + it.name.lowercase() } ?: ""} auto=$autoListen fromGboard=$fromGboard" +
+        AppLog.log("field", "opened ${info?.packageName} type=0x${Integer.toHexString(info?.inputType ?: 0)} restarting=$restarting keys=$keysFirst${pad?.let { " pad=" + it.name.lowercase() } ?: ""} auto=$autoListen fromGboard=$fromGboard" +
             (skip?.let { " (not listening by itself: $it" + (if (keyboard) ", keyboard=${config.keyboard} hidden=${config.hardKeyboardHidden}" else "") + ")" } ?: ""))
         if (!keyboard) keyboardNoted = false
         // Parakeet takes a moment to load: start now, so it's ready when you talk
@@ -3460,8 +3450,7 @@ class VoicebarService : InputMethodService(), Bar.Listener {
         if (!tap.isRecent() || dictation.dictating) return
         val info = currentInputEditorInfo ?: return
         val prefs = Prefs.get(this)
-        val mode = AppModes.of(prefs, info.packageName, info.packageName in homeApps(), Prefs.InstantListen.TAP)
-        val opening = AppModes.opening(mode, Prefs.InstantListen.TAP, prefs.getBoolean(Prefs.LAST_MODE_KEYS, false),
+        val opening = FieldOpening.of(Prefs.InstantListen.TAP, prefs.getBoolean(Prefs.LAST_MODE_KEYS, false),
             restarting = false, fromGboard = false, keyboard = HardKeyboard.attached(resources.configuration),
             takesText = fieldTakesLiveText(info), numbers = PopKeys.padFor(info.inputType) != null, editorTapped = true)
         AppLog.log("field", "editor tapped in ${info.packageName}; " + (opening.skip ?: "starting Instant Listen"))
