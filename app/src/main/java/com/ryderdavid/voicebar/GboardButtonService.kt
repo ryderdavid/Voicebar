@@ -111,11 +111,10 @@ class GboardButtonService : AccessibilityService() {
         main.postDelayed(callback, delay)
     }
 
-    private fun stable(a: Rect, b: Rect): Boolean {
-        val tolerance = dp(1f).toInt().coerceAtLeast(1)
-        return abs(a.left - b.left) <= tolerance && abs(a.top - b.top) <= tolerance &&
-            abs(a.right - b.right) <= tolerance && abs(a.bottom - b.bottom) <= tolerance
-    }
+    private fun stable(a: Rect, b: Rect): Boolean = GboardGeometry.near(a, b, dp(1f).toInt().coerceAtLeast(1))
+
+    /** The button's position has been checked again since Gboard finished sliding in. */
+    private var placementChecked = false
 
     private fun settleMic(ime: AccessibilityWindowInfo, fromSettling: Boolean) {
         val now = SystemClock.uptimeMillis()
@@ -166,6 +165,18 @@ class GboardButtonService : AccessibilityService() {
         if (resizingDocked) { observation = null; return }
         if (micAnchored) {
             val anchoredBounds = baseline?.body ?: bounds
+            if (!placementChecked && validBounds) {
+                val spot = micKeySpot(nodes, bounds)
+                if (GboardGeometry.placedWrong(anchoredBounds, initialMicSpot, bounds, spot?.bounds, spot?.nativeMic == true, slop)) {
+                    micAnchored = false
+                    settledKeyboard = null
+                    observation = null
+                    retireMicReturn()
+                    observeLater(MIC_STABLE_MS)
+                    return
+                }
+                if (age >= MIC_CHECK_MS) placementChecked = true else observeLater(MIC_CHECK_MS - age)
+            }
             // Floating resize handles briefly claim the whole screen. Once the regular touch
             // region returns at the same position, use it for detection on the next drag.
             if (baseline?.holder != null && anchoredBounds.width() < display.width() - 2 * slop &&
@@ -173,7 +184,6 @@ class GboardButtonService : AccessibilityService() {
                 abs(touchable.width() - bounds.width()) < slop) {
                 settledKeyboard = baseline.copy(touchable = touchable)
             }
-            sampleSurface(anchoredBounds)
             initialMicSpot?.let { showSlot(it, nativeOrigin) } ?: run {
                 if (bubble == null) { showBubble(); placeBubble(anchoredBounds) }
             }
@@ -191,7 +201,9 @@ class GboardButtonService : AccessibilityService() {
         }
         val sameGeometry = old != null && stable(old.geometry.body, bounds) &&
             (!movingKeyboard || stable(old.geometry.touchable, geometry.touchable))
-        if (valid && sameGeometry && sameSpot && now - observedAt >= MIC_STABLE_MS) {
+        // no key to sit on may only mean the keys aren't listed yet: the bubble waits longer
+        val ready = placement != null || movingKeyboard || age >= MIC_BUBBLE_HOLD_MS
+        if (valid && ready && sameGeometry && sameSpot && now - observedAt >= MIC_STABLE_MS) {
             micAnchored = true
             movingKeyboard = false
             movingRegion = null
@@ -199,7 +211,8 @@ class GboardButtonService : AccessibilityService() {
             initialMicSpot = placement?.bounds?.let(::Rect)
             nativeOrigin = placement?.nativeMic == true
             settlingCallback?.let(main::removeCallbacks); settlingCallback = null
-            sampleSurface(bounds)
+            placementChecked = age >= MIC_CHECK_MS
+            if (!placementChecked) observeLater(MIC_CHECK_MS - age)
             if (placement != null) showSlot(placement.bounds, placement.nativeMic)
             else { showBubble(); placeBubble(bounds) }
             return
@@ -773,12 +786,10 @@ class GboardButtonService : AccessibilityService() {
     private fun showSlot(r: Rect, nativeMic: Boolean) {
         val v = slot
         if (v != null) {
-            v.surface = gboardSurface
             move(v, r.left, r.top, r.width(), r.height())
             return
         }
         val nv = MicSlot(this, nativeMic) { switchBack() }
-        nv.surface = gboardSurface
         if (add(nv, r.left, r.top, r.width(), r.height())) { slot = nv; nv.startEntrance() }
     }
 
@@ -1136,7 +1147,7 @@ class GboardButtonService : AccessibilityService() {
             private set
         private var animator: ValueAnimator? = null
 
-        fun show() = transition(1f, 280L)
+        fun show() = transition(1f, 180L)
         fun hide(done: () -> Unit) = transition(0f, 140L, done)
 
         fun cancel() {
@@ -1171,12 +1182,11 @@ class GboardButtonService : AccessibilityService() {
     }
 
     /**
-     * The voice-key button: Gboard's surface covering the whole key (so Gboard's own mic can't show
-     * through), with Bubble Keyboard's mic on a primary disc in the middle.
+     * The voice-key button: Voicebar's mic on a primary disc, large enough to hide Gboard's own mic.
+     * Nothing is drawn around it, so any Gboard theme (a gradient, a photo) shows up to its edge;
+     * the window still covers the whole key and takes its taps.
      */
     private class MicSlot(context: Context, private val nativeOrigin: Boolean, onTap: () -> Unit) : Pressable(context, onTap) {
-        var surface: Int? = null
-            set(v) { if (field != v) { field = v; invalidate() } }
         private val fill = Paint(Paint.ANTI_ALIAS_FLAG)
         private val reveal = Path()
         private val morph = ReturnMorph(this)
@@ -1200,13 +1210,11 @@ class GboardButtonService : AccessibilityService() {
             canvas.save()
             canvas.clipRect(0f, 0f, width.toFloat(), height.toFloat())
             if (nativeOrigin && progress < 1f) {
-                // Only the expanding circle obscures the live native control. No initial blank rectangle.
+                // Only the expanding circle obscures the live native control. No initial blank.
                 reveal.reset(); reveal.addCircle(cx, cy, hypot(cx, cy) * eased, Path.Direction.CW)
                 canvas.clipPath(reveal)
             }
             val alpha = if (nativeOrigin && !morph.leaving) 255 else (255 * eased).toInt()
-            fill.color = surface ?: pal.disc; fill.alpha = alpha
-            canvas.drawRect(0f, 0f, width.toFloat(), height.toFloat(), fill)
             val bg = pal.pressed
             fill.color = if (down) ColorUtils.blendARGB(bg, Color.BLACK, 0.15f) else bg
             fill.alpha = alpha
@@ -1216,8 +1224,7 @@ class GboardButtonService : AccessibilityService() {
                 else -> eased
             }
             val halfHeight = face * (0.55f + 0.45f * eased)
-            val corner = halfHeight * (0.68f + 0.32f * (1f - eased))
-            canvas.drawRoundRect(cx - face, cy - halfHeight, cx + face, cy + halfHeight, corner, corner, fill)
+            canvas.drawRoundRect(cx - face, cy - halfHeight, cx + face, cy + halfHeight, halfHeight, halfHeight, fill)
             // The native glyph is already covered before the replacement glyph fades in.
             val icon = ((progress - 0.35f) / 0.45f).coerceIn(0f, 1f)
             if (icon > 0f) drawMic(canvas, cx, cy, rad * 0.62f * (0.9f + 0.1f * icon),
@@ -1289,7 +1296,11 @@ class GboardButtonService : AccessibilityService() {
             val host = t.removePrefix("https://").removePrefix("http://").removePrefix("www.").substringBefore('/').substringBefore('?').substringBefore(':')
             return host.takeIf { Regex("[a-z0-9-]+(\\.[a-z0-9-]+)+").matches(it) }
         }
-        private const val MIC_HOLD_MS = 500L
+        /** Before the first look at Gboard's keys; two matching looks [MIC_STABLE_MS] apart then place the button. */
+        private const val MIC_HOLD_MS = 150L
+        private const val MIC_BUBBLE_HOLD_MS = 500L
+        /** By now Gboard has finished sliding in: the button's place is checked once more. */
+        private const val MIC_CHECK_MS = 650L
         private const val MIC_STABLE_MS = 100L
         private const val MIC_MOVE_SETTLE_MS = 350L
         private const val MIC_POLL_LIMIT_MS = 1500L

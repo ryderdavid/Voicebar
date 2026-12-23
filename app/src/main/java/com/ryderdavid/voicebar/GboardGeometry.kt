@@ -34,6 +34,22 @@ internal object GboardGeometry {
             abs(before.touchable.height() - now.touchable.height()) >= slop
     }
 
+    /**
+     * Whether a button placed early, while Gboard may still have been sliding in, is in the wrong
+     * place now. A row that only swapped its toolbar for suggestions moves an inferred spot but not
+     * the keyboard, so it doesn't count; Gboard's own mic turning up elsewhere does.
+     */
+    fun placedWrong(bodyThen: Rect, spotThen: Rect?, bodyNow: Rect, spotNow: Rect?, nativeNow: Boolean, tolerance: Int): Boolean {
+        val bodyMoved = !near(bodyThen, bodyNow, tolerance)
+        if (spotThen == null) return spotNow != null || bodyMoved
+        if (spotNow == null || near(spotThen, spotNow, tolerance)) return false
+        return nativeNow || bodyMoved
+    }
+
+    fun near(a: Rect, b: Rect, tolerance: Int): Boolean =
+        abs(a.left - b.left) <= tolerance && abs(a.top - b.top) <= tolerance &&
+            abs(a.right - b.right) <= tolerance && abs(a.bottom - b.bottom) <= tolerance
+
     private fun shifted(oldStart: Int, oldEnd: Int, newStart: Int, newEnd: Int, slop: Int): Boolean {
         val start = newStart - oldStart
         val end = newEnd - oldEnd

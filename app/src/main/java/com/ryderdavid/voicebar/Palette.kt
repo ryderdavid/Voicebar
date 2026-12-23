@@ -36,6 +36,8 @@ class Palette private constructor(
      * at a deep tone are brown and olive.
      */
     val neutralDark: Boolean = false,
+    /** 0 to 1: how far the keyboard's keys take the Solarized palette's own colors instead of a tinted blue. */
+    val solarized: Float = 0f,
 ) {
     constructor(context: Context) : this(
         disc = context.getColor(R.color.bk_surface_container),
@@ -89,6 +91,7 @@ class Palette private constructor(
             if (t < 0.5f) dark else to.dark,
             tint + (to.tint - tint) * t,
             if (t < 0.5f) neutralDark else to.neutralDark,
+            solarized + (to.solarized - solarized) * t,
         )
     }
 
@@ -108,7 +111,7 @@ class Palette private constructor(
                 val chroma = if (dark && source.neutralDark && lab.l < 50) minOf(hypot(a, b), NEUTRAL_DARK_CHROMA) else hypot(a, b)
                 return Lab.color(lab.l, chroma, atan2(b, a))
             }
-            return Palette(
+            val keys = Palette(
                 disc = source.disc, cardinal = source.cardinal, navStrip = source.navStrip,
                 discard = source.discard, onDiscard = source.onDiscard,
                 error = source.error, onError = source.onError,
@@ -127,6 +130,22 @@ class Palette private constructor(
                 dark = dark,
                 neutralDark = source.neutralDark && dark,
             )
+            if (source.solarized <= 0f) return keys
+            val s = solarizedPalette(dark, source)
+            // the surfaces and theme colors are the source's already; only the keys change
+            return keys.mix(Palette(
+                disc = source.disc, cardinal = source.cardinal, navStrip = source.navStrip,
+                discard = source.discard, onDiscard = source.onDiscard,
+                error = source.error, onError = source.onError,
+                command = source.command, onCommand = source.onCommand, outline = source.outline,
+                bloomKey = if (dark) s.bloomKey else SOL_BASE2, onBloomKey = s.onBloomKey,
+                diagonal = s.diagonal, onDiagonal = s.onDiagonal,
+                center = s.center, onCenter = s.onCenter,
+                pressed = s.pressed, onPressed = s.onPressed,
+                letters = s.pressed, onLetters = s.onPressed,
+                onCardinal = KeyContrast.inkFor(s.onBloomKey, source.disc),
+                dark = dark,
+            ), source.solarized)
         }
     
 
@@ -148,6 +167,7 @@ class Palette private constructor(
 
         fun seeded(seed: Int, theme: Palette, followApp: Boolean = false, accentSeed: Int? = null, snap: Boolean = false): Palette {
             val raw = Lab.of(seed or 0xFF000000.toInt())
+            if (snap && isSolarized(raw)) return solarizedPalette(if (followApp) raw.l < 50.0 else theme.dark, theme)
             // snap (experiment): the hue rounds to the nearest of a few pleasant ones, and the surface keeps
             // only a gentle tint of it, so a muddy or neon sample can't make a sickly keyboard
             val app = if (snap && raw.c >= MIN_CHROMA) Lab(raw.l, minOf(raw.c, SNAP_SURFACE_CHROMA), snapHue(raw.h)) else raw
@@ -220,6 +240,53 @@ class Palette private constructor(
                 dark = true,
                 tint = 1f,
                 neutralDark = neutral,
+            )
+        }
+
+        private const val SOL_BASE03 = 0xFF002B36.toInt()
+        private const val SOL_BASE02 = 0xFF073642.toInt()
+        private const val SOL_BASE2 = 0xFFEEE8D5.toInt()
+        private const val SOL_BASE3 = 0xFFFDF6E3.toInt()
+
+        /**
+         * A Solarized background, or a shade an app has mixed from one. Light: a cream of its hue
+         * (about 95°), from the lighter raised cards to base2. Dark: close to base03 or base02.
+         */
+        internal fun isSolarized(c: Lab): Boolean {
+            if (c.l >= 90.0) return (Math.toDegrees(c.h) + 360) % 360 in 84.0..104.0 && c.c in 5.5..14.0
+            if (c.l !in 11.0..25.0) return false
+            val a = c.c * cos(c.h); val b = c.c * sin(c.h)
+            return intArrayOf(SOL_BASE03, SOL_BASE02).any { val s = Lab.of(it); hypot(a - s.c * cos(s.h), b - s.c * sin(s.h)) <= 4.0 }
+        }
+
+        /**
+         * Solarized Light or Dark, with its blue as the accent (a step deeper or lighter than #268BD2,
+         * so icons on it can be read). Red for throwing away and the command purple stay [theme]'s.
+         */
+        private fun solarizedPalette(dark: Boolean, theme: Palette): Palette {
+            fun c(v: Long) = v.toInt()
+            return if (!dark) Palette(
+                disc = SOL_BASE3, navStrip = SOL_BASE3,
+                cardinal = SOL_BASE2, onCardinal = SOL_BASE02,
+                diagonal = c(0xFFDDD6C1), onDiagonal = SOL_BASE02,
+                letters = c(0xFFD3E3E4), onLetters = SOL_BASE02,
+                center = c(0xFFD3E3E4), onCenter = SOL_BASE02,
+                pressed = c(0xFF1C6CA6), onPressed = c(0xFFFFFFFF),
+                discard = theme.discard, onDiscard = theme.onDiscard, error = theme.error, onError = theme.onError,
+                bloomKey = c(0xFFFFFCF3), onBloomKey = SOL_BASE02,
+                command = theme.command, onCommand = theme.onCommand,
+                outline = c(0xFFD3CBB7), dark = false, tint = 1f, solarized = 1f,
+            ) else Palette(
+                disc = SOL_BASE03, navStrip = SOL_BASE03,
+                cardinal = SOL_BASE02, onCardinal = SOL_BASE2,
+                diagonal = c(0xFF1B4F5C), onDiagonal = SOL_BASE2,
+                letters = c(0xFF14465E), onLetters = SOL_BASE2,
+                center = c(0xFF14465E), onCenter = SOL_BASE2,
+                pressed = c(0xFF5AAEE6), onPressed = SOL_BASE03,
+                discard = theme.discard, onDiscard = theme.onDiscard, error = theme.error, onError = theme.onError,
+                bloomKey = c(0xFF0F4351), onBloomKey = SOL_BASE2,
+                command = theme.command, onCommand = theme.onCommand,
+                outline = c(0xFF2A5661), dark = true, tint = 1f, solarized = 1f,
             )
         }
 

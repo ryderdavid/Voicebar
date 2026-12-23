@@ -138,4 +138,64 @@ class PaletteTest {
         assertEquals(55.0, Math.toDegrees(Palette.snapHue(Math.toRadians(82.0))), 0.01)
         assertEquals(55.0, Math.toDegrees(Palette.snapHue(Math.toRadians(90.0))), 0.01)
     }
+
+    private val terracotta = 0xFFC8744A.toInt()
+
+    @Test fun aSolarizedLightAppRoundsToSolarizedLightNotTerracotta() {
+        // base3 and base2, then shades apps really show for them
+        for (seed in longArrayOf(0xFFFDF6E3, 0xFFEEE8D5, 0xFFFEF5E2, 0xFFFFFBEF, 0xFFF2EBD9)) {
+            val p = Palette.seeded(seed.toInt(), theme, accentSeed = terracotta, snap = true)
+            assertEquals(0xFFFDF6E3.toInt(), p.disc, String.format("#%06X", seed and 0xFFFFFF))
+            assertBlue(p.pressed)
+            readable(p)
+            val keys = Palette.keyboardPalette(p)
+            assertBlue(keys.pressed)
+            assertEquals(0xFFEEE8D5.toInt(), keys.bloomKey)
+            readable(keys)
+        }
+    }
+
+    @Test fun aSolarizedDarkAppRoundsToSolarizedDark() {
+        val night = nightTheme()
+        for (seed in longArrayOf(0xFF002B36, 0xFF073642, 0xFF012B36)) {
+            val p = Palette.seeded(seed.toInt(), night, accentSeed = terracotta, snap = true)
+            assertEquals(0xFF002B36.toInt(), p.disc)
+            assertTrue(p.dark)
+            assertBlue(p.pressed)
+            readable(p)
+            readable(Palette.keyboardPalette(p))
+        }
+    }
+
+    @Test fun solarizedKeepsTheSystemsModeUnlessFollowingTheApp() {
+        val base03 = 0xFF002B36.toInt()
+        assertEquals(0xFFFDF6E3.toInt(), Palette.seeded(base03, theme, snap = true).disc)
+        assertEquals(base03, Palette.seeded(base03, theme, followApp = true, snap = true).disc)
+    }
+
+    @Test fun otherBackgroundsAreNotSolarized() {
+        // white, Material's surfaces, warm grays, a yellow-green, and common dark blues
+        for (c in longArrayOf(0xFFFFFFFF, 0xFFFFFBFE, 0xFFFAF9F5, 0xFFF0EEE6, 0xFFFFF8F0, 0xFFEEEED8, 0xFFE2ECE4,
+                0xFF000000, 0xFF0D1117, 0xFF1E293B, 0xFF0F172A, 0xFF17212B, 0xFF1F2C34, 0xFF111B21, 0xFF103A20))
+            assertFalse(Palette.isSolarized(Palette.Lab.of(c.toInt())), String.format("#%06X", c and 0xFFFFFF))
+        // and with rounding off, the app's own color stays
+        assertEquals(0xFFEEE8D5.toInt(), Palette.seeded(0xFFEEE8D5.toInt(), theme).disc)
+    }
+
+    @Test fun theFadeIntoSolarizedDoesNotJump() {
+        val from = Palette.seeded(0xFFE2ECE4.toInt(), theme)
+        val to = Palette.seeded(0xFFFDF6E3.toInt(), theme, snap = true)
+        var last = Palette.keyboardPalette(from).bloomKey
+        for (i in 1..20) {
+            val now = Palette.keyboardPalette(from.mix(to, i / 20f)).bloomKey
+            assertTrue(kotlin.math.abs(lightness(now) - lightness(last)) < 3, "step $i")
+            last = now
+        }
+        assertEquals(Palette.keyboardPalette(to).bloomKey, last)
+    }
+
+    private fun assertBlue(c: Int) {
+        val deg = (Math.toDegrees(Palette.Lab.of(c).h) + 360) % 360
+        assertTrue(deg in 235.0..285.0, "blue, not hue $deg")
+    }
 }
