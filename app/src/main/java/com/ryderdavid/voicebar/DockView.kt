@@ -412,7 +412,7 @@ class DockView(context: Context, attrs: AttributeSet?) : View(context, attrs), K
         startTalk()
     }
 
-    /** The keyboard up, as when ABC is tapped (not while talking). */
+    /** The keyboard up, as when it's opened from ABC (not while talking). */
     override fun openKeys(remember: Boolean) {
         if (talking || preview) return
         resetting = !remember
@@ -1486,8 +1486,8 @@ class DockView(context: Context, attrs: AttributeSet?) : View(context, attrs), K
     }
     // ---------------------------------------------------------------- Voicebar's keyboard
 
-    /** A tap on ABC opens Gboard instead (and a hold, Voicebar's keyboard). */
-    private var abcTapGboard = false
+    /** A tap on ABC opens Gboard (and a hold, Voicebar's keyboard), rather than the other way round. */
+    private var abcTapGboard = true
 
     private val keys: PopKeys = PopKeys(object : PopKeys.Host {
         override fun dp(v: Float) = this@DockView.dp(v)

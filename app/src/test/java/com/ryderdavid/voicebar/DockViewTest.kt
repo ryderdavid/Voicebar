@@ -52,8 +52,9 @@ class DockViewTest {
 
     @Before fun setUp() {
         activity = Robolectric.buildActivity(Activity::class.java).setup().get()
+        // a tap on ABC opens Voicebar's keyboard here, as most of these tests are about it; the default is Gboard
         // the shortcut row (voicebar-55y) moves the handle up; its own tests are in QuickBarTest
-        Prefs.get(activity).edit { clear(); putBoolean(Prefs.QUICK_ROW, false) }
+        Prefs.get(activity).edit { clear(); putBoolean(Prefs.QUICK_ROW, false); putString(Prefs.ABC_TAP, Prefs.ABC_TAP_KEYS) }
         dock = DockView(activity, null)
         dock.testSetBottomInset(0)
         dock.listener = object : Bar.Listener {
@@ -657,7 +658,7 @@ class DockViewTest {
         pullKeysDown()
         relayout()
         assertFalse(dock.testTalking, "no listening to resume")
-        // the same for Gboard (a hold, by default)
+        // the same for Gboard (a hold, with this setting)
         tap(DockView.Act.MIC)
         relayout()
         touch(MotionEvent.ACTION_DOWN, at(DockView.Act.KEYBOARD)); idle(500); touch(MotionEvent.ACTION_UP, at(DockView.Act.KEYBOARD)); idle(20)
@@ -1838,12 +1839,13 @@ class DockViewTest {
         assertEquals(DockView.Drawer.NONE, dock.drawer)
     }
 
-    @Test fun withTheSettingSwappedATapIsGboardAndAHoldIsOurKeyboard() {
-        Prefs.get(activity).edit().putString(Prefs.ABC_TAP, Prefs.ABC_TAP_GBOARD).commit()
+    @Test fun byDefaultATapIsGboardAndAHoldIsOurKeyboard() {
+        Prefs.get(activity).edit().remove(Prefs.ABC_TAP).commit()
         dock.reloadSettings()
         relayout()
         tap(DockView.Act.KEYBOARD)
         assertEquals(1, toGboard)
+        assertEquals(DockView.Drawer.NONE, dock.drawer)
         val abc = at(DockView.Act.KEYBOARD)
         touch(MotionEvent.ACTION_DOWN, abc); idle(500); touch(MotionEvent.ACTION_UP, abc); idle(20)
         relayout()

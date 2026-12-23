@@ -25,7 +25,7 @@ class LastModeTest {
     @Test fun theKeyboardIsRememberedUntilItsPutAwayByChoice() {
         val activity = Robolectric.buildActivity(Activity::class.java).setup().get()
         val prefs = Prefs.get(activity)
-        prefs.edit { clear() }
+        prefs.edit { clear(); putString(Prefs.ABC_TAP, Prefs.ABC_TAP_KEYS) }
         val dock = DockView(activity, null)
         dock.listener = object : Bar.Listener {
             override fun onKey(key: Bar.Key, repeat: Boolean) {}

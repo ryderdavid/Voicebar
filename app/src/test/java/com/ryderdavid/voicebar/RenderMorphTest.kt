@@ -51,7 +51,7 @@ class RenderMorphTest {
     private fun render(mode: String) {
         val out = File("build/previews/morph").apply { mkdirs() }
         val activity = Robolectric.buildActivity(Activity::class.java).setup().get()
-        Prefs.get(activity).edit { clear() }
+        Prefs.get(activity).edit { clear(); putString(Prefs.ABC_TAP, Prefs.ABC_TAP_KEYS) }
         val dock = DockView(activity, null)
         dock.listener = object : Bar.Listener {
             override fun onKey(key: Bar.Key, repeat: Boolean) {}
