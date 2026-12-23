@@ -109,6 +109,7 @@ This repository opts in to committing and pushing. It overrides the Conservative
 
 - **Commit freely:** agents commit finished, tested work on their own, without asking. Write a clear message naming the bead ids. A session working alongside another session's uncommitted changes may commit them too, once the tests pass on the combined tree, and should say so in the message.
 - **Push freely:** agents `git push` finished, tested commits on their own, without asking. The repository is public, so check the outgoing commits for keys and private data first. Never force-push or delete a remote branch without asking.
+- **No reports or personal text:** test reports, evaluations and anything taken from the user's real dictations, messages or saved recordings never go into git, including quotes in specs, tests, beads and commit messages. Reports go in the Obsidian wiki under `projects/Voicebar/Reports/`; put only the conclusion in the bead.
 - **Ask first:** tags, GitHub releases and `bd dolt push` (Dolt remote sync) still need the user's yes each time.
 - A current "do not commit" or "do not push" from the user still wins.
 

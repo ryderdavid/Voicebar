@@ -2,7 +2,7 @@
 
 ## Why
 
-The settings review (docs/settings-review.md) found two overloaded pages (Bar and Gboard: seven screens; Voice typing: six), a dozen settings nobody changes, five-to-seven-line summaries, mixed control styles, and dead code. Ryder asked for all of it to be fixed. Bead: voicebar-cjht.
+A settings review (2026-12-07) found two overloaded pages (Bar and Gboard: seven screens; Voice typing: six), a dozen settings nobody changes, five-to-seven-line summaries, mixed control styles, and dead code. Ryder asked for all of it to be fixed. Bead: voicebar-cjht.
 
 ## What Changes
 

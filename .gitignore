@@ -17,3 +17,9 @@ local.properties
 # Local release APKs and Codex attachments
 releases/
 .codex-attachments/
+
+# Reports and test results live in the private wiki, never in this public repo
+reports/
+*-report.md
+*-comparison.md
+*-review.md
