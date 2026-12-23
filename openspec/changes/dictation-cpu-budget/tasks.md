@@ -48,7 +48,7 @@ Each keeps the behaviour of its switch being off; its stored setting is forgotte
 
 ## 9. Gemini vs ElevenLabs (voicebar-495c.5, .6)
 
-- [x] 9.1 80 corpus recordings through both, at real time, as the app sends them; report in `engine-comparison.md`
+- [x] 9.1 80 corpus recordings through both, at real time, as the app sends them; report kept outside the repo
 - [x] 9.2 Recommendation: Gemini about as accurate, fewer stray words from other voices; VoxLock a noisy-place switch with Gemini, Automatic with ElevenLabs; Gemini as default only after the "high demand" refusals prove rare
 - [x] 9.3 SMART mode can't replace cleanup: drops words, rewrites the whole session each turn
 
