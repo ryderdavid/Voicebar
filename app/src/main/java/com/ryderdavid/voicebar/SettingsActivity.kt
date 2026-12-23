@@ -134,7 +134,7 @@ class SettingsActivity : ComponentActivity() {
 }
 
 enum class Page {
-    HOME, BAR, TYPING, GBOARD, VOICE, EXPERIMENTS, APPS, CLEANUP, KEYS, DICTIONARY, HELP, TRY, VOICEPRINT, LOGS, NOTICES, COST_TRACKING, EXTENSIONS, EXTENSION, TUNING;
+    HOME, BAR, TYPING, GBOARD, VOICE, EXPERIMENTS, CLEANUP, KEYS, DICTIONARY, HELP, TRY, VOICEPRINT, LOGS, NOTICES, COST_TRACKING, EXTENSIONS, EXTENSION, TUNING;
 
     /** Where back goes: the page this one is opened from. */
     val parent: Page get() = when (this) {
@@ -187,7 +187,6 @@ fun SettingsApp(setup: SettingsActivity.Setup, refresh: () -> Unit, start: Page 
             Page.VOICE -> VoicePage(setup, refresh, back, openKeys = { page = Page.KEYS }) { page = Page.VOICEPRINT }
             Page.EXPERIMENTS -> ExperimentsPage(back)
             Page.TUNING -> TuningPage(back)
-            Page.APPS -> AppsPage(back)
             Page.VOICEPRINT -> VoiceprintPage { page = Page.VOICE }
             Page.CLEANUP -> CleanupPage(back, openKeys = { page = Page.KEYS }) { page = Page.LOGS }
             Page.KEYS -> KeysPage(back)
@@ -268,7 +267,6 @@ private fun HomePage(setup: SettingsActivity.Setup, open: (Page) -> Unit) {
         group(rows = listOf(
             { NavRow(stringResource(R.string.page_voice), voiceSummary, FluentIcons.Mic, cs.tertiaryContainer, cs.onTertiaryContainer) { open(Page.VOICE) } },
             { NavRow(stringResource(R.string.page_cleanup), cleanupSummary(context), FluentIcons.AutoAwesome, cs.tertiaryContainer, cs.onTertiaryContainer) { open(Page.CLEANUP) } },
-            { NavRow(stringResource(R.string.page_apps), stringResource(R.string.page_apps_summary), FluentIcons.Apps, cs.tertiaryContainer, cs.onTertiaryContainer) { open(Page.APPS) } },
             { NavRow(stringResource(R.string.page_tuning), stringResource(R.string.home_tuning_summary), FluentIcons.AutoFixHigh, cs.tertiaryContainer, cs.onTertiaryContainer) { open(Page.TUNING) } },
         ))
         group(rows = listOf(

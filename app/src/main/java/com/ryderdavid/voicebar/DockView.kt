@@ -420,7 +420,7 @@ class DockView(context: Context, attrs: AttributeSet?) : View(context, attrs), K
         try { setDrawer(Drawer.KEYS) } finally { resetting = false; instant = false }
     }
 
-    /** True while [reset] closes the keyboard (leaving the field), or an app's rule opens it: not a choice of mode. */
+    /** True while [reset] closes the keyboard (leaving the field), or a box for numbers opens it: not a choice of mode. */
     private var resetting = false
 
 
