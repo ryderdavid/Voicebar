@@ -10,7 +10,7 @@
 
 - `PopKeys.numberRowShown` becomes true on LETTERS, NUMBERS and SYMBOLS whenever `numberRow` is on. `layout()` already sizes a first row at `NUMBER_ROW_HEIGHT` and the rest at letter height when it is true, so no geometry changes are needed.
 - =\< with the row on: `NUMBER_ROW` then its three existing rows.
-- ?123 with the row on: its own 1–0 row *is* the number row, so a duplicate would waste a row. The q–p row gets `%^~|=[]{}\` (ten keys, the same count as q–p), chosen as the most-typed marks otherwise only on =\< (% for prices, = ^ for maths, brackets and braces, | ~ \ for code and paths). The @#$… and *"'… rows stay, landing under a–l and z–m where the same marks are the letters' holds.
+- ?123 with the row on: its own 1–0 row *is* the number row, so a duplicate would waste a row. The q–p row gets `%=<>[]{}|\` (ten keys, the same count as q–p), chosen as the most-typed marks otherwise only on =\< (% for prices, = < > for maths, brackets and braces, | \ for code and paths). The @#$… and *"'… rows stay, landing under a–l and z–m where the same marks are the letters' holds.
 - The number row's keys on the symbol pages are plain digit keys (`chars(NUMBER_ROW)`), so the existing `DIGIT_HOLDS` apply and a tap keeps the symbol page up, as ?123's digits already did.
 - The number pad (PAD), cursor pad and emoji panel are untouched.
 

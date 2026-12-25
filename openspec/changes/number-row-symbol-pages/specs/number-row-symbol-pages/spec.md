@@ -19,8 +19,8 @@ With the number row on, every row of keys above the bottom row on ?123 and =\< S
 - **THEN** the digits, and each symbol row, are the height of the number row and the letter rows they replace, and Space does not move
 
 ### Requirement: ?123 with the number row
-With the number row on, ?123 SHALL NOT repeat its digits: its rows from the top MUST be the number row; % ^ ~ | = [ ] { } \; @ # $ _ & - + ( ) /; then =\< * " ' : ; ! ? ⌫.
+With the number row on, ?123 SHALL NOT repeat its digits: its rows from the top MUST be the number row; % = < > [ ] { } | \; @ # $ _ & - + ( ) /; then =\< * " ' : ; ! ? ⌫.
 
 #### Scenario: ?123's rows
 - **WHEN** the number row is on and the user opens ?123
-- **THEN** the rows read 1234567890, %^~|=[]{}\, @#$_&-+()/, *"':;!? and the bottom row, and tapping % types %
+- **THEN** the rows read 1234567890, %=<>[]{}|\, @#$_&-+()/, *"':;!? and the bottom row, and tapping % types %
