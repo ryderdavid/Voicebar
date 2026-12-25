@@ -21,6 +21,16 @@ class ChatAppsTest {
         assertTrue(ChatApps.isChat("com.example.app", multi, EditorInfo.IME_ACTION_SEND))
     }
 
+    @Test fun aiAppsAreMessageBoxesButNotMessaging() {
+        fun box(pkg: String) = EditorInfo().apply { packageName = pkg; inputType = multi; imeOptions = EditorInfo.IME_ACTION_SEND }
+        for (pkg in listOf("com.anthropic.claude", "com.openai.chatgpt", "app.pi", "com.ryderdavid.hermes_you.compose.dev", "com.t3tools.t3code")) {
+            assertFalse(ChatApps.isMessaging(box(pkg)), pkg)
+            assertTrue(ChatApps.isChat(box(pkg)), "$pkg is still a chat to the auto-listen guard")
+        }
+        for (pkg in listOf("com.whatsapp", "com.example.app", "app.pizza")) assertTrue(ChatApps.isMessaging(box(pkg)), pkg)
+        assertFalse(ChatApps.isMessaging(null))
+    }
+
     @Test fun everythingElseIsNot() {
         assertFalse(ChatApps.isChat("com.google.android.gm", multi, 0)) // Gmail body
         assertFalse(ChatApps.isChat("com.google.android.gm", text or InputType.TYPE_TEXT_VARIATION_EMAIL_SUBJECT, 0))

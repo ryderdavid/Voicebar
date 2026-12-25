@@ -411,7 +411,7 @@ class VoicebarService : InputMethodService(), Bar.Listener {
 
     /** Millennial mode, for this field: everywhere, or where it's checked (search boxes, chats). */
     private val millennial get() = Prefs.millennial(this).let { m ->
-        m.everywhere || (m.chats && ChatApps.isChat(currentInputEditorInfo)) || (m.search && ChatApps.isSearch(currentInputEditorInfo))
+        m.everywhere || (m.chats && ChatApps.isMessaging(currentInputEditorInfo)) || (m.search && ChatApps.isSearch(currentInputEditorInfo))
     }
 
     // ---------------------------------------------------------------- learning from hand corrections

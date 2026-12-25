@@ -28,7 +28,7 @@
     <string name="millennial_search">In search boxes</string>
     <string name="millennial_search_summary">Search fields and address bars, where a final period becomes part of what you search for.</string>
     <string name="millennial_chats">In messaging apps</string>
-    <string name="millennial_chats_summary">Messages, WhatsApp, Signal, Slack, and any box whose Enter key sends.</string>
+    <string name="millennial_chats_summary">Messages, WhatsApp, Signal, Slack, and any box whose Enter key sends. Not AI apps like Claude or ChatGPT.</string>
     <string name="millennial_everywhere">Everywhere</string>
     <string name="millennial_everywhere_summary">No final period in any field. Covers the two above.</string>
     <string name="group_commands">Voice bar commands</string>

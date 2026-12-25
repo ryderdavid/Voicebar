@@ -40,6 +40,38 @@ object ChatApps {
         "chat.simplex.app",
     )
 
+    /** AI chat and coding-agent apps, by package name: a message box, but nobody there to read a period as cold. */
+    private val AI_PACKAGES = setOf(
+        "com.anthropic.claude", "com.anthropic.aibo",
+        "com.openai.chatgpt",
+        "com.google.android.apps.bard",        // Gemini
+        "com.google.android.apps.labs.language.tailwind", // NotebookLM
+        "com.google.android.apps.antigravity",
+        "com.microsoft.copilot",
+        "ai.x.grok",
+        "ai.perplexity.app.android",
+        "ai.mistral.chat",
+        "com.deepseek.chat",
+        "com.poe.android",
+        "ai.character.app",
+        "ai.qwenlm.chat.android",
+        "com.moonshot.kimichat",
+        "com.facebook.stella",                 // Meta AI
+        "ai.openclaw.app",
+        "ai.opencode.mobilecode",
+        "app.pi", "pi.mac", "com.ryderdavid.pimaterial", "com.jotapeveloper.piremote", "in.opensec.pibolt",
+        "com.agentsroom.dev.ia", "com.omppulse.app", "com.sesori.app",
+        "dev.herdr.app", "dev.orca.app", "sh.paseo",
+    )
+    /** AI apps with several builds side by side. */
+    private val AI_PREFIXES = listOf("com.ryderdavid.hermes_you", "com.ryderdavid.t3expressive", "com.ryderdavid.nacre", "com.t3tools.t3code")
+
+    fun isAi(packageName: String?): Boolean =
+        packageName != null && (packageName in AI_PACKAGES || AI_PREFIXES.any { packageName == it || packageName.startsWith("$it.") })
+
+    /** A chat with people, for millennial mode: a message box anywhere but in an AI app. */
+    fun isMessaging(info: EditorInfo?): Boolean = isChat(info) && !isAi(info?.packageName)
+
     /**
      * A search box: its Enter key searches, or it's an address bar or a list filter, or its hint
      * says "Search". A final period there becomes part of what's searched for.
