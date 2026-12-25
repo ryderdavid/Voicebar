@@ -27,8 +27,8 @@ object Secrets {
 
     /** Optional: cleanup with Gemini 3.5 Flash-Lite (Google AI Studio key). */
     const val GEMINI = "gemini_api_key"
-    /** Optional, opt-in: AssemblyAI Dictation finishes dictations from their recording (voicebar-6z8). */
-    const val ASSEMBLYAI = "assemblyai_api_key"
+    /** voicebar-495c.1: Finish with AssemblyAI was removed; its key is forgotten once ([com.ryderdavid.voicebar.Prefs.retireSettings]). */
+    const val RETIRED_ASSEMBLYAI = "assemblyai_api_key"
 
     private const val KEY_ALIAS = "voicebar_secrets"
     private const val PREFIX = "secret_"

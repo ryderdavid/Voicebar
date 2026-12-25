@@ -245,7 +245,7 @@ private fun HomePage(setup: SettingsActivity.Setup, open: (Page) -> Unit) {
             val text = context.contentResolver.openInputStream(uri)!!.use { it.readBytes().toString(Charsets.UTF_8) }
             val s = Backup.import(context, text)
             Prefs.get(context).edit().putBoolean(Migration.IMPORTED, true).apply()
-            resources.getString(R.string.backup_imported, s.words, resources.getString(if (s.voiceprint) R.string.backup_with_voiceprint else R.string.backup_no_voiceprint))
+            resources.getString(R.string.backup_imported, s.words, resources.getString(if (s.voiceSample) R.string.backup_with_voiceprint else R.string.backup_no_voiceprint))
         }.getOrElse { it.message ?: resources.getString(R.string.backup_import_failed) }
         Toast.makeText(context, msg, Toast.LENGTH_LONG).show()
     }
@@ -713,11 +713,7 @@ private fun VoicePage(setup: SettingsActivity.Setup, refresh: () -> Unit, onBack
     val (live, setLive) = boolPref(Prefs.VOICE_LIVE, Prefs.DEFAULT_VOICE_LIVE)
     val prefs = remember { Prefs.get(context) }
     var instantListen by remember(prefs) { mutableStateOf(Prefs.instantListen(prefs)) }
-    val (chatCare, setChatCare) = boolPref(Prefs.CHAT_CARE, Prefs.DEFAULT_CHAT_CARE)
     val (cleanup, _) = boolPref(Prefs.CLEANUP, Prefs.DEFAULT_CLEANUP)
-    val (assembly, setAssembly) = boolPref(Prefs.ASSEMBLYAI_DICTATION, Prefs.DEFAULT_ASSEMBLYAI_DICTATION)
-    val (sendHold, setSendHold) = boolPref(Prefs.SEND_HOLD, Prefs.DEFAULT_SEND_HOLD)
-    val (sendCheck, setSendCheck) = boolPref(Prefs.SEND_CHECK, Prefs.DEFAULT_SEND_CHECK)
     var commandsOpen by rememberSaveable { mutableStateOf(false) }
     val (commands, setCommands) = boolPref(Prefs.VOICE_COMMANDS, Prefs.DEFAULT_VOICE_COMMANDS)
     val (silence, setSilence) = intPref(Prefs.SILENCE_TIMEOUT, Prefs.DEFAULT_SILENCE_TIMEOUT, Prefs.SILENCE_TIMEOUT_RANGE)
@@ -733,7 +729,6 @@ private fun VoicePage(setup: SettingsActivity.Setup, refresh: () -> Unit, onBack
     val hasEleven = Secrets.has(context, Secrets.ELEVENLABS)
     val engineRows = EngineRows()
     val voiceprintRows = VoiceprintRows(openVoiceprint)
-    val hasAssembly = Secrets.has(context, Secrets.ASSEMBLYAI)
 
     SettingsPage(stringResource(R.string.page_voice), onBack) {
         group(rows = listOf({
@@ -749,33 +744,13 @@ private fun VoicePage(setup: SettingsActivity.Setup, refresh: () -> Unit, onBack
         }))
         group(R.string.group_engine, engineRows + listOf<@Composable () -> Unit>(
             { KeysLinkRow(stringResource(if (hasEleven) R.string.keys_link_eleven_saved else R.string.keys_link_eleven_missing), openKeys) },
-            {
-                // opt-in only: the summary says plainly that the audio leaves the phone
-                SwitchRow(
-                    stringResource(R.string.assemblyai_dictation),
-                    stringResource(if (hasAssembly) R.string.assemblyai_dictation_summary else R.string.assemblyai_needs_key),
-                    assembly && hasAssembly, enabled = cleanup && hasAssembly, onChange = setAssembly,
-                )
-            },
         ))
         group(R.string.group_listening, listOf<@Composable () -> Unit>(
             { InstantListenRow(instantListen) { mode -> Prefs.setInstantListen(prefs, mode); instantListen = mode } },
-            { SwitchRow(stringResource(R.string.chat_care), stringResource(R.string.chat_care_summary), chatCare, enabled = instantListen != Prefs.InstantListen.OFF, onChange = setChatCare) },
             { SwitchRow(stringResource(R.string.voice_live), stringResource(R.string.voice_live_summary), live, onChange = setLive) },
             { SliderRow(stringResource(R.string.silence_timeout), stringResource(R.string.silence_timeout_summary), silence, Prefs.SILENCE_TIMEOUT_RANGE, { "$it s" }, onCommit = setSilence) },
         ))
         group(R.string.group_voiceprint, voiceprintRows)
-        group(R.string.send_finder_group, listOf<@Composable () -> Unit>(
-            { SwitchRow(stringResource(R.string.send_hold), stringResource(if (sendHold) R.string.send_hold_on else R.string.send_hold_off), sendHold, onChange = setSendHold) },
-            {
-                val running = CleanupModels.resolve(context)?.id
-                SwitchRow(
-                    stringResource(R.string.send_check),
-                    if (running == null) stringResource(R.string.send_finder_needs_key) else stringResource(R.string.send_check_summary, CleanupModels.label(context, running)),
-                    sendCheck && running != null, enabled = running != null, onChange = setSendCheck,
-                )
-            },
-        ))
         group(R.string.group_commands, listOf(
             { SwitchRow(stringResource(R.string.voice_commands), stringResource(R.string.voice_commands_summary), commands, onChange = setCommands) },
             {
@@ -952,7 +927,7 @@ private fun ModelDropdownRow(current: String, enabled: Boolean, onPick: (String)
 }
 
 /** The API keys the app uses, in one place (voicebar-aat). */
-private val KEYS = listOf(Secrets.ANTHROPIC, Secrets.OPENAI, Secrets.GEMINI, Secrets.OPENROUTER, Secrets.ELEVENLABS, Secrets.ASSEMBLYAI)
+private val KEYS = listOf(Secrets.ANTHROPIC, Secrets.OPENAI, Secrets.GEMINI, Secrets.OPENROUTER, Secrets.ELEVENLABS)
 
 /** A saved key as the keys page shows it: hidden but for its last six characters, to tell keys apart. */
 internal fun maskedKey(key: String): String {
@@ -990,16 +965,14 @@ private fun KeysPage(onBack: () -> Unit) {
         Secrets.OPENAI -> R.string.keys_openai
         Secrets.GEMINI -> R.string.keys_gemini
         Secrets.OPENROUTER -> R.string.keys_openrouter
-        Secrets.ELEVENLABS -> R.string.keys_elevenlabs
-        else -> R.string.keys_assemblyai
+        else -> R.string.keys_elevenlabs
     }
     fun uses(name: String) = when (name) {
         Secrets.ANTHROPIC -> R.string.keys_anthropic_uses
         Secrets.OPENAI -> R.string.keys_openai_uses
         Secrets.GEMINI -> R.string.keys_gemini_uses
         Secrets.OPENROUTER -> R.string.keys_openrouter_uses
-        Secrets.ELEVENLABS -> R.string.keys_elevenlabs_uses
-        else -> R.string.keys_assemblyai_uses
+        else -> R.string.keys_elevenlabs_uses
     }
     SettingsPage(stringResource(R.string.page_keys), onBack) {
         group(null, KEYS.map { name ->
@@ -1026,7 +999,6 @@ private fun KeysPage(onBack: () -> Unit) {
                 Secrets.OPENAI -> R.string.voice_openai_help
                 Secrets.GEMINI -> R.string.voice_gemini_help
                 Secrets.OPENROUTER -> R.string.voice_openrouter_help
-                Secrets.ASSEMBLYAI -> R.string.voice_assemblyai_help
                 else -> R.string.voice_anthropic_help
             }),
             has = Secrets.has(context, name),
@@ -1098,6 +1070,7 @@ private fun DictionaryPage(onBack: () -> Unit) {
     val dict = remember { com.ryderdavid.voicebar.voice.Dictionary.of(context) }
     var version by remember { mutableIntStateOf(0) }
     val entries = remember(version) { dict.all() }
+    val swiped = remember(version) { com.ryderdavid.voicebar.swipe.SwipeLearner.of(context).words() }
     var adding by remember { mutableStateOf(false) }
     SettingsPage(stringResource(R.string.page_dictionary), onBack) {
         group(R.string.dict_words, listOf<@Composable () -> Unit>({
@@ -1125,6 +1098,22 @@ private fun DictionaryPage(onBack: () -> Unit) {
                 )
             }
         }, footnote = R.string.dict_footnote)
+        if (swiped.isNotEmpty()) group(R.string.dict_swiped, swiped.sortedBy { it.word.lowercase() }.map { w ->
+            @Composable {
+                SettingRow(
+                    w.word, stringResource(R.string.dict_swiped_row, w.freq ?: 0, 255),
+                    leading = { RowIcon(FluentIcons.TouchApp, cs.surfaceContainerHighest, cs.onSurfaceVariant) },
+                    trailing = {
+                        androidx.compose.material3.IconButton(onClick = {
+                            com.ryderdavid.voicebar.swipe.SwipeLearner.of(context).remove(w.word)
+                            com.ryderdavid.voicebar.swipe.SwipeLearner.save(context); version++
+                        }) {
+                            Icon(FluentIcons.Close, stringResource(R.string.dict_remove), tint = cs.onSurfaceVariant)
+                        }
+                    },
+                )
+            }
+        }, footnote = R.string.dict_swiped_footnote)
     }
     if (adding) {
         var term by remember { mutableStateOf("") }

@@ -4,7 +4,7 @@ The keyboard's rows are laid out in the panel from under the suggestion strip to
 
 ## Decisions
 
-- **The panel grows by a band.** With the row on, the panel is taller by one letter row plus a row gap, worked out from the room the four rows had. The layout recovers that room from the taller panel by the inverse of the same formula, so the letter rows are exactly the size they are without the number row. The bottom row is sized from that room on every page, so Space and the page key stay put when paging.
+- **The panel grows by a band.** With the row on, the panel is taller by one letter row plus a row gap, worked out from the room the four rows had. The layout recovers that room from the taller panel by the inverse of the same formula, so the letter rows are exactly the size they are without the number row. The bottom row's height and vertical position come from that room on every page. The page key stays put, and Space is wider on the letters page.
 - **The band applies on every page.** The setting changes the keyboard's height, not just the letters page, so switching to ?123 doesn't resize the window or jump the app. Pages without the row give the band to their upper rows. The number pad for number fields divides the taller panel evenly.
 - **The set height stays the four-row height.** The sliders, "Default" and the grip's detent keep their meaning. The band is a quarter of the rows' room plus a constant, so the panel grows 1.25 times as fast as the set height; the grip divides the finger's travel by 1.25 to keep the edge under the finger.
 - **Digit holds** come from one table and apply wherever a digit key is held except the number pad. The superscript is the default under the finger, as Gboard does.

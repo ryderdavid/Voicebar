@@ -33,6 +33,7 @@ fun VoiceExperimentRows(): List<@Composable () -> Unit> {
     val sample = remember { com.ryderdavid.voicebar.voice.VoiceReference.has(context) }
     var vox by remember { mutableStateOf(com.ryderdavid.voicebar.voice.VoxLock.enabled(context)) }
     val voxPack = rememberPack(com.ryderdavid.voicebar.voice.VoxLock.pack)
+    var voxHot by remember { mutableStateOf(com.ryderdavid.voicebar.voice.VoxLock.hotPause(context)) }
     if (confirm) AlertDialog(
         onDismissRequest = { confirm = false },
         title = { Text(stringResource(R.string.corpus_delete_title)) },
@@ -93,6 +94,11 @@ fun VoiceExperimentRows(): List<@Composable () -> Unit> {
                 (voxState?.let { "$it. " } ?: "") + stringResource(if (sample) R.string.voxlock_summary else R.string.voxlock_summary_no_sample), vox) { v ->
                 vox = v; prefs.edit { putBoolean(Prefs.VOXLOCK, v) }
                 if (v) com.ryderdavid.voicebar.voice.VoxLock.pack.download(context)
+            }
+        },
+        {
+            SwitchRow(stringResource(R.string.voxlock_hot), stringResource(R.string.voxlock_hot_summary), voxHot, enabled = vox) { v ->
+                voxHot = v; prefs.edit { putBoolean(Prefs.VOXLOCK_HOT_PAUSE, v) }
             }
         },
         {

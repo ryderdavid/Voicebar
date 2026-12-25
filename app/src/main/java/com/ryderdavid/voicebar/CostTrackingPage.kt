@@ -149,6 +149,8 @@ internal fun CostTrackingPage(onBack: () -> Unit) {
         }
         group(R.string.usage_rates, listOf<@Composable () -> Unit>({
             SettingRow(stringResource(R.string.usage_scribe_name), stringResource(R.string.usage_audio_rate, Pricing.SCRIBE_REALTIME_PER_HOUR))
+        }, {
+            SettingRow(stringResource(R.string.usage_gemini_transcribe_name), stringResource(R.string.usage_audio_rate, Pricing.GEMINI_TRANSCRIBE_PER_HOUR))
         }) + CleanupModels.IDS.mapNotNull { model ->
             val rate = Pricing.claude(model) ?: return@mapNotNull null
             val row: @Composable () -> Unit = {

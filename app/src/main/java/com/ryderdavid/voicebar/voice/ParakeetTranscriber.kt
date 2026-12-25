@@ -160,6 +160,7 @@ class ParakeetTranscriber(private val context: Context) : Transcriber {
 
     override fun start(listener: Transcriber.Listener) {
         this.listener = listener
+        com.ryderdavid.voicebar.ProviderIcons.listening = com.ryderdavid.voicebar.ProviderIcons.PARAKEET
         exec {
             val t0 = android.os.SystemClock.uptimeMillis()
             val rec = try { Parakeet.Engine.get(context) } catch (t: Throwable) {

@@ -12,6 +12,16 @@ object ProviderIcons {
     /** What the polishing pill shows now: the icon of the model of the cleanup last started, or 0 for none. */
     @Volatile var current: Int = 0
 
+    /**
+     * Who is listening now, shown at the left of the voice pill: the engine chosen when dictation
+     * starts, then whichever one actually connects or takes over (Gemini → ElevenLabs → Parakeet).
+     */
+    @Volatile var listening: Int = 0
+    @DrawableRes val ELEVENLABS = R.drawable.ic_ai_elevenlabs
+    @DrawableRes val GEMINI = R.drawable.ic_ai_gemini
+    /** Parakeet, NVIDIA's model, on this phone. */
+    @DrawableRes val PARAKEET = R.drawable.ic_ai_nvidia
+
     /** Cleanup on this phone (Gemma, by Google). */
     @DrawableRes val LOCAL = R.drawable.ic_ai_gemini
 

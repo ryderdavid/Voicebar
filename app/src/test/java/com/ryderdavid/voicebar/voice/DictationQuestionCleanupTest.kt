@@ -4,7 +4,6 @@ import android.app.Application
 import androidx.test.core.app.ApplicationProvider
 import com.ryderdavid.voicebar.CleanupModels
 import com.ryderdavid.voicebar.DictationFix
-import com.ryderdavid.voicebar.SendCheck
 import okhttp3.OkHttpClient
 import okhttp3.Protocol
 import okhttp3.Request
@@ -171,7 +170,6 @@ class DictationQuestionCleanupTest {
             val answered = "Can you hear me?\nYeah."
             assertEquals(answered, DictationFix.fix(answered, "", choice, fixClient, { _, _, _ -> }))
             assertEquals(answered, DictationFix.fix("Can you hear me?", "add Yeah after the question", choice, fixClient, { _, _, _ -> }))
-            assertNull(SendCheck.check("Can you hear me?", choice, client { "<text>$answered</text>" }, { _, _, _ -> }))
         }
     }
 }

@@ -15,6 +15,8 @@ class FallbackTranscriberTest {
         var commits = 0
         var cancelled = false
         var finishedWith: (() -> Unit)? = null
+        var allInAtEnd = false
+        override val allIn: Boolean get() = allInAtEnd
         override fun start(listener: Transcriber.Listener) { this.listener = listener }
         override fun send(pcm: ByteArray) { sent += String(pcm) }
         override fun commit() { commits++; sent += "|" }
@@ -95,6 +97,91 @@ class FallbackTranscriberTest {
         // late replies from the old connection are ignored
         eleven.listener!!.onCommitted("Two.")
         assertEquals(listOf("One."), heard.events)
+    }
+
+    /** voicebar-495c.8: the cloud stream commits pauses on its own; what's said after one isn't forgotten. */
+    @Test fun aPauseTheRecognizerCommitsOnItsOwnSplitsTheKeptAudio() {
+        val (f, eleven, parakeet) = setup()
+        f.start(Heard())
+        eleven.listener!!.onReady()
+        f.send(pcm("one"))
+        eleven.listener!!.onCommitAsked()       // the stream committed the pause by itself
+        f.send(pcm("two"))                      // said before the first piece's words came back
+        eleven.listener!!.onCommitted("One.")
+        eleven.listener!!.onError("Can't reach the speech service")
+        assertEquals(listOf("two"), parakeet.sent, "only what wasn't committed is read again")
+    }
+
+    /**
+     * voicebar-495c.13: two asks at one pause (the stream's own and the controller's) send one commit.
+     * The skipped one mustn't leave the kept audio a piece out of step, or a later drop re-reads words
+     * already typed.
+     */
+    @Test fun aSkippedCommitKeepsTheKeptAudioInStep() {
+        val (f, eleven, parakeet) = setup()
+        f.start(Heard())
+        eleven.listener!!.onReady()
+        f.send(pcm("one"))
+        eleven.listener!!.onCommitAsked()       // the stream commits the pause
+        f.commit()                              // and the controller asks too: nothing new, skipped
+        eleven.listener!!.onCommitSkipped()
+        f.send(pcm("two"))
+        eleven.listener!!.onCommitted("One.")
+        eleven.listener!!.onCommitAsked()
+        f.send(pcm("three"))
+        eleven.listener!!.onCommitted("Two.")
+        eleven.listener!!.onError("Can't reach the speech service")
+        assertEquals(listOf("three"), parakeet.sent, "\"two\" was typed already: not read again")
+    }
+
+    /** voicebar-495c.13: every word came back; the quiet after them isn't "words that didn't come back". */
+    @Test fun allWordsBackAndTheQuietAfterIsntReread() {
+        val (f, eleven, parakeet) = setup()
+        f.start(Heard())
+        eleven.listener!!.onReady()
+        f.send(pcm("one")); f.commit()
+        eleven.listener!!.onCommitted("One.")
+        f.send(pcm("quiet"))
+        eleven.allInAtEnd = true
+        var done = false
+        f.finish { done = true }
+        eleven.finishedWith!!()
+        assertTrue(done)
+        assertFalse(f.switched, "Parakeet isn't loaded to read silence")
+        assertTrue(parakeet.sent.isEmpty())
+    }
+
+    @Test fun cutShortAtTheEndAndParakeetReadsWhatsLeft() {
+        val (f, eleven, parakeet) = setup()
+        f.start(Heard())
+        eleven.listener!!.onReady()
+        f.send(pcm("one"))
+        var done = false
+        f.finish { done = true }
+        eleven.finishedWith!!()                 // timed out: allIn stays false
+        assertTrue(f.switched)
+        assertEquals(listOf("one"), parakeet.sent)
+        parakeet.finishedWith!!()
+        assertTrue(done)
+    }
+
+    /** voicebar-495c.9: a backup can itself have a backup (Gemini, then Scribe, then Parakeet). */
+    @Test fun backupsChain() {
+        val gemini = Fake(); val scribe = Fake(); val parakeet = Fake()
+        val inner = FallbackTranscriber(scribe, { parakeet }, connectWaitMs = 60_000, warmAfterMs = 60_000, primaryName = "ElevenLabs")
+        val f = FallbackTranscriber(gemini, { inner }, connectWaitMs = 60_000, warmAfterMs = 60_000, primaryName = "Gemini", backupName = "ElevenLabs")
+        val heard = Heard()
+        f.start(heard)
+        gemini.listener!!.onReady()
+        f.send(pcm("a"))
+        gemini.listener!!.onError("This model is currently experiencing high demand")
+        assertEquals(listOf("a"), scribe.sent, "Scribe reads what Gemini was refused")
+        scribe.listener!!.onReady()
+        f.send(pcm("b"))
+        scribe.listener!!.onError("Can't reach the speech service")
+        assertEquals(listOf("a", "b"), parakeet.sent, "and Parakeet, when Scribe fails too")
+        parakeet.listener!!.onCommitted("AB.")
+        assertEquals(listOf("AB."), heard.events)
     }
 
     @Test fun hearingNothingIsNotTheConnectionsFault() {

@@ -26,7 +26,7 @@ The number row SHALL appear on the letters page and, as the number-row-symbol-pa
 - **THEN** the cursor pad shows no number row
 
 ### Requirement: Height with the number row
-Turning the number row on SHALL make the keyboard taller by one letter row and the gap under it, at any set keyboard height. The letter keys and the bottom row MUST keep the size they have with the row off, and Space and the page key MUST stay in the same place on every page. The keyboard height setting and the handle's grip MUST keep setting the height without the number row, and while the grip is dragged the keyboard's top edge MUST follow the finger.
+Turning the number row on SHALL add one letter row and its gap to the keyboard height. The letter keys and bottom row MUST retain their size with the row on or off. Paging MUST preserve Space's height and vertical position and the ?123/ABC key's size and position. The keyboard height setting and grip MUST still control the height of the keyboard without the extra row.
 
 #### Scenario: Letters keep their size
 - **WHEN** the number row is turned on
@@ -34,7 +34,7 @@ Turning the number row on SHALL make the keyboard taller by one letter row and t
 
 #### Scenario: Paging keeps Space put
 - **WHEN** the number row is on and the user switches between the letters and ?123
-- **THEN** Space and the ?123/ABC key stay the same size and place
+- **THEN** Space keeps its height and vertical position, and the ?123/ABC key keeps its size and position
 
 #### Scenario: Resizing with the grip
 - **WHEN** the number row is on and the user drags the handle's grip up

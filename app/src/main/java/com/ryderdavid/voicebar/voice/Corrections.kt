@@ -42,6 +42,12 @@ object Corrections {
         return Aligned(a, w, m)
     }
 
+    /**
+     * voicebar-495c.10: the stretch of [field] the inserted words ended up as, after the user's fixes (words
+     * joined by single spaces); null when they're mostly gone or rewritten.
+     */
+    fun kept(inserted: String, field: String): String? = align(inserted, field)?.w?.joinToString(" ")
+
     fun find(inserted: String, field: String): List<Change> {
         val al = align(inserted, field) ?: return emptyList()
         val a = al.a

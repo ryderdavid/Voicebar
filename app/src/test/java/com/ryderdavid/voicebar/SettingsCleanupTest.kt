@@ -39,6 +39,23 @@ class SettingsCleanupTest {
         assertFalse(p.getBoolean(Prefs.LEARN, true))
     }
 
+    /** voicebar-495c.1: removed features leave nothing behind: their settings, the AssemblyAI key, the voiceprint and its model. */
+    @Test fun removedFeaturesAreForgottenOnce() {
+        val p = Prefs.get(context).apply { edit().clear().commit() }
+        val removed = listOf("child_filter_on", "assemblyai_dictation", "auto_listen_chat_care", "voiceprint_on", "send_hold", "send_check")
+        p.edit().apply { removed.forEach { putBoolean(it, true) } }.commit()
+        com.ryderdavid.voicebar.voice.Secrets.allowPlaintextForTests = true
+        com.ryderdavid.voicebar.voice.Secrets.put(context, com.ryderdavid.voicebar.voice.Secrets.RETIRED_ASSEMBLYAI, "aai-key")
+        java.io.File(context.filesDir, "voiceprint.bin").writeBytes(byteArrayOf(1, 2))
+        val model = java.io.File(context.noBackupFilesDir, "speaker-eres2net").apply { mkdirs(); resolve("m.onnx").writeBytes(byteArrayOf(3)) }
+        Prefs.retireSettings(context)
+        for (k in removed) assertFalse(p.contains(k), k)
+        assertFalse(com.ryderdavid.voicebar.voice.Secrets.has(context, com.ryderdavid.voicebar.voice.Secrets.RETIRED_ASSEMBLYAI))
+        assertFalse(java.io.File(context.filesDir, "voiceprint.bin").exists())
+        assertFalse(model.exists())
+        com.ryderdavid.voicebar.voice.Secrets.allowPlaintextForTests = false
+    }
+
     @Test fun oldPageNamesStillOpenTheRightPage() {
         assertEquals(Page.BAR, Page.named("LOOK"))
         assertEquals(Page.TYPING, Page.named("LANGUAGE"))

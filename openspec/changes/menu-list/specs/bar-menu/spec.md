@@ -12,7 +12,18 @@ The bar SHALL show a menu key (☰) at its far left in both styles, and in the c
 - **THEN** it shows ☰ · Cursor · ABC · Voice · own key (Backspace unless changed), and collapsed ☰ · Voice
 
 ### Requirement: List menu
-Tapping ☰ (or the keyboard's ⋮) SHALL open a list above it, like the own-key picker: a row of edit keys (Undo, Cut, Copy, Paste, Select all, with Cut and Copy dimmed when nothing is selected), Paste showing the start of what's on the clipboard now, Recent dictations, Collapse (floating) or Expand (collapsed), Dock the bar (floating) or Floating bar (docked), Switch keyboard and Settings. A tap outside closes it. It MUST NOT show the cost.
+Tapping ☰ or the ⋮ key on a non-letter keyboard page SHALL open a list above the key, like the own-key picker: a row of edit keys (Undo, Cut, Copy, Paste, Select all, with Cut and Copy dimmed when nothing is selected), Paste showing the start of what's on the clipboard now, Recent dictations, Collapse (floating) or Expand (collapsed), Dock the bar (floating) or Floating bar (docked), Switch keyboard and Settings. A tap outside closes it. It MUST NOT show the cost.
+
+#### Scenario: Opening Menu from the letter keyboard
+- **WHEN** the user holds comma on the letter keyboard
+- **THEN** Emoji is the default choice when available, Menu is to its right, and Cycle is available when there is an entered word with alternatives
+- **WHEN** the user slides to Menu and releases
+- **THEN** the same list opens above comma without inserting punctuation
+
+#### Scenario: Tap keyboard punctuation width
+- **WHEN** the letter keyboard is visible
+- **THEN** the bottom row has no separate Menu key, the period/exclamation/question mark key is 25% wider than its original width, and Space uses the remaining room
+- **AND** comma taps and punctuation cycling work as before
 
 #### Scenario: Pasting from another app
 - **WHEN** text was copied in another app and the user taps Paste in the menu

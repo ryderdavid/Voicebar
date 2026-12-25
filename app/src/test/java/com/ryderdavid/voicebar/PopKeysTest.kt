@@ -529,16 +529,50 @@ class PopKeysTest {
         assertEquals(listOf("ENTER"), out)
     }
 
-    @Test fun theMenuKeyFollowsPagesInTheBottomRowTapForTheMenuHoldForGboard() {
-        val row = listOf(PopKeys.Kind.PAGE, PopKeys.Kind.MENU, PopKeys.Kind.SPACE, PopKeys.Kind.ENTER).map { keys.testKind(it)!! }
-        assertTrue(row.zipWithNext().all { (a, b) -> a.right <= b.left }, "?123, ⋮, space, ↵ left to right")
-        assertTrue(row.all { it.top == row[0].top }, "one row")
-        tapKind(PopKeys.Kind.MENU)
-        assertEquals(listOf("menu"), out)
+    @Test fun theCommaHoldIsADPadAndTheSymbolsKeepTheirMenuKey() {
+        assertNull(keys.testKind(PopKeys.Kind.MENU))
+        val comma = keys.testKey(",")!!
+        val (x, y) = center(comma)
+        keys.down(0, x, y)
+        elapse()
+        assertEquals(emptyList(), out, "holding alone does nothing yet")
+        val (smiley, gear) = keys.testChoices(0)!!.also { assertEquals(2, it.size) }
+        assertTrue(gear.bottom <= comma.top && gear.centerX() == comma.centerX(), "the gear above the comma: $gear $comma")
+        assertTrue(smiley.right <= comma.left && smiley.centerY() == comma.centerY(), "the smiley to its left: $smiley $comma")
+        keys.cancel()
+        assertEquals(emptyList(), out, "cancelling the hold selects nothing")
+
+        slideCommaTo(1)
+        assertEquals(listOf("menu"), out, "onto the gear: the menu")
         assertFalse(closed)
-        val (x, y) = center(keys.testKind(PopKeys.Kind.MENU)!!)
-        keys.down(0, x, y); elapse(); keys.up(0, x, y)
-        assertEquals(listOf("menu", "gboard"), out)
+        tapKind(PopKeys.Kind.PAGE)
+        tapKind(PopKeys.Kind.MENU)
+        val (mx, my) = center(keys.testKind(PopKeys.Kind.MENU)!!)
+        keys.down(0, mx, my); elapse(); keys.up(0, mx, my)
+        assertEquals(listOf("menu", "menu", "gboard"), out)
+    }
+
+    /** A short slide is enough: the way it goes picks the side, short of the bubble itself. */
+    @Test fun theCommaDPadGoesByTheWayTheFingerSlides() {
+        val (x, y) = center(keys.testKey(",")!!)
+        fun slide(dx: Float, dy: Float) { keys.down(0, x, y); elapse(); keys.move(0, x + dx, y + dy); keys.up(0, x + dx, y + dy) }
+        slide(4f, -30f)
+        assertEquals(listOf("menu"), out, "up, a little right of straight: the gear")
+        slide(0f, 30f)
+        assertEquals(listOf("menu"), out, "down: nothing")
+        assertEquals(PopKeys.Page.LETTERS, keys.page)
+        slide(-30f, 6f)
+        assertEquals(PopKeys.Page.EMOJI, keys.page, "left: the emoji")
+        assertEquals(listOf("menu"), out, "and no comma typed")
+    }
+
+    private fun slideCommaTo(index: Int) {
+        val (x, y) = center(keys.testKey(",")!!)
+        keys.down(0, x, y)
+        elapse()
+        val choice = keys.testChoices(0)!![index]
+        keys.move(0, choice.centerX(), choice.centerY())
+        keys.up(0, choice.centerX(), choice.centerY())
     }
 
     /** A finger down on [word]'s first letter, through each of its letters (' is a dip to the comma), and up on the last. */
@@ -632,26 +666,14 @@ class PopKeysTest {
         assertEquals(listOf(false), swipeApostrophes)
     }
 
-    @Test fun withAWordEnteredMenuIsTheCycleKeyTapCyclesHoldOpensTheMenu() {
+    @Test fun cyclingSuggestionsRemainsAvailableOnTheCommaHold() {
         keys.cycleReady = true
-        tapKind(PopKeys.Kind.MENU)
-        tapKind(PopKeys.Kind.MENU)
-        assertEquals(listOf("cycle", "cycle"), out)
-        val (x, y) = center(keys.testKind(PopKeys.Kind.MENU)!!)
-        keys.down(0, x, y); elapse(); keys.up(0, x, y)
-        assertEquals(listOf("cycle", "cycle", "menu"), out, "held: the menu, not Gboard")
-        // not on the other pages: ⋮ is the menu there
-        out.clear()
-        tapKind(PopKeys.Kind.PAGE)
-        tapKind(PopKeys.Kind.MENU)
-        assertEquals(listOf("menu"), out)
-        // and with no word entered, ⋮ is itself again
-        out.clear()
-        tapKind(PopKeys.Kind.PAGE)
-        keys.cycleReady = false
-        tapKind(PopKeys.Kind.MENU)
-        keys.down(0, x, y); elapse(); keys.up(0, x, y)
-        assertEquals(listOf("menu", "gboard"), out)
+        slideCommaTo(2)
+        slideCommaTo(2)
+        slideCommaTo(1)
+        assertEquals(listOf("cycle", "cycle", "menu"), out)
+        tap(",")
+        assertEquals(",", out.last(), "comma tap still types a comma")
     }
 
     @Test fun holdingSpaceOpensTheCursorPadAndTheSameFingerDrivesIt() {
@@ -1234,22 +1256,29 @@ class PopKeysTest {
 
     // ---------------------------------------------------------------- the gap over Space, the strip's cells
 
-    @Test fun theLettersPageHasSixDpMoreUnderItsLastRowAndTheBottomRowNeverMoves() {
+    @Test fun theLettersPageKeepsItsVerticalSpacingAndWidensPunctuationAndSpace() {
         val z = keys.testKey("z")!!; val a = keys.testKey("a")!!; val q = keys.testKey("q")!!
         val space = RectF(keys.testKind(PopKeys.Kind.SPACE)!!)
         val page = RectF(keys.testKey("?123")!!)
+        val period = RectF(keys.testKey(".")!!)
+        // the comma (the apostrophe while swiping) as wide as the period, from Space
+        assertEquals(period.width(), keys.testKey(",")!!.width(), .001f)
+        val enter = RectF(keys.testKind(PopKeys.Kind.ENTER)!!)
         assertEquals(PopKeys.ROW_GAP_DP + PopKeys.LETTER_ROW_EXTRA_GAP_DP, space.top - z.bottom, .001f)
         assertEquals(PopKeys.ROW_GAP_DP, z.top - a.bottom, .001f)
         assertEquals(PopKeys.ROW_GAP_DP, a.top - q.bottom, .001f)
         assertEquals(q.height(), z.height(), .001f)
-        // ?123: the symbol pages get the same room over Space (their rows above stay even), and Space
-        // and the page key stay exactly put
+        // The numbers page keeps the original bottom-row widths and the same vertical spacing.
         tapKind(PopKeys.Kind.PAGE)
         assertEquals(PopKeys.Page.NUMBERS, keys.page)
         val one = keys.testKey("1")!!; val at = keys.testKey("@")!!; val star = keys.testKey("*")!!
         assertEquals(PopKeys.ROW_GAP_DP, at.top - one.bottom, .001f)
         assertEquals(PopKeys.ROW_GAP_DP + PopKeys.LETTER_ROW_EXTRA_GAP_DP, keys.testKind(PopKeys.Kind.SPACE)!!.top - star.bottom, .001f)
-        assertEquals(space, keys.testKind(PopKeys.Kind.SPACE))
+        val originalSpace = keys.testKind(PopKeys.Kind.SPACE)!!
+        assertEquals(space.top, originalSpace.top, .001f)
+        assertTrue(space.width() > originalSpace.width())
+        assertEquals(keys.testKey(".")!!.width() * 1.25f, period.width(), .001f)
+        assertEquals(enter.left, keys.testKind(PopKeys.Kind.ENTER)!!.left, .001f)
         assertEquals(page, keys.testKey("ABC"))
     }
 

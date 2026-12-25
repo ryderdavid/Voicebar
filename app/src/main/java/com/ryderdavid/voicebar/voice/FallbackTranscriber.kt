@@ -49,6 +49,8 @@ class FallbackTranscriber(
     private var pendingBytes = 0L
     private val timers = ArrayList<ScheduledFuture<*>>()
 
+    override val allIn: Boolean get() = synchronized(lock) { taken }?.allIn ?: primary.allIn
+
     /** For tests and the log: whether the backup took over. */
     val switched: Boolean get() = synchronized(lock) { taken != null }
 
@@ -78,6 +80,20 @@ class FallbackTranscriber(
                     else { pendingBytes = 0; pending.first().clear() }
                 }
                 listener.onCommitted(text)
+            }
+
+            // the primary commits a pause on its own: what's said next is a new piece, read on its own if it comes to that
+            override fun onCommitAsked() {
+                synchronized(lock) { if (taken == null && !ended) pending.addLast(ArrayList()) }
+            }
+
+            // that commit didn't go out: its piece and the one after are still one, answered by one commit
+            override fun onCommitSkipped() {
+                synchronized(lock) {
+                    if (taken != null || ended || pending.size < 2) return
+                    val last = pending.removeLast()
+                    pending.last().addAll(last)
+                }
             }
 
             override fun onError(message: String) {
@@ -114,6 +130,11 @@ class FallbackTranscriber(
         to.commit()
     }
 
+    override fun hold(on: Boolean) {
+        val to = synchronized(lock) { if (ended) return; taken ?: primary }
+        to.hold(on)
+    }
+
     override fun finish(onDone: () -> Unit) {
         val plan = synchronized(lock) {
             if (ended) return
@@ -133,8 +154,9 @@ class FallbackTranscriber(
                 // slow to answer: start loading Parakeet in case the last words don't come back
                 schedule(WARM_AT_END_MS) { if (hasPending()) warmBackup() }
                 primary.finish {
-                    // it gave up (or failed) before the last words came back: Parakeet reads them
-                    if (hasPending()) {
+                    // it gave up (or failed) before the last words came back: Parakeet reads them. When it
+                    // says every word came back, what's left is the quiet after them: nothing to re-read
+                    if (!primary.allIn && hasPending()) {
                         takeOver("the last words didn't come back")
                         val b = synchronized(lock) { taken }
                         if (b != null) { b.finish { end(); onDone() }; return@finish }

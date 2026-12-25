@@ -28,16 +28,8 @@ object Prefs {
 
     /** How loud the user's own dictation usually is (0..1 mic level), learned: auto-listen starts only at about this level. */
     const val NEAR_LEVEL = "near_level"
-    /** Auto-listen in messaging and email apps: preview in the pill, hold what ends by itself, stop after a minute. */
-    const val CHAT_CARE = "auto_listen_chat_care"
-    const val DEFAULT_CHAT_CARE = false
     /** When Send isn't labeled, the cleanup's model picks it out of the buttons beside the message box. */
     const val SEND_FINDER = "send_finder"
-    /** Before a dictation is sent, the cleanup's model gives the whole message one last look ([SendCheck]). */
-    const val SEND_CHECK = "send_check"
-    /** Swipe to send (or cancel) needs a hold at the mark until it thunks; off, reaching the mark (or a flick toward it) is enough. */
-    const val SEND_HOLD = "send_hold"
-    const val DEFAULT_SEND_HOLD = true
     /** The keyboard and bar take their colors from the app behind them (needs the way-back service, which can read the screen). */
     /** voicebar-h1rk: the sparkling wash where a finger lands on a key or bar button ([TouchTexture]). */
     const val TOUCH_TEXTURE = "touch_texture"
@@ -62,7 +54,6 @@ object Prefs {
     const val APP_COLOR_SNAP = "app_color_snap"
     /** Keep each typed word with where the taps landed (on the phone), to tune autocorrect from. */
     const val TAP_LOG = "tap_log"
-    const val DEFAULT_SEND_CHECK = true
     const val DEFAULT_SEND_FINDER = true
     /** The Send button the finder found for an app, by package ([SendFinder.spot]); dropped when it stops sending. */
     const val SEND_SPOT_PREFIX = "send_spot."
@@ -90,13 +81,13 @@ object Prefs {
     const val SPEECH_ENGINE = "speech_engine"
     const val ENGINE_ELEVENLABS = "elevenlabs"
     const val ENGINE_PARAKEET = "parakeet"
+    /** Gemini Transcribe Live (voicebar-495c.3), with the Gemini key. */
+    const val ENGINE_GEMINI = "gemini"
     /** With ElevenLabs chosen and Parakeet downloaded: Parakeet takes over when the connection is slow or drops. */
     const val SPEECH_FALLBACK = "speech_fallback"
     const val DEFAULT_SPEECH_FALLBACK = true
     /** First-run tips on the bar ("Skip tips" turns them off; Settings › How to use it turns them back on). */
-    const val CHILD_FILTER = "child_filter_on"
     const val CHILD_FILTER_STRENGTH = "child_filter_strength"
-    const val VOICEPRINT = "voiceprint_on"
     const val VOICEPRINT_STRENGTH = "voiceprint_strength"
     /** voicebar-332 experiments: save each dictation's audio on the phone (VoiceCorpus). */
     const val SAVE_AUDIO = "save_dictation_audio"
@@ -104,6 +95,8 @@ object Prefs {
     const val MIC_CALL_PROCESSING = "mic_call_processing"
     /** voicebar-332: VoxLock pulls the user's voice out of the audio before recognition. */
     const val VOXLOCK = "voxlock_on"
+    /** voicebar-495c: VoxLock doesn't run while the phone is hot (off by default). */
+    const val VOXLOCK_HOT_PAUSE = "voxlock_hot_pause"
     /** voicebar-332: at the end, the recording goes to ElevenLabs with the voice sample, and only the user's words are kept. */
     const val SPEAKER_CHECK = "speaker_check_on"
 
@@ -207,6 +200,8 @@ object Prefs {
     const val LAST_MODE_KEYS = "last_mode_keys"
     /** Corrections to the keyboard's own words, learned once made twice (LearnedFixes' JSON). */
     const val LEARNED_FIXES = "learned_fixes"
+    /** Words learned from swiping: typed in place of a swipe's word (swipe.SwipeLearner). */
+    const val SWIPE_LEARNED = "swipe_learned"
     /** The seven-button bar's own key between ⋮ and Cursor: a [Bar.ExtraKey]'s pref ("space", "paste", "enter", "menu", …). */
     /** voicebar-h1rk: the docked bar's row, as laid out in settings ([BarLayout]); unset is the usual seven. */
     const val BAR_LAYOUT = "bar_layout"
@@ -252,9 +247,6 @@ object Prefs {
     const val DEFAULT_LOCAL_CLEANUP = LOCAL_CLEANUP_FALLBACK
 
     const val DEFAULT_CLEANUP = true
-    /** Opt-in: send each dictation's recording to AssemblyAI Dictation at Finish (audio leaves the phone). Off by default. */
-    const val ASSEMBLYAI_DICTATION = "assemblyai_dictation"
-    const val DEFAULT_ASSEMBLYAI_DICTATION = false
     const val DEFAULT_VOICE_LIVE = true
     const val DEFAULT_MILLENNIAL = false
     const val DEFAULT_SILENCE_TIMEOUT = 10 // seconds of quiet before hands-free dictation finishes
@@ -310,10 +302,21 @@ object Prefs {
     /** Settings that left the settings screen (voicebar-cjht): always their default now, so a stored "off" can't strand them. */
     private val RETIRED = listOf(SPEECH_FALLBACK, SCREEN_CONTEXT, LEARN, DICT_KEYTERMS, CHILD_FILTER_STRENGTH, VOICEPRINT_STRENGTH, SEND_FINDER)
     private const val RETIRED_DONE = "retired_settings_1"
+    /** Features taken out (voicebar-495c: the children's voice filter): what they stored is forgotten, once. */
+    /** Settings whose features were removed (voicebar-495c): forgotten once, with the keys only they used. */
+    private val REMOVED = listOf("child_filter_on", "assemblyai_dictation", "auto_listen_chat_care", "voiceprint_on", "send_hold", "send_check",
+        // voicebar-495c.11: VoxLock's Automatic mode; it's on or off by its switch alone
+        "voxlock_mode")
+    private const val REMOVED_DONE = "retired_settings_3"
 
     /** Once: forgets what was stored for the [RETIRED] settings, so their defaults apply. */
     fun retireSettings(context: Context) {
         val p = get(context)
+        if (!p.getBoolean(REMOVED_DONE, false)) {
+            com.ryderdavid.voicebar.voice.Secrets.put(context, com.ryderdavid.voicebar.voice.Secrets.RETIRED_ASSEMBLYAI, null)
+            com.ryderdavid.voicebar.voice.VoiceSample.retireVoiceprint(context)
+            p.edit().apply { REMOVED.forEach { remove(it) } }.putBoolean(REMOVED_DONE, true).apply()
+        }
         if (p.getBoolean(RETIRED_DONE, false)) return
         p.edit().apply { RETIRED.forEach { remove(it) } }.putBoolean(RETIRED_DONE, true).apply()
     }

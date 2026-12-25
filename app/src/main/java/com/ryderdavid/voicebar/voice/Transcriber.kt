@@ -26,7 +26,23 @@ interface Transcriber {
         fun onError(message: String)
         /** Ready to hear: connected to the service, or the model loaded. Audio before this was held, not lost. */
         fun onReady() {}
+        /**
+         * The recognizer is about to commit what came before, on its own (a pause, voicebar-495c.8): audio
+         * from here on belongs to the next stretch. Told before the commit goes out, on the thread sending audio.
+         */
+        fun onCommitAsked() {}
+        /**
+         * A commit asked for ([commit], or one [onCommitAsked] announced) didn't go out: nothing new had
+         * been sent since the last one, so no committed text will come for it (voicebar-495c.13).
+         */
+        fun onCommitSkipped() {}
     }
+
+    /**
+     * After [finish]'s onDone: true when every word for the audio sent came back, false when the finish
+     * was cut short (a timeout, a failure) or this recognizer can't tell (voicebar-495c.13).
+     */
+    val allIn: Boolean get() = false
 
     fun start(listener: Listener)
     /** 16 kHz, 16-bit, mono little-endian PCM. */
@@ -35,22 +51,28 @@ interface Transcriber {
     fun finish(onDone: () -> Unit)
     /** Firms up what was said so far as committed text and keeps listening (a pause mid-dictation). */
     fun commit() {}
+    /**
+     * Paused by hand ([on]) or going on again. While paused no audio is sent. A cloud recognizer closes
+     * its connection and opens a new one on resume ([CloudStream]); others have nothing to do.
+     */
+    fun hold(on: Boolean) {}
     fun cancel()
 }
 
 /** The ElevenLabs realtime speech-to-text WebSocket protocol, kept pure so it can be tested. */
 object ElevenLabsProtocol {
     const val MODEL = "scribe_v2_realtime"
+    const val LANGUAGE = "en"
 
     /** [keyterms]: names and terms to listen for (the personal dictionary), at most 50 of 20 characters. */
-    /** [vad]: the service ends each utterance itself at a pause (hands-free commands), instead of us committing. */
-    fun url(base: String, keyterms: List<String> = emptyList(), vad: Boolean = false): HttpUrl = "$base/v1/speech-to-text/realtime".replace("wss://", "https://").replace("ws://", "http://")
+    fun url(base: String, keyterms: List<String> = emptyList()): HttpUrl = "$base/v1/speech-to-text/realtime".replace("wss://", "https://").replace("ws://", "http://")
         .toHttpUrl().newBuilder()
         .addQueryParameter("model_id", MODEL)
         .addQueryParameter("audio_format", "pcm_16000")
+        // English, always: left to guess, it took a short or quiet stretch for Spanish ("Sí.", "que")
+        .addQueryParameter("language_code", LANGUAGE)
         // dictation: we commit at a pause (to polish what's said so far) and when it ends
-        .addQueryParameter("commit_strategy", if (vad) "vad" else "manual")
-        .apply { if (vad) addQueryParameter("vad_silence_threshold_secs", "0.8") }
+        .addQueryParameter("commit_strategy", "manual")
         .apply { keyterms.filter { it.length in 1..20 }.take(50).forEach { addQueryParameter("keyterms", it) } }
         .build()
 
@@ -115,8 +137,6 @@ class ElevenLabsTranscriber(
      * meanwhile is held and sent once the connection is made.
      */
     private val context: (() -> Context?)? = null,
-    /** The service ends utterances at pauses (hands-free mode): see [ElevenLabsProtocol.url]. */
-    private val vad: Boolean = false,
 ) : Transcriber {
     data class Context(val keyterms: List<String>, val previousText: String)
 
@@ -124,6 +144,8 @@ class ElevenLabsTranscriber(
     /** When start was called, and whether the connection has opened and words have come back: for the log. */
     private val startedAt = android.os.SystemClock.uptimeMillis()
     @Volatile private var opened = false
+    /** Thrown away before it connected (the backup took over): the attempt goes on a while, only to log how long it took. */
+    @Volatile private var probing = false
     @Volatile private var heardAny = false
     /** Opening in the background (after [context]): audio waits here. */
     private var opening = false
@@ -132,6 +154,10 @@ class ElevenLabsTranscriber(
     private var previousText: String? = null
 
     private val audioBytes = java.util.concurrent.atomic.AtomicLong(0)
+    /** Audio sent since the last commit: ElevenLabs closes the session on a commit of under 0.3 s. */
+    private var uncommitted = 0L
+    /** Commits sent whose text hasn't come back. */
+    private val commitsOut = java.util.concurrent.atomic.AtomicInteger(0)
     private val reported = AtomicBoolean(false)
     private val logged = AtomicBoolean(false)
     /**
@@ -151,6 +177,8 @@ class ElevenLabsTranscriber(
     private var socket: WebSocket? = null
     private var listener: Transcriber.Listener? = null
     @Volatile private var finishing = false
+    @Volatile override var allIn = false
+        private set
     @Volatile private var pendingPartial = false
     @Volatile private var audioSent = false
     private val done = AtomicBoolean(false)
@@ -179,12 +207,19 @@ class ElevenLabsTranscriber(
     }
 
     private fun open(listener: Transcriber.Listener, terms: List<String>) {
-        val request = Request.Builder().url(ElevenLabsProtocol.url(baseUrl, terms, vad)).header("xi-api-key", apiKey).build()
+        val request = Request.Builder().url(ElevenLabsProtocol.url(baseUrl, terms)).header("xi-api-key", apiKey).build()
         // OkHttp queues sends made before the socket opens, so audio captured meanwhile isn't lost
         socket = client.newWebSocket(request, object : WebSocketListener() {
             override fun onOpen(webSocket: WebSocket, response: Response) {
+                if (probing) {
+                    probing = false // the cancel below fails the call: not "never connected"
+                    com.ryderdavid.voicebar.AppLog.log("speech", "ElevenLabs connected late: ${since()} ms after the tap (the backup had already taken over)")
+                    webSocket.cancel()
+                    return
+                }
                 opened = true
                 com.ryderdavid.voicebar.AppLog.log("speech", "ElevenLabs connected in ${since()} ms")
+                com.ryderdavid.voicebar.ProviderIcons.listening = com.ryderdavid.voicebar.ProviderIcons.ELEVENLABS
                 listener.onReady()
             }
 
@@ -208,8 +243,9 @@ class ElevenLabsTranscriber(
                     }
                     is ElevenLabsProtocol.Event.Committed -> {
                         pendingPartial = false
+                        val left = commitsOut.updateAndGet { maxOf(0, it - 1) }
                         listener.onCommitted(e.text)
-                        if (finishing) complete()
+                        if (finishing && left == 0) complete(clean = true)
                     }
                     is ElevenLabsProtocol.Event.Error -> {
                         if (finishing) complete() else listener.onError(ElevenLabsProtocol.describe(e))
@@ -219,6 +255,13 @@ class ElevenLabsTranscriber(
             }
 
             override fun onFailure(webSocket: WebSocket, t: Throwable, response: Response?) {
+                if (probing) {
+                    probing = false
+                    com.ryderdavid.voicebar.AppLog.log("speech", "ElevenLabs never connected: failed ${since()} ms after the tap: ${response?.code ?: t.javaClass.simpleName} ${t.message.orEmpty().take(120)}")
+                    return
+                }
+                // closed by us already (finished, or thrown away): the line dropping after that isn't a failure
+                if (done.get()) return
                 com.ryderdavid.voicebar.AppLog.log("speech", "ElevenLabs failed after ${since()} ms (opened=$opened): ${response?.code ?: t.javaClass.simpleName}")
                 if (finishing) { complete(); return }
                 if (done.get()) return // cancelled
@@ -252,12 +295,31 @@ class ElevenLabsTranscriber(
         if (ws.send(ElevenLabsProtocol.audioChunk(pcm, commit = false, previousText = prev))) {
             audioSent = true
             audioBytes.addAndGet(pcm.size.toLong())
+            uncommitted += pcm.size
         }
+    }
+
+    /**
+     * Ready to commit: false with nothing new since the last commit. With pauses trimmed ([CloudStream]),
+     * a commit can follow only a moment of audio, and ElevenLabs ends the session on a commit of under
+     * 0.3 s ("commit_throttled", seen 2026-12-15): a short stretch is padded with silence first.
+     */
+    private fun readyToCommit(ws: WebSocket): Boolean = synchronized(lock) {
+        if (uncommitted == 0L) return false
+        if (uncommitted < MIN_COMMIT_BYTES) {
+            val pad = ByteArray((MIN_COMMIT_BYTES - uncommitted).toInt())
+            if (ws.send(ElevenLabsProtocol.audioChunk(pad, commit = false))) audioBytes.addAndGet(pad.size.toLong())
+        }
+        uncommitted = 0
+        commitsOut.incrementAndGet()
+        true
     }
 
     /** A commit mid-session: ElevenLabs closes the segment and keeps its context for what follows. */
     override fun commit() {
-        if (!finishing && audioSent) socket?.send(ElevenLabsProtocol.audioChunk(ByteArray(0), commit = true))
+        val ws = socket
+        if (ws != null && !finishing && audioSent && readyToCommit(ws)) ws.send(ElevenLabsProtocol.audioChunk(ByteArray(0), commit = true))
+        else listener?.onCommitSkipped()
     }
 
     override fun finish(onDone: () -> Unit) {
@@ -265,7 +327,9 @@ class ElevenLabsTranscriber(
         this.onDone = onDone
         finishing = true
         val ws = socket ?: return complete()
-        ws.send(ElevenLabsProtocol.audioChunk(ByteArray(0), commit = true))
+        if (readyToCommit(ws)) ws.send(ElevenLabsProtocol.audioChunk(ByteArray(0), commit = true))
+        // nothing new to commit and no earlier commit's text still coming: done now
+        else if (commitsOut.get() == 0 && opened) return complete(clean = true)
         // with audio sent, the text may still be on its way (a cold connection or a quick phrase can
         // finish before the first partial arrives): wait for it. Without audio nothing is coming.
         // the reply can beat us here and shut the timer down already; then there's nothing to wait for
@@ -292,8 +356,10 @@ class ElevenLabsTranscriber(
             ", got ${messageTally()})")
     }
 
-    private fun complete() {
+    /** [clean]: every commit's text came back (not a timeout, a failure or the service closing). */
+    private fun complete(clean: Boolean = false) {
         if (!done.compareAndSet(false, true)) return
+        if (clean) allIn = true
         logEnd(if (heardAny) "ended" else "ended with no words back")
         socket?.close(1000, null)
         timer.shutdown()
@@ -306,10 +372,28 @@ class ElevenLabsTranscriber(
         done.set(true)
         timer.shutdownNow()
         report()
-        socket?.cancel()
+        val s = socket
         socket = null
+        if (s != null && !opened) {
+            // not connected yet: let the attempt run up to [PROBE_MS] more, so the log says how slow it was
+            probing = true
+            Thread({
+                runCatching { Thread.sleep(PROBE_MS) }
+                if (probing) {
+                    probing = false
+                    com.ryderdavid.voicebar.AppLog.log("speech", "ElevenLabs still not connected ${since()} ms after the tap: given up")
+                    s.cancel()
+                }
+            }, "voicebar-elevenlabs-probe").apply { isDaemon = true }.start()
+        } else s?.cancel()
     }
 }
+
+/** How long a connection thrown away before it opened may go on, only to log how slow it was. */
+private const val PROBE_MS = 20_000L
+
+/** 0.35 s of 16 kHz 16-bit audio: a commit needs at least 0.3 s. */
+private const val MIN_COMMIT_BYTES = 11_200L
 
 /** Finishing before the connection ever opened: how long the queued audio's words may take to come back. */
 private const val NOT_OPEN_WAIT_MS = 8_000L
