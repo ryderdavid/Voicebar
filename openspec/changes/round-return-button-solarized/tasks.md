@@ -13,4 +13,4 @@
 ## 3. Check
 
 - [ ] 3.1 Unit tests and build pass
-- [ ] 3.2 Seen on the phone
+- [x] 3.2 Seen on the phone
