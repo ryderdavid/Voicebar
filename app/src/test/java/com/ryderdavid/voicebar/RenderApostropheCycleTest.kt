@@ -108,7 +108,7 @@ class RenderApostropheCycleTest {
     @Test fun emojiPanel() {
         val keys = keyboard()
         val c = keys.testKey(",")!!
-        keys.down(0, c.centerX(), c.centerY()); keys.testHoldNow(0); keys.up(0, c.centerX(), c.centerY())
+        keys.down(0, c.centerX(), c.centerY()); keys.testHoldNow(0); keys.move(0, c.centerX() - 30 * s, c.centerY()); keys.up(0, c.centerX() - 30 * s, c.centerY())
         shot(keys, "8-emoji")
     }
 
@@ -126,7 +126,7 @@ class RenderApostropheCycleTest {
     @Test fun emojiSearch() {
         val keys = keyboard()
         val c = keys.testKey(",")!!
-        keys.down(0, c.centerX(), c.centerY()); keys.testHoldNow(0); keys.up(0, c.centerX(), c.centerY())
+        keys.down(0, c.centerX(), c.centerY()); keys.testHoldNow(0); keys.move(0, c.centerX() - 30 * s, c.centerY()); keys.up(0, c.centerX() - 30 * s, c.centerY())
         shot(keys, "11-emoji-with-search")
         val bar = keys.testEmojiSearch()
         keys.down(0, bar.centerX(), bar.centerY()); keys.up(0, bar.centerX(), bar.centerY())
@@ -144,20 +144,20 @@ class RenderApostropheCycleTest {
         shot(keyboard().apply { autoCap = true; numberRow = true }, "16-corner-hints-capitals-number-row")
     }
 
-    /** The comma held: the D-pad, as it opens (the smiley lit), slid up to the gear, and with Cycle on the right. */
-    @Test fun commaDpad() {
-        fun held(cycle: Boolean, dy: Float = 0f, name: String) {
+    /** The comma held: as it opens (the menu lit), slid left to the smiley, and with Cycle on the right. */
+    @Test fun commaHold() {
+        fun held(cycle: Boolean, dx: Float = 0f, name: String) {
             val keys = keyboard()
             if (cycle) { keys.suggestions = listOf("well", "wall", "will"); keys.cycleReady = true }
             val comma = keys.testKey(",")!!
             keys.down(0, comma.centerX(), comma.centerY())
             keys.testHoldNow(0)
-            if (dy != 0f) keys.move(0, comma.centerX(), comma.centerY() + dy)
+            if (dx != 0f) keys.move(0, comma.centerX() + dx, comma.centerY())
             shot(keys, name)
         }
-        held(false, name = "4-comma-dpad")
-        held(false, dy = -30 * s, name = "5-comma-dpad-gear")
-        held(true, name = "6-comma-dpad-cycle")
+        held(false, name = "4-comma-hold")
+        held(false, dx = -30 * s, name = "5-comma-hold-emoji")
+        held(true, name = "6-comma-hold-cycle")
     }
 
     @Test fun cycleKey() {

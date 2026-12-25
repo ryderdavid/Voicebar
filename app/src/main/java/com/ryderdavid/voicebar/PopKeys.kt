@@ -21,13 +21,12 @@ import kotlin.math.min
  * Voicebar's own keyboard: a full QWERTY that pops up from ABC and takes over the bar's row too,
  * so its bottom row (?123, comma, space, period, ↵) is where the thumbs already are. Pull the
  * handle down to put the bar back (hold it still instead and it's a grip that sets the keyboard's
- * height). Hold comma for a small D-pad: slide up to the gear (the bar's menu), left to the smiley
- * (emoji), right to cycle an entered word's suggestions when there's one.
+ * height). Hold comma and let go for the bar's menu; swipe left from it for emoji, or, after the
+ * hold, right to cycle an entered word's suggestions when there's one.
  * On the symbol pages, ⋮ opens the menu and its hold switches to Gboard.
  * While swiping, the comma is the apostrophe: a dip down to it spells the word with one ("we'll").
  * Hold space for the cursor pad (the voice bar's, over the letters): drag to move, hold to select,
- * and the edit chips above it; ABC goes back to the letters. Emoji is also what a comma hold let go
- * without sliding opens:
+ * and the edit chips above it; ABC goes back to the letters. The emoji panel:
  * recent emoji, then each group in one scrolling grid, its tabs along the bottom row, and a hold on
  * an emoji that takes one for its skin tones (remembered).
  * Suggestions across the top; shift (tap once, double-tap to lock) and the field's own
@@ -939,8 +938,14 @@ class PopKeys(private val host: Host) {
             host.invalidate()
             return
         }
+        // a quick swipe left off the comma: emoji, without waiting for the hold
+        if (isLetterComma(k) && !t.done && t.choices == null && t.x0 - x > host.dp(COMMA_SWIPE_DP) &&
+            t.x0 - x > 1.5f * abs(y - t.y0) && host.emoji() != null) {
+            host.cancel(t.hold)
+            held(t)
+        }
         t.choices?.let {
-            val hot = if (isLetterComma(t.key)) dpadHot(t, x, y) else if (abs(x - t.x0) < host.dp(8f)) t.defaultHot else t.choiceRects.indexOfFirst { r -> x >= r.left && x < r.right }
+            val hot = if (isLetterComma(t.key)) commaHot(t, x, y) else if (abs(x - t.x0) < host.dp(8f)) t.defaultHot else t.choiceRects.indexOfFirst { r -> x >= r.left && x < r.right }
                 .let { i -> if (i >= 0) i else if (x < t.choiceRects.first().left) 0 else t.choiceRects.lastIndex }
             if (hot != t.hot) { t.hot = hot; host.haptic(HapticFeedbackConstants.CLOCK_TICK); host.invalidate() }
             return
@@ -1638,7 +1643,7 @@ class PopKeys(private val host: Host) {
         t.choices = choices
         t.hot = 0
         host.haptic(HapticFeedbackConstants.LONG_PRESS)
-        if (isLetterComma(k)) { layoutDpad(t, k, choices); host.invalidate(); return }
+        if (isLetterComma(k)) { layoutCommaChoices(t, k, choices); host.invalidate(); return }
         // a row of choices above the key, kept on the panel
         val w = min(host.dp(CHOICE_W_DP), (keysRight - keysLeft) / choices.size)
         val h = k.rect.height()
@@ -1661,44 +1666,36 @@ class PopKeys(private val host: Host) {
     private fun isLetterComma(k: Key?) = page == Page.LETTERS && k?.kind == Kind.CHAR && k.label == ","
 
     /**
-     * The comma hold's D-pad: each choice a bubble on its own side of the key, the gear (menu) above, the
-     * smiley to the left, Cycle (when there's a word to cycle) to the right. Let go without sliding:
-     * emoji, as before.
+     * The comma hold's choices, one pill above the key: the menu straight over it (letting go without
+     * sliding opens it), the smiley to its left, Cycle (when there's a word to cycle) to its right.
      */
-    private fun layoutDpad(t: Touch, k: Key, choices: List<String>) {
-        val s = host.dp(DPAD_DP)
-        val gap = host.dp(2f)
-        val cx = k.rect.centerX()
-        val cy = k.rect.centerY()
+    private fun layoutCommaChoices(t: Touch, k: Key, choices: List<String>) {
+        val s = host.dp(COMMA_CHOICE_DP)
+        val menu = choices.indexOf(COMMA_MENU)
+        val bottom = k.rect.top - host.dp(6f)
+        // kept on the panel as one row
+        val left = (k.rect.centerX() - s / 2 - menu * s).coerceIn(keysLeft, max(keysLeft, keysRight - s * choices.size))
         t.choiceRects.clear()
-        for (c in choices) {
-            val (ox, oy) = when (c) {
-                COMMA_MENU -> cx to k.rect.top - gap - s / 2
-                COMMA_EMOJI -> k.rect.left - gap - s / 2 to cy
-                else -> k.rect.right + gap + s / 2 to cy
-            }
-            val x = ox.coerceIn(keysLeft + s / 2, keysRight - s / 2)
-            t.choiceRects += RectF(x - s / 2, oy - s / 2, x + s / 2, oy + s / 2)
-        }
-        t.hot = choices.indexOf(COMMA_EMOJI)
-        t.defaultHot = t.hot
+        for (i in choices.indices) t.choiceRects += RectF(left + i * s, bottom - s, left + (i + 1) * s, bottom)
+        t.hot = menu
+        t.defaultHot = menu
     }
 
     /**
-     * Which D-pad choice the finger points at: the bubble it's on, else the way it has slid from
-     * where it came down (within 60° of that choice's side). Barely moved: the default (emoji).
+     * Which of the comma's choices the finger points at: the one it's on, else the way it has slid from
+     * where it came down (within 60° of that choice's side). Barely moved: the menu.
      * Slid down or off to a side with nothing: none, and letting go does nothing.
      */
-    private fun dpadHot(t: Touch, x: Float, y: Float): Int {
+    private fun commaHot(t: Touch, x: Float, y: Float): Int {
         t.choiceRects.indexOfFirst { it.contains(x, y) }.let { if (it >= 0) return it }
         val dx = x - t.x0
         val dy = y - t.y0
         val dist = kotlin.math.hypot(dx, dy)
-        if (dist < host.dp(DPAD_DEAD_DP)) return t.defaultHot
+        if (dist < host.dp(COMMA_DEAD_DP)) return t.defaultHot
         var best = -1
         var bestDot = 0.5f
         for ((i, c) in (t.choices ?: return -1).withIndex()) {
-            val (ux, uy) = DPAD_DIRS[c] ?: continue
+            val (ux, uy) = COMMA_DIRS[c] ?: continue
             val dot = (dx * ux + dy * uy) / dist
             if (dot > bestDot) { best = i; bestDot = dot }
         }
@@ -2531,7 +2528,7 @@ class PopKeys(private val host: Host) {
     }
 
     private fun drawChoices(canvas: Canvas, pal: Palette, al: Float, t: Touch) {
-        if (isLetterComma(t.key)) { drawDpad(canvas, pal, al, t); return }
+        if (isLetterComma(t.key)) { drawCommaChoices(canvas, pal, al, t); return }
         val first = t.choiceRects.firstOrNull() ?: return
         val box = RectF(first.left, first.top, t.choiceRects.last().right, first.bottom).apply { inset(-host.dp(5f), -host.dp(5f)) }
         val rad = host.dp(16f)
@@ -2550,69 +2547,38 @@ class PopKeys(private val host: Host) {
         }
     }
 
-    /**
-     * The comma hold's D-pad, as Material 3 Expressive draws one: two pills crossing (up from the
-     * comma to the gear, across from the smiley to the comma, or on to Cycle), filleted where they
-     * meet, so it reads as one rounded shape. The side pointed at gets a filled circle behind its icon.
-     */
-    private fun drawDpad(canvas: Canvas, pal: Palette, al: Float, t: Touch) {
-        val choices = t.choices ?: return
-        for (i in 1..4) {
-            fill.color = Color.argb((14 * al).toInt(), 0, 0, 0)
-            canvas.save()
-            canvas.translate(0f, host.dp(2f))
-            canvas.drawPath(dpadPath(t, host.dp(i.toFloat())) ?: return, fill)
-            canvas.restore()
-        }
+    /** The comma's choices: a pill of icons, a filled circle behind the one letting go would open. */
+    private fun drawCommaChoices(canvas: Canvas, pal: Palette, al: Float, t: Touch) {
+        val first = t.choiceRects.firstOrNull() ?: return
+        val box = RectF(first.left, first.top, t.choiceRects.last().right, first.bottom)
+        val rad = box.height() / 2
+        shadow(canvas, box, rad, al)
         fill.color = alpha(pal.bloomKey, al)
-        canvas.drawPath(dpadPath(t, 0f) ?: return, fill)
-        for ((i, c) in choices.withIndex()) {
+        canvas.drawRoundRect(box, rad, rad, fill)
+        for ((i, c) in (t.choices ?: return).withIndex()) {
             val r = t.choiceRects.getOrNull(i) ?: continue
             val hot = i == t.hot
             if (hot) {
                 fill.color = alpha(pal.pressed, al)
-                canvas.drawCircle(r.centerX(), r.centerY(), r.width() / 2 - host.dp(DPAD_INSET_DP), fill)
+                canvas.drawCircle(r.centerX(), r.centerY(), r.width() / 2 - host.dp(COMMA_INSET_DP), fill)
             }
             fill.color = alpha(if (hot) pal.onPressed else pal.onBloomKey, al)
-            Icons.draw(canvas, DPAD_GLYPHS.getValue(c), r.centerX(), r.centerY(), host.dp(24f), fill)
+            when (c) {
+                COMMA_MENU -> drawMenuLines(canvas, r.centerX(), r.centerY())
+                COMMA_EMOJI -> Icons.draw(canvas, Icons.Glyph.MOOD, r.centerX(), r.centerY(), host.dp(24f), fill)
+                COMMA_CYCLE -> Icons.draw(canvas, Icons.Glyph.CYCLE, r.centerX(), r.centerY(), host.dp(24f), fill)
+            }
         }
     }
 
-    private val dpad = Path()
-    private val dpadArc = RectF()
-
-    /** The D-pad's outline, grown by [o] all round (for the shadow). Null until it's laid out. */
-    private fun dpadPath(t: Touch, o: Float): Path? {
-        val choices = t.choices ?: return null
-        val k = t.key ?: return null
-        val gear = t.choiceRects.getOrNull(choices.indexOf(COMMA_MENU)) ?: return null
-        val left = t.choiceRects.getOrNull(choices.indexOf(COMMA_EMOJI))
-        val right = t.choiceRects.getOrNull(choices.indexOf(COMMA_CYCLE))
-        val s = gear.width()
-        val cx = gear.centerX()
-        val cy = k.rect.centerY()
-        val r = s / 2 + o
-        val xL = min(left?.left ?: (cx - s / 2), cx - s / 2) - o
-        val xR = max(right?.right ?: (cx + s / 2), cx + s / 2) + o
-        dpad.reset()
-        dpad.addRoundRect(xL, cy - s / 2 - o, xR, cy + s / 2 + o, r, r, Path.Direction.CW)
-        dpad.addRoundRect(cx - s / 2 - o, gear.top - o, cx + s / 2 + o, cy + s / 2 + o, r, r, Path.Direction.CW)
-        // the fillets: where an arm's top edge meets the upright's side
-        val f = host.dp(DPAD_FILLET_DP)
-        val py = cy - s / 2 - o
-        if (left != null && cx - s / 2 - o - xL > f + r) {
-            val px = cx - s / 2 - o
-            dpad.moveTo(px, py - f); dpad.lineTo(px, py); dpad.lineTo(px - f, py)
-            dpadArc.set(px - 2 * f, py - 2 * f, px, py)
-            dpad.arcTo(dpadArc, 90f, -90f); dpad.close()
+    /** The bar's menu icon, three lines, in [fill]'s color. */
+    private fun drawMenuLines(canvas: Canvas, x: Float, y: Float) {
+        val half = host.dp(8f)
+        val thick = host.dp(1f)
+        for (i in -1..1) {
+            val ly = y + i * host.dp(5.5f)
+            canvas.drawRoundRect(x - half, ly - thick, x + half, ly + thick, thick, thick, fill)
         }
-        if (right != null && xR - (cx + s / 2 + o) > f + r) {
-            val px = cx + s / 2 + o
-            dpad.moveTo(px, py - f); dpad.lineTo(px, py); dpad.lineTo(px + f, py)
-            dpadArc.set(px, py - 2 * f, px + 2 * f, py)
-            dpad.arcTo(dpadArc, 90f, 90f); dpad.close()
-        }
-        return dpad
     }
 
     @androidx.annotation.VisibleForTesting internal fun testKey(label: String): RectF? =
@@ -2649,15 +2615,14 @@ class PopKeys(private val host: Host) {
         private const val COMMA_EMOJI = "Emoji"
         private const val COMMA_MENU = "Menu"
         private const val COMMA_CYCLE = "Cycle"
-        /** The comma hold's D-pad: each choice's side of the key (x, y, a unit step), and its icon. */
-        private val DPAD_DIRS = mapOf(COMMA_EMOJI to (-1f to 0f), COMMA_MENU to (0f to -1f), COMMA_CYCLE to (1f to 0f))
-        private val DPAD_GLYPHS = mapOf(COMMA_EMOJI to Icons.Glyph.MOOD, COMMA_MENU to Icons.Glyph.SETTINGS, COMMA_CYCLE to Icons.Glyph.CYCLE)
-        /** A D-pad bubble's size, and how far the finger slides before a side is picked. */
-        private const val DPAD_DP = 52f
-        private const val DPAD_DEAD_DP = 14f
-        /** How round the D-pad is where its arms meet, and how far a lit side's circle sits inside its arm. */
-        private const val DPAD_FILLET_DP = 14f
-        private const val DPAD_INSET_DP = 5f
+        /** The way to slide from the comma to each of its choices (x, y, a unit step). */
+        private val COMMA_DIRS = mapOf(COMMA_EMOJI to (-1f to 0f), COMMA_MENU to (0f to -1f), COMMA_CYCLE to (1f to 0f))
+        /** A choice's size, how far a lit one's circle sits inside it, and how far the finger slides before a side is picked. */
+        private const val COMMA_CHOICE_DP = 52f
+        private const val COMMA_INSET_DP = 5f
+        private const val COMMA_DEAD_DP = 14f
+        /** A swipe left this far off the comma opens emoji without the hold. */
+        private const val COMMA_SWIPE_DP = 20f
         /** Typed on a symbol page, these go back to the letters. */
         private val APOSTROPHES = setOf("'", "\u2019")
         /** A morph's new keys: the nearest to ABC start at this point of it, the farthest this much later. */

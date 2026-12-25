@@ -85,7 +85,7 @@ class RenderOneHandTest {
         shot("right")
         dock.testKeys.hand = PopKeys.Hand.LEFT
         shot("left")
-        // The comma hold's gear opens the one-handed settings.
+        // The comma hold's menu opens the one-handed settings.
         val comma = dock.testKeys.testKey(",")!!.let { PointF(it.centerX(), it.centerY() + dock.testBarTop) }
         touch(MotionEvent.ACTION_DOWN, comma)
         dock.testKeys.testHoldNow(0)

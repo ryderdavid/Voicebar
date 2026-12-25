@@ -529,21 +529,21 @@ class PopKeysTest {
         assertEquals(listOf("ENTER"), out)
     }
 
-    @Test fun theCommaHoldIsADPadAndTheSymbolsKeepTheirMenuKey() {
+    @Test fun theCommaHoldOffersEmojiAndTheMenuAndTheSymbolsKeepTheirMenuKey() {
         assertNull(keys.testKind(PopKeys.Kind.MENU))
         val comma = keys.testKey(",")!!
         val (x, y) = center(comma)
         keys.down(0, x, y)
         elapse()
         assertEquals(emptyList(), out, "holding alone does nothing yet")
-        val (smiley, gear) = keys.testChoices(0)!!.also { assertEquals(2, it.size) }
-        assertTrue(gear.bottom <= comma.top && gear.centerX() == comma.centerX(), "the gear above the comma: $gear $comma")
-        assertTrue(smiley.right <= comma.left && smiley.centerY() == comma.centerY(), "the smiley to its left: $smiley $comma")
+        val (smiley, menu) = keys.testChoices(0)!!.also { assertEquals(2, it.size) }
+        assertTrue(menu.bottom <= comma.top && menu.centerX() == comma.centerX(), "the menu above the comma: $menu $comma")
+        assertTrue(smiley.right == menu.left && smiley.centerY() == menu.centerY(), "the smiley to its left: $smiley $menu")
         keys.cancel()
         assertEquals(emptyList(), out, "cancelling the hold selects nothing")
 
         slideCommaTo(1)
-        assertEquals(listOf("menu"), out, "onto the gear: the menu")
+        assertEquals(listOf("menu"), out, "onto its icon: the menu")
         assertFalse(closed)
         tapKind(PopKeys.Kind.PAGE)
         tapKind(PopKeys.Kind.MENU)
@@ -552,18 +552,34 @@ class PopKeysTest {
         assertEquals(listOf("menu", "menu", "gboard"), out)
     }
 
-    /** A short slide is enough: the way it goes picks the side, short of the bubble itself. */
-    @Test fun theCommaDPadGoesByTheWayTheFingerSlides() {
+    @Test fun holdingTheCommaAndLettingGoOpensTheMenu() {
+        val (x, y) = center(keys.testKey(",")!!)
+        keys.down(0, x, y); elapse(); keys.move(0, x + 3f, y - 2f); keys.up(0, x + 3f, y - 2f)
+        assertEquals(listOf("menu"), out)
+    }
+
+    /** A short slide is enough: the way it goes picks the side, short of the icon itself. */
+    @Test fun afterTheCommaHoldTheWayTheFingerSlidesPicks() {
         val (x, y) = center(keys.testKey(",")!!)
         fun slide(dx: Float, dy: Float) { keys.down(0, x, y); elapse(); keys.move(0, x + dx, y + dy); keys.up(0, x + dx, y + dy) }
         slide(4f, -30f)
-        assertEquals(listOf("menu"), out, "up, a little right of straight: the gear")
+        assertEquals(listOf("menu"), out, "up: still the menu")
         slide(0f, 30f)
         assertEquals(listOf("menu"), out, "down: nothing")
         assertEquals(PopKeys.Page.LETTERS, keys.page)
         slide(-30f, 6f)
         assertEquals(PopKeys.Page.EMOJI, keys.page, "left: the emoji")
         assertEquals(listOf("menu"), out, "and no comma typed")
+    }
+
+    @Test fun aQuickSwipeLeftOffTheCommaOpensEmojiWithoutTheHold() {
+        val (x, y) = center(keys.testKey(",")!!)
+        fun quick(dx: Float, dy: Float) { keys.down(0, x, y); keys.move(0, x + dx, y + dy); keys.up(0, x + dx, y + dy) }
+        quick(-8f, 0f)
+        assertEquals(listOf(","), out, "a tap that rolls a little is still a comma")
+        quick(-30f, 5f)
+        assertEquals(PopKeys.Page.EMOJI, keys.page)
+        assertEquals(listOf(","), out, "no second comma")
     }
 
     private fun slideCommaTo(index: Int) {
@@ -729,11 +745,8 @@ class PopKeysTest {
         assertTrue(out.isNotEmpty() && out.all { it == "LEFT+" }, "$out")
     }
 
-    /** The comma held: the emoji panel. */
-    private fun openEmoji() {
-        val (cx, cy) = center(keys.testKey(",")!!)
-        keys.down(0, cx, cy); elapse(); keys.up(0, cx, cy)
-    }
+    /** The comma held and slid left: the emoji panel. */
+    private fun openEmoji() = slideCommaTo(0)
 
     /** The panel's search bar: the letters type into the search, the strip shows what it finds, a tap types one; ✕ or Enter goes back. */
     @Test fun theEmojiPanelSearchesByTypedWords() {
@@ -778,7 +791,7 @@ class PopKeysTest {
         assertEquals(listOf("😂"), out, "no Enter into the field")
     }
 
-    @Test fun holdingTheCommaOpensTheEmojiPanelAndATapTypesAnEmoji() {
+    @Test fun theEmojiPanelOpensFromTheCommaAndATapTypesAnEmoji() {
         openEmoji()
         assertEquals(PopKeys.Page.EMOJI, keys.page)
         assertEquals(emptyList(), out, "no comma typed")

@@ -128,11 +128,8 @@ class DockViewTest {
         val comma = keyMiddle(",")
         touch(MotionEvent.ACTION_DOWN, comma)
         idle(500)
-        // up to the D-pad's gear
-        val menu = dock.testKeys.testChoices(0)!![1]
-        val selected = PointF(menu.centerX(), menu.centerY() + dock.testBarTop)
-        touch(MotionEvent.ACTION_MOVE, selected)
-        touch(MotionEvent.ACTION_UP, selected)
+        // let go without sliding
+        touch(MotionEvent.ACTION_UP, comma)
         idle(20)
     }
 
