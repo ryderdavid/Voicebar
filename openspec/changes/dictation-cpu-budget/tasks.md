@@ -59,7 +59,7 @@ Each keeps the behaviour of its switch being off; its stored setting is forgotte
 - [x] 11.3 The text a dictation was left as after hand fixes is saved beside its audio ("kept"), and the latest 5 fixes go to the online cleanup as examples
 - [x] 11.4 VoxLock's Automatic mode removed: on or off by its switch (voicebar-495c.11)
 - [x] 11.5 VoxLock back on two threads (voicebar-495c.20)
-- [ ] 11.6 On the phone: a dictation of over 30 s logs well under 1 s of VoxLock work per second
+- [ ] 11.6 On the phone: a dictation of over 30 s logs well under 1 s of VoxLock work per second (so far: 0.64 on a 13 s dictation, 1.10.160)
 
 ## 10. Parakeet streaming build (measured, not shipped)
 
