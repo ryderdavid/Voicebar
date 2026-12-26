@@ -63,9 +63,9 @@ object VoxLock {
                     chunkModel = pack.file(context, CHUNK).path,
                     voiceSample = sample?.path ?: "",
                 ),
-                // voicebar-495c: one thread. With two, onnxruntime's second thread spins while it waits: on the
-                // Fold8 VoxLock did 0.4 s of work per second of audio but used 1.3 s of CPU doing it
-                numThreads = 1, debug = false, provider = "cpu",
+                // voicebar-495c.20: two threads. The second spins while it waits (on the Fold8, 0.4 s of work per
+                // second of audio cost 1.3 s of CPU), but one alone took 0.92 s: long dictations fell behind
+                numThreads = 2, debug = false, provider = "cpu",
             ))).also { denoiser = it; madeWith = key }
         }
 

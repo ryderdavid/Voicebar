@@ -35,6 +35,13 @@ Pausing dictation SHALL send no audio and SHALL finish the open cloud connection
 - **WHEN** speech begins after silence
 - **THEN** the lead-in before the first speech window goes through VoxLock with the speech
 
+### Requirement: VoxLock keeps up with speech
+VoxLock SHALL run on two threads, so that on the Fold8 it does its work in well under one second per second of speech and a long dictation doesn't fall behind. Its higher CPU cost while the user talks is accepted.
+
+#### Scenario: A long dictation
+- **WHEN** the user talks for a minute with VoxLock on
+- **THEN** the log shows less than 1 s of work per second, and the last words aren't held up by a backlog
+
 ### Requirement: VoxLock is on or off by its switch alone
 VoxLock SHALL have no automatic mode: with its switch on it SHALL run on all speech from the start of each dictation, and with it off it SHALL never run. It SHALL NOT turn itself on or off during a dictation (except the hot-phone pause below). The model SHALL be loaded at the start of each dictation (or kept from the last one). A stored `voxlock_mode` setting SHALL be forgotten once.
 
