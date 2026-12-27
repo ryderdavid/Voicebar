@@ -54,6 +54,8 @@ import com.ryderdavid.voicebar.extensions.FieldKind
 import com.ryderdavid.voicebar.extensions.Lookups
 import com.ryderdavid.voicebar.extensions.ModelAsker
 import com.ryderdavid.voicebar.extensions.Offers
+import com.ryderdavid.voicebar.extensions.PasscodeFinder
+import com.ryderdavid.voicebar.extensions.Passcodes
 import java.util.concurrent.TimeUnit
 
 /**
@@ -113,6 +115,7 @@ class VoicebarService : InputMethodService(), Bar.Listener {
         val info = currentInputEditorInfo ?: return emptyList()
         val pkg = info.packageName ?: return emptyList()
         if (state.selected || state.start < 0 || pkg == packageName || extensions.active().isEmpty()) return emptyList()
+        passcodeChoice(info, pkg, state)?.let { return it }
         val kinds = FieldKind.of(info.inputType, info.hintText?.toString(), info.fieldName)
         if (kinds.isEmpty()) return emptyList()
         var facts = AppFacts.of(this, pkg)
@@ -139,6 +142,63 @@ class VoicebarService : InputMethodService(), Bar.Listener {
         }
         val passwords = inlineAutofillOn() && (inlineStrip?.chips ?: 0) > 0
         return if (passwords) chips + choice("1password", getString(R.string.login_passwords), Icons.Glyph.KEY, passwords = true) else chips
+    }
+
+    // ---------------------------------------------------------------- passcodes (voicebar-f11u)
+
+    private var shownPasscode: Passcodes.Code? = null
+    private val passcodeHandler = android.os.Handler(android.os.Looper.getMainLooper())
+    private val passcodesChanged: () -> Unit = { passcodeHandler.post(refreshPasscode) }
+    private val refreshPasscode = Runnable { if (!destroyed) { lastKeyState = null; updateKeys() } }
+
+    /** The newest caught code, for a box that's empty or holds its start; null when there's none for this box. */
+    private fun passcodeChoice(info: EditorInfo, pkg: String, state: EditorSnapshot): List<StripChoice>? {
+        shownPasscode = null
+        if (!extensions.enabled(com.ryderdavid.voicebar.extensions.Manifest.PASSCODES)) return null
+        val code = Passcodes.newest() ?: return null
+        if (state.after.isNotEmpty() || !code.text.startsWith(state.before, ignoreCase = true) || state.before.length >= code.text.length) return null
+        // a message or mail box isn't waiting for a code, unless it says so; the app it came from never is
+        val asks = PasscodeFinder.asksFor("${info.hintText ?: ""} ${info.fieldName ?: ""}")
+        if (!asks && (pkg == code.app || com.ryderdavid.voicebar.voice.ChatApps.isChat(info) ||
+                pkg in com.ryderdavid.voicebar.voice.AutoListenGuard.EMAIL_PACKAGES)) return null
+        shownPasscode = code
+        passcodeHandler.removeCallbacks(refreshPasscode)
+        passcodeHandler.postDelayed(refreshPasscode, (code.at + Passcodes.KEEP_MS - System.currentTimeMillis()).coerceIn(0, Passcodes.KEEP_MS) + 50)
+        fun choice(text: String, label: String, glyph: Icons.Glyph, passwords: Boolean = false) =
+            StripChoice(text, state.before, state.start - state.before.length, state.start, typingSession, editorRevision, suggester.revision,
+                StripChoice.Role.EXTENSION, label, glyph, passwords)
+        val chip = listOf(choice(code.text, code.appName, Icons.Glyph.KEY))
+        // the password manager may have a code of its own: its key stays beside this one
+        val passwords = inlineAutofillOn() && (inlineStrip?.chips ?: 0) > 0 && bar?.numberPad == null
+        if (passwords) backChip?.visibility = View.VISIBLE
+        return if (passwords) chip + choice("1password", getString(R.string.login_passwords), Icons.Glyph.KEY, passwords = true) else chip
+    }
+
+    private var passcodeTyping: Runnable? = null
+
+    private fun stopPasscode() { passcodeTyping?.let(passcodeHandler::removeCallbacks); passcodeTyping = null }
+
+    /**
+     * Types [code] a character at a time into whichever box has the cursor, so a form with a box for
+     * each digit fills as it moves the cursor on. It stops if the app changes or a key is pressed.
+     */
+    private fun typePasscode(code: Passcodes.Code, typed: Int) {
+        stopPasscode()
+        val pkg = currentInputEditorInfo?.packageName
+        AppLog.log("passcodes", "code put in ($pkg)")
+        Passcodes.used(code)
+        var at = typed
+        val step = object : Runnable {
+            override fun run() {
+                if (destroyed || currentInputEditorInfo?.packageName != pkg) { stopPasscode(); return }
+                cancelSemanticCheck(keepCompleted = true)
+                typingEdit = true
+                try { ownEdit(); keyDuringDictation(); commitTyping(code.text[at++].toString()) } finally { typingEdit = false }
+                if (at < code.text.length) passcodeHandler.postDelayed(this, PASSCODE_KEY_MS) else { passcodeTyping = null; updateKeys() }
+            }
+        }
+        passcodeTyping = step
+        step.run()
     }
 
     /** The way back from the password manager's chips to the login strip. */
@@ -173,6 +233,7 @@ class VoicebarService : InputMethodService(), Bar.Listener {
     }
 
     private fun insertExtensionOffer(choice: StripChoice) {
+        shownPasscode?.takeIf { it.text == choice.text }?.let { typePasscode(it, choice.source.length); return }
         val offer = shownOffers[choice.text] ?: return
         AppLog.log("ext", "${offer.extension.id}: suggestion put in (${offer.app.id})")
         cancelSemanticCheck(keepCompleted = true)
@@ -582,6 +643,7 @@ class VoicebarService : InputMethodService(), Bar.Listener {
         tapDecodingEnabled = Prefs.get(this).getBoolean("tap_accuracy_decoding", true)
         loadLexicon()
         com.ryderdavid.voicebar.tuning.Tuning.addListener(tuningListener)
+        Passcodes.listen(passcodesChanged)
         Prefs.get(this).registerOnSharedPreferenceChangeListener(typingPrefsListener)
         // the clipboard history is gone (1.7): what an earlier version kept goes too
         runCatching { deleteSharedPreferences("clip_history") }
@@ -591,6 +653,8 @@ class VoicebarService : InputMethodService(), Bar.Listener {
     override fun onDestroy() {
         destroyed = true
         com.ryderdavid.voicebar.tuning.Tuning.removeListener(tuningListener)
+        Passcodes.unlisten(passcodesChanged)
+        passcodeHandler.removeCallbacksAndMessages(null)
         cancelSemanticCheck()
         clearCorrectionPreview()
         contextWork.cancelPending()
@@ -2474,7 +2538,7 @@ class VoicebarService : InputMethodService(), Bar.Listener {
         pendingTapFrame = 0L
     }
 
-    override fun onText(text: String) = keyboardText(text, null)
+    override fun onText(text: String) { stopPasscode(); keyboardText(text, null) }
 
     private fun keyboardText(text: String, contact: TapEvidence?) {
         cleanKeyTypedAt = SystemClock.uptimeMillis()
@@ -3696,6 +3760,7 @@ class VoicebarService : InputMethodService(), Bar.Listener {
     // ---------------------------------------------------------------- Bar.Listener
 
     override fun onKey(key: Bar.Key, repeat: Boolean) {
+        stopPasscode()
         if (keysOpen) cleanKeyTypedAt = SystemClock.uptimeMillis()
         val sessionAtPress = typingSession
         smartMark = null // ⌫, ↵ or the cursor moving: the period tapped next is a new one
@@ -4500,6 +4565,9 @@ private const val SPEECH_WARM_SLOW_MS = 1_500L
 private const val SEND_FINDER_WAIT_MS = 4_000L
 /** Voice tapped with no text box: how long to wait for the box to come back before listening anyway. */
 private const val REGAIN_MS = 1_000L
+/** Between a passcode's characters: time for a form with a box per digit to move the cursor on. */
+private const val PASSCODE_KEY_MS = 60L
+
 /** A dictation finished with no text box: how long to wait for it before the clipboard. */
 private const val REGAIN_FINISH_MS = 1_500L
 /** The most text a fix by voice sends: a long email, not a document. */

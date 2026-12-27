@@ -32,6 +32,7 @@ import com.ryderdavid.voicebar.extensions.Extensions
 import com.ryderdavid.voicebar.extensions.Lookups
 import com.ryderdavid.voicebar.extensions.Manifest
 import com.ryderdavid.voicebar.extensions.ModelAsker
+import com.ryderdavid.voicebar.extensions.PasscodeListener
 import com.ryderdavid.voicebar.extensions.ZipPlugin
 import com.ryderdavid.voicebar.voice.Secrets
 
@@ -83,7 +84,8 @@ fun ExtensionsPage(onBack: () -> Unit, open: (String) -> Unit) {
                         androidx.compose.material3.Switch(checked = on, onCheckedChange = {
                             ext.setEnabled(e.manifest.id, it); version++
                             // switched on but not set up: straight to where it's set up
-                            if (it && (ext.missing(e.manifest.id).isNotEmpty() || ext.blank(e.manifest.id))) open(e.manifest.id)
+                            val passcodes = e.manifest.id == Manifest.PASSCODES && !(PasscodeListener.allowed(context) && PasscodeListener.seesCodes(context))
+                            if (it && (ext.missing(e.manifest.id).isNotEmpty() || ext.blank(e.manifest.id) || passcodes)) open(e.manifest.id)
                         })
                     },
                     onClick = { open(e.manifest.id) },
@@ -113,8 +115,33 @@ private fun iconFor(e: Extensions.Entry) = when (e.manifest.id) {
     "reverse-domain-email" -> FluentIcons.AlternateEmail
     "contact-details" -> FluentIcons.ContactPage
     "inline-autofill" -> FluentIcons.Password
+    Manifest.PASSCODES -> FluentIcons.Key
     else -> FluentIcons.Extension
 }
+
+/** voicebar-f11u: what the phone still has to allow before codes can be caught; checked again on coming back to the page. */
+private fun passcodeSetup(context: android.content.Context): List<@Composable () -> Unit> = listOf({
+    var resumed by remember { mutableIntStateOf(0) }
+    androidx.lifecycle.compose.LifecycleResumeEffect(Unit) { resumed++; onPauseOrDispose {} }
+    val cs = MaterialTheme.colorScheme
+    val allowed = remember(resumed) { PasscodeListener.allowed(context) }
+    SettingRow(stringResource(R.string.passcodes_access), stringResource(if (allowed) R.string.passcodes_access_on else R.string.passcodes_access_off),
+        leading = { RowIcon(if (allowed) FluentIcons.CheckCircle else FluentIcons.Info, cs.primaryContainer, cs.onPrimaryContainer) },
+        onClick = { PasscodeListener.openAccess(context) })
+}, {
+    var resumed by remember { mutableIntStateOf(0) }
+    androidx.lifecycle.compose.LifecycleResumeEffect(Unit) { resumed++; onPauseOrDispose {} }
+    val cs = MaterialTheme.colorScheme
+    val sees = remember(resumed) { PasscodeListener.seesCodes(context) }
+    val command = PasscodeListener.command(context)
+    SettingRow(stringResource(if (sees) R.string.passcodes_visible else R.string.passcodes_hidden),
+        if (sees) stringResource(R.string.passcodes_visible_on) else stringResource(R.string.passcodes_hidden_off, command),
+        leading = { RowIcon(if (sees) FluentIcons.CheckCircle else FluentIcons.Info, cs.primaryContainer, cs.onPrimaryContainer) },
+        onClick = if (sees) null else ({
+            context.getSystemService(android.content.ClipboardManager::class.java)?.setPrimaryClip(android.content.ClipData.newPlainText("adb", command))
+            Toast.makeText(context, R.string.passcodes_copied, Toast.LENGTH_SHORT).show()
+        }))
+})
 
 /** One extension: its switch, description, settings, what it asks a model, what it has kept, removal. */
 @Composable
@@ -148,6 +175,7 @@ fun ExtensionPage(id: String, onBack: () -> Unit) {
             Text((entry.readme ?: m.description).trim().replace("`", "").replace("**", ""), style = MaterialTheme.typography.bodyMedium, color = cs.onSurfaceVariant,
                 modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 12.dp))
         }
+        if (id == Manifest.PASSCODES) group(R.string.passcodes_setup, passcodeSetup(context))
         // voicebar-3629: settings that can come from the phone's own card, copied once on a tap
         val importRow: List<@Composable () -> Unit> = if (!m.fromContactCard) emptyList() else listOf({
             SettingRow(stringResource(R.string.ext_import), stringResource(R.string.ext_import_summary),

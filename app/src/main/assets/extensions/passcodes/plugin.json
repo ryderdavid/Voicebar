@@ -1,0 +1,8 @@
+{
+  "format": 1,
+  "id": "passcodes",
+  "name": "Passcodes",
+  "version": "1.0",
+  "description": "Catches one-time codes from your notifications, texts and email alike, and offers them in the keyboard's strip.",
+  "native": "passcodes"
+}

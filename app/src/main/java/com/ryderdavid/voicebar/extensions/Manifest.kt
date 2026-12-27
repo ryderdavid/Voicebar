@@ -61,7 +61,9 @@ data class Manifest(
         val MODELS = setOf("luna", "haiku", "cleanup")
         /** voicebar-c1w: the password manager's own suggestions in the strip (Android 11+ inline autofill). */
         const val INLINE_AUTOFILL = "inline-autofill"
-        val NATIVE = setOf(INLINE_AUTOFILL)
+        /** voicebar-f11u: one-time codes caught from notifications ([PasscodeListener]). */
+        const val PASSCODES = "passcodes"
+        val NATIVE = setOf(INLINE_AUTOFILL, PASSCODES)
 
         /** The manifest in [json], or [Invalid] listing every problem found. */
         fun parse(json: String, builtIn: Boolean = false): Manifest {

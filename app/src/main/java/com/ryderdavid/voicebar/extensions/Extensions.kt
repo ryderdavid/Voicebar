@@ -44,7 +44,11 @@ class Extensions private constructor(private val context: Context) {
         Template.render(template, empty = "not given") { n -> if (n.startsWith("setting.")) setting(e.manifest.id, n.removePrefix("setting.")) else null }
     }.joinToString("\n\n")
 
-    fun setEnabled(id: String, on: Boolean) { prefs.edit().putBoolean("on.$id", on).apply(); changed() }
+    fun setEnabled(id: String, on: Boolean) {
+        prefs.edit().putBoolean("on.$id", on).apply()
+        if (id == Manifest.PASSCODES && !on) Passcodes.clear()
+        changed()
+    }
 
     fun setting(id: String, key: String): String =
         prefs.getString("set.$id.$key", null) ?: get(id)?.manifest?.settings?.firstOrNull { it.key == key }?.default.orEmpty()

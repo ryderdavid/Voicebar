@@ -678,6 +678,16 @@
     <string name="ext_edited">Changed by you</string>
     <string name="ext_edit_answer">Change “%1$s”</string>
     <string name="ext_forget">Forget</string>
+    <string name="passcodes_service_label">Voicebar passcodes</string>
+    <string name="passcodes_setup">Setup</string>
+    <string name="passcodes_access">Notification access</string>
+    <string name="passcodes_access_on">Allowed</string>
+    <string name="passcodes_access_off">Needed. Tap to turn it on for Voicebar</string>
+    <string name="passcodes_hidden">Android hides codes from Voicebar</string>
+    <string name="passcodes_hidden_off">Tap to copy the command that allows them, then run it on a computer connected to this phone:\n%1$s</string>
+    <string name="passcodes_visible">Codes in notifications</string>
+    <string name="passcodes_visible_on">Voicebar can see them</string>
+    <string name="passcodes_copied">Command copied</string>
     <string name="ext_remove">Remove extension</string>
     <string name="ext_remove_confirm">Remove %1$s and everything it kept?</string>
     <string name="ext_install_failed">Couldn\'t add that extension</string>

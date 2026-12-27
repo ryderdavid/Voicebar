@@ -1,0 +1,9 @@
+# Design
+
+- **Reading:** `PasscodeListener`, a `NotificationListenerService`. With the extension off it returns before touching a notification's contents. Direct SMS reading is no use: Android 17 holds texts with codes back for three hours from apps targeting it, and it wouldn't cover email.
+- **Android's hiding:** from Android 15, codes are replaced with a system string for listeners without `RECEIVE_SENSITIVE_NOTIFICATIONS`. Apps can't ask for it; it's allowed over adb (`cmd appops set <package> RECEIVE_SENSITIVE_NOTIFICATIONS allow`). VoiceBar knows it was hidden from by comparing with that system string, and its page then shows the command.
+- **Finding a code:** `PasscodeFinder`, plain Kotlin. A candidate needs a word such as "code", "OTP" or "verification" near it; prices, dates, times, phone numbers, "ending in" and other kinds of code (promo, zip, order) are refused. A WebOTP line (`@site #123456`) wins outright. Of a conversation, only the newest message is read.
+- **Keeping it:** `Passcodes`, in memory only, five minutes from arrival, gone once typed. A notification posted again doesn't bring its code back. Codes and notification text never go to the log, the disk, the clipboard, learning or a model.
+- **Offering it:** a `StripChoice` with role `EXTENSION`, ahead of other choices, in an empty box (or one holding the code's start), number and password boxes included. Not in the app the code came from, nor in chat and mail apps unless the box says it's for a code.
+- **Typing it:** one character at a time, a short gap between, into whichever box has the cursor, so forms with a box per digit fill. It stops if the app changes or a key is pressed.
+- **Checked on the Fold8 (Android 17):** without the adb permission a Google Messages code came through hidden; with it, readable. Fastmail codes were readable either way.
