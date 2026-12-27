@@ -25,6 +25,16 @@ With the Passcodes extension on and notification access given, the keyboard SHAL
 
 Codes and the text of notifications SHALL NOT be saved, logged, put on the clipboard, learned from or sent to any service.
 
+#### Scenario: After typing a code
+
+- **WHEN** a caught code has been typed
+- **THEN** it is in the box and nowhere else: not in the app's log, its files or the clipboard
+
 ### Requirement: Codes hidden by Android
 
 When Android has hidden a notification's contents from the keyboard, the extension's page SHALL say so and SHALL show how to allow it.
+
+#### Scenario: Hidden codes
+
+- **WHEN** the adb permission hasn't been given on Android 15 or later
+- **THEN** the page says Android hides codes, and a tap copies the command that allows them
