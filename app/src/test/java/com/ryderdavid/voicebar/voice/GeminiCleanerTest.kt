@@ -46,6 +46,34 @@ class GeminiCleanerTest {
         assertTrue(c.problem!!.contains("cut short"))
     }
 
+    private fun says(text: String) = MockResponse().setBody(JSONObject().put("status", "completed").put("steps", org.json.JSONArray().put(
+        JSONObject().put("type", "model_output").put("content", org.json.JSONArray().put(JSONObject().put("type", "text").put("text", text))))).toString())
+
+    @Test fun anEmptyReplyToAFewWordsTypesThemAsSaidAfterOneRequest() {
+        val s = server(says("<text></text>\n<remove_before>every day</remove_before>"), says("<text>Not asked for.</text>"))
+        val c = GeminiCleaner("k", GeminiRequest.FLASH_LITE, OkHttpClient(), s.url("/").toString(), around = { Around("It updates every day", "") })
+        assertEquals("on the phone", c.clean("on the phone"))
+        assertEquals(1, s.requestCount)
+        assertNull(c.problem)
+        assertEquals(Infill.Seam(), c.seam) // nothing comes out of the field
+        s.shutdown()
+    }
+
+    @Test fun anEmptyReplyKeepsThePartCleanedAtAPauseToo() {
+        val s = server(says("<text></text>"))
+        val c = GeminiCleaner("k", GeminiRequest.FLASH_LITE, OkHttpClient(), s.url("/").toString())
+        assertEquals("Try it on the phone", c.clean("Try it", "on the phone"))
+        s.shutdown()
+    }
+
+    @Test fun anEmptyReplyToALongerDictationIsAskedAgain() {
+        val s = server(says("<text></text>"), says("<text>We should meet at the trailhead at seven tomorrow morning.</text>"))
+        val c = GeminiCleaner("k", GeminiRequest.FLASH_LITE, OkHttpClient(), s.url("/").toString())
+        assertEquals("We should meet at the trailhead at seven tomorrow morning.", c.clean("we should meet at the trailhead at seven tomorrow morning"))
+        assertEquals(2, s.requestCount)
+        s.shutdown()
+    }
+
     @Test fun googlesErrorMessageIsShown() {
         val s = server(MockResponse().setResponseCode(401).setBody("""{"error":{"code":"authentication","message":"API key not valid."}}"""))
         val c = GeminiCleaner("bad", GeminiRequest.FLASH_LITE, OkHttpClient(), s.url("/v1beta/interactions").toString())

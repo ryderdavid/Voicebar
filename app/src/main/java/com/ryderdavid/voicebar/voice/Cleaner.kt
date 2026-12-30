@@ -184,6 +184,23 @@ object ClaudeCleanupRequest {
         return joined
     }
 
+    private val EMPTY_REPLY = Regex("""\s*<text>\s*</text>\s*""")
+    /** The most words an empty reply is overruled for: a phrase this short reads fine as heard. */
+    const val SHORT_WORDS = 8
+
+    /**
+     * What was said, when the model finished with an empty <text></text> for a few words: allowed to
+     * drop repeats and stray words, it sometimes drops a short dictation whole. The words go in as
+     * heard at once; asking again gets the same. Null for any other reply, or a longer dictation.
+     */
+    fun saidIfEmptied(reply: String?, cleaned: String, raw: String, service: String): String? {
+        if (reply == null || !EMPTY_REPLY.matches(Infill.stripSeam(reply))) return null
+        val said = "${cleaned.trim()} ${raw.trim()}".trim()
+        if (words(said).size !in 1..SHORT_WORDS) return null
+        com.ryderdavid.voicebar.AppLog.log("cleanup", "$service's reply was empty for a few words: typed as said")
+        return SpokenPunctuation.render(said).ifBlank { null }
+    }
+
     /** A reply far longer than what was said is commentary or invention, not a cleanup. */
     fun plausible(result: String, cleaned: String, raw: String): Boolean =
         result.length <= (cleaned.length + raw.length) * 2 + 60
@@ -482,7 +499,9 @@ class ClaudeCleaner(
                 ?.let { ClaudeCleanupRequest.keepSpoken(it, cleaned, raw, screenNow, aroundNow, "Claude") }
                 ?.let { ClaudeCleanupRequest.restoreCleaned(it, cleaned, raw, "Claude") }
             val rejected = parsed?.let { ClaudeCleanupRequest.rejection(it, cleaned, raw, "Claude") }
+            val said = if (parsed == null) ClaudeCleanupRequest.saidIfEmptied(reply, cleaned, raw, "Claude") else null
             when {
+                said != null -> said to false
                 parsed == null -> { problem = "Claude's reply wasn't the cleaned text"; notUsed(body); null to true }
                 rejected != null -> { problem = rejected; notUsed(body); null to true }
                 else -> parsed.also { if (aroundNow != null) seam = Infill.seam(reply) } to false

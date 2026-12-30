@@ -87,7 +87,9 @@ open class TranslatedCleaner(
                 ?.let { ClaudeCleanupRequest.keepSpoken(it, cleaned, raw, screenNow, aroundNow, service) }
                 ?.let { ClaudeCleanupRequest.restoreCleaned(it, cleaned, raw, service) }
             val rejected = parsed?.let { ClaudeCleanupRequest.rejection(it, cleaned, raw, service) }
+            val said = if (parsed == null) ClaudeCleanupRequest.saidIfEmptied(reply, cleaned, raw, service) else null
             when {
+                said != null -> said to false
                 parsed == null -> { problem = "$service's reply wasn't the cleaned text"; notUsed(body); null to true }
                 rejected != null -> { problem = rejected; notUsed(body); null to true }
                 else -> parsed.also { if (aroundNow != null) seam = Infill.seam(reply) } to false
