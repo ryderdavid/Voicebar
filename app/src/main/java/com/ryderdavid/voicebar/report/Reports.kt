@@ -31,6 +31,7 @@ import javax.crypto.spec.SecretKeySpec
 object Reports {
     const val REPO = "ryderdavid/Voicebar"
     const val CONNECT_FILE = "connect.json"
+    private const val DRAFT = "draft.txt"
     private const val JOB = 7101
     private const val MAX_TITLE = 80
     private val worker by lazy { singleWorker("reports") }
@@ -63,6 +64,19 @@ object Reports {
             AppLog.log("report", "connected to the Mac")
         }.onFailure { AppLog.log("report", "connection file not usable (${it.javaClass.simpleName})") }
         file.delete()
+    }
+
+    /** What was typed in the sheet and not sent yet: as typed, so it stays on the phone and out of backups. */
+    fun draft(context: Context): String = File(folder(context), DRAFT).let { f -> if (f.exists()) runCatching { f.readText() }.getOrDefault("") else "" }
+
+    fun keepDraft(context: Context, text: String) {
+        val file = File(folder(context), DRAFT)
+        val part = File(file.path + ".part")
+        if (text.isBlank()) { file.delete(); part.delete(); return }
+        runCatching {
+            part.writeText(text)
+            check(part.renameTo(file)) { "not renamed" }
+        }.onFailure { AppLog.log("report", "draft not kept (${it.javaClass.simpleName})") }
     }
 
     /** What goes with a report: the versions and the screen, nothing typed. */

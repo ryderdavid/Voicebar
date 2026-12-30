@@ -50,8 +50,7 @@ class SearchTypingFlowTest {
         ReflectionHelpers.setField(service, "bar", dock)
         ReflectionHelpers.setField(service, "keysOpen", true)
         work = ReflectionHelpers.getField(service, "swipeWork")
-        work.submit {}.get(10, TimeUnit.SECONDS)
-        shadowOf(Looper.getMainLooper()).idle()
+        shadowOf(Looper.getMainLooper()).idle() // the settings above reach the service, which queues a load of the real model
         val model = object : WordLm {
             override val name = "deterministic field-policy probe"
             override fun score(before: String, candidates: List<String>): FloatArray {
@@ -62,10 +61,14 @@ class SearchTypingFlowTest {
             }
             override fun close() {}
         }
-        ReflectionHelpers.setField(service, "wordLm", model)
-        ReflectionHelpers.setField(service, "wordLmKind", Prefs.WORD_MODEL_FUTO)
-        ReflectionHelpers.setField(service, "wordLmReady", Prefs.WORD_MODEL_FUTO)
-        ReflectionHelpers.setField(service, "cachedModelWanted", Prefs.WORD_MODEL_FUTO)
+        // on the worker these belong to, so behind that load: finishing later, it would put its own model over this one
+        work.submit {
+            ReflectionHelpers.setField(service, "wordLm", model)
+            ReflectionHelpers.setField(service, "wordLmKind", Prefs.WORD_MODEL_FUTO)
+            ReflectionHelpers.setField(service, "wordLmReady", Prefs.WORD_MODEL_FUTO)
+            ReflectionHelpers.setField(service, "cachedModelWanted", Prefs.WORD_MODEL_FUTO)
+        }.get(10, TimeUnit.SECONDS)
+        shadowOf(Looper.getMainLooper()).idle()
         field(searchType, EditorInfo.IME_ACTION_SEARCH)
     }
 

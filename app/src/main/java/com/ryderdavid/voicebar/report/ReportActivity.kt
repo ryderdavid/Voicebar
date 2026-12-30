@@ -41,7 +41,9 @@ import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.TextRange
 import androidx.compose.ui.text.input.KeyboardCapitalization
+import androidx.compose.ui.text.input.TextFieldValue
 import androidx.compose.ui.unit.dp
 import com.ryderdavid.voicebar.FluentIcons
 import com.ryderdavid.voicebar.PillButton
@@ -57,6 +59,9 @@ import kotlinx.coroutines.delay
  * once personal details are out, since the issue is public.
  */
 class ReportActivity : ComponentActivity() {
+    private var draft = ""
+    private var sent = false
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
@@ -64,7 +69,14 @@ class ReportActivity : ComponentActivity() {
         val own = ContactCard.read(this)
         val connected = Reports.connected(this)
         val facts = Reports.facts(this).entries.joinToString(" · ") { "${it.key} ${it.value}" }
-        setContent { VoicebarTheme { ReportSheet(connected, facts, { Redactor.redact(it, own) }, ::send, ::finish) } }
+        draft = Reports.draft(this)
+        setContent { VoicebarTheme { ReportSheet(connected, facts, { Redactor.redact(it, own) }, ::send, ::finish, draft) { draft = it } } }
+    }
+
+    /** Every way of closing the sheet comes through here, and before a new one reads the draft (onStop may be later). */
+    override fun onPause() {
+        super.onPause()
+        if (!sent) Reports.keepDraft(this, draft)
     }
 
     private fun send(text: String) {
@@ -76,6 +88,8 @@ class ReportActivity : ComponentActivity() {
             runCatching { startActivity(Reports.browser(this, text)) }
                 .onFailure { Toast.makeText(this, R.string.report_no_browser, Toast.LENGTH_LONG).show(); return }
         }
+        sent = true // the keyboard may still finish a word on the way out: that mustn't bring the text back
+        Reports.keepDraft(this, "")
         finish()
     }
 
@@ -85,10 +99,13 @@ class ReportActivity : ComponentActivity() {
 }
 
 @Composable
-internal fun ReportSheet(connected: Boolean, facts: String, redact: (String) -> String, send: (String) -> Unit, close: () -> Unit, start: String = "") {
+internal fun ReportSheet(connected: Boolean, facts: String, redact: (String) -> String, send: (String) -> Unit, close: () -> Unit,
+    start: String = "", changed: (String) -> Unit = {}) {
     val cs = MaterialTheme.colorScheme
-    var draft by rememberSaveable { mutableStateOf(start) }
-    val published = remember(draft) { redact(draft.trim()) }
+    // with the cursor, which would otherwise be in front of a text the sheet opens with
+    var draft by rememberSaveable(stateSaver = TextFieldValue.Saver) { mutableStateOf(TextFieldValue(start, TextRange(start.length))) }
+    val typed = draft.text.trim()
+    val published = remember(typed) { redact(typed) }
     val focus = remember { FocusRequester() }
     // the answer comes as a notification, so ask for those the first time; the report goes out either way
     val ask = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { send(published) }
@@ -101,7 +118,7 @@ internal fun ReportSheet(connected: Boolean, facts: String, redact: (String) -> 
             // what's above the button scrolls, so the button stays in reach on a short screen with the keyboard open
             Column(Modifier.weight(1f, fill = false).verticalScroll(rememberScrollState())) {
                 TextField(
-                    value = draft, onValueChange = { draft = it.take(4000) },
+                    value = draft, onValueChange = { draft = if (it.text.length <= 4000) it else it.copy(text = it.text.take(4000)); changed(draft.text) },
                     placeholder = { Text(stringResource(R.string.report_hint)) },
                     modifier = Modifier.fillMaxWidth().heightIn(min = 112.dp).focusRequester(focus),
                     shape = RoundedCornerShape(20.dp), minLines = 3, maxLines = 8,
@@ -109,7 +126,7 @@ internal fun ReportSheet(connected: Boolean, facts: String, redact: (String) -> 
                     colors = TextFieldDefaults.colors(focusedIndicatorColor = Color.Transparent, unfocusedIndicatorColor = Color.Transparent,
                         focusedContainerColor = cs.surfaceContainerHighest, unfocusedContainerColor = cs.surfaceContainerHighest),
                 )
-                if (published != draft.trim()) {
+                if (published != typed) {
                     Spacer(Modifier.height(12.dp))
                     Surface(shape = RoundedCornerShape(16.dp), color = cs.secondaryContainer, contentColor = cs.onSecondaryContainer) {
                         Column(Modifier.fillMaxWidth().heightIn(max = 140.dp).verticalScroll(rememberScrollState()).padding(14.dp)) {
@@ -128,7 +145,7 @@ internal fun ReportSheet(connected: Boolean, facts: String, redact: (String) -> 
             Spacer(Modifier.height(12.dp))
             Row {
                 PillButton(stringResource(if (connected) R.string.report_send else R.string.report_open_github), filled = true,
-                    modifier = Modifier.weight(1f), enabled = draft.trim().length >= 3) {
+                    modifier = Modifier.weight(1f), enabled = typed.length >= 3) {
                     val notices = Build.VERSION.SDK_INT < 33 || context.checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) == PackageManager.PERMISSION_GRANTED
                     if (connected && !notices) ask.launch(Manifest.permission.POST_NOTIFICATIONS) else send(published)
                 }
