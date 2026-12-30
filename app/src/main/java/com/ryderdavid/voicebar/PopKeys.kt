@@ -22,7 +22,7 @@ import kotlin.math.min
  * so its bottom row (?123, comma, space, period, ↵) is where the thumbs already are. Pull the
  * handle down to put the bar back (hold it still instead and it's a grip that sets the keyboard's
  * height). Hold comma and let go for the bar's menu; swipe left from it for emoji, or, after the
- * hold, right to cycle an entered word's suggestions when there's one.
+ * hold, up to file an issue about Voicebar, or right to cycle an entered word's suggestions when there's one.
  * On the symbol pages, ⋮ opens the menu and its hold switches to Gboard.
  * While swiping, the comma is the apostrophe: a dip down to it spells the word with one ("we'll").
  * Hold space for the cursor pad (the voice bar's, over the letters): drag to move, hold to select,
@@ -77,6 +77,8 @@ class PopKeys(private val host: Host) {
         fun swipe(points: List<com.ryderdavid.voicebar.swipe.SwipeDecoder.Point>, keys: FloatArray, caps: Int, apostrophe: Boolean) {}
         /** Cycle selected from the comma hold: the word just entered becomes its next suggestion. */
         fun cycle() {}
+        /** Slid up from the comma hold: tell what's wrong with the keyboard. */
+        fun report() {}
         /** The cleanup key (the space bar's right end after a pause, [clean]): clean up what's typed. */
         fun cleanup() {}
         /**
@@ -1666,28 +1668,33 @@ class PopKeys(private val host: Host) {
     private fun isLetterComma(k: Key?) = page == Page.LETTERS && k?.kind == Kind.CHAR && k.label == ","
 
     /**
-     * The comma hold's choices, one pill above the key: the menu straight over it (letting go without
-     * sliding opens it), the smiley to its left, Cycle (when there's a word to cycle) to its right.
+     * The comma hold's choices. The menu is on the key itself, last in the list: letting go without
+     * sliding opens it. The others are one pill above the key: filing an issue straight over it, the
+     * smiley to its left, Cycle (when there's a word to cycle) to its right.
      */
     private fun layoutCommaChoices(t: Touch, k: Key, choices: List<String>) {
         val s = host.dp(COMMA_CHOICE_DP)
-        val menu = choices.indexOf(COMMA_MENU)
+        val above = choices.size - 1
+        val report = choices.indexOf(COMMA_REPORT)
         val bottom = k.rect.top - host.dp(6f)
         // kept on the panel as one row
-        val left = (k.rect.centerX() - s / 2 - menu * s).coerceIn(keysLeft, max(keysLeft, keysRight - s * choices.size))
+        val left = (k.rect.centerX() - s / 2 - report * s).coerceIn(keysLeft, max(keysLeft, keysRight - s * above))
         t.choiceRects.clear()
-        for (i in choices.indices) t.choiceRects += RectF(left + i * s, bottom - s, left + (i + 1) * s, bottom)
-        t.hot = menu
-        t.defaultHot = menu
+        for (i in 0 until above) t.choiceRects += RectF(left + i * s, bottom - s, left + (i + 1) * s, bottom)
+        val half = min(s, k.rect.height()) / 2
+        t.choiceRects += RectF(k.rect.centerX() - half, k.rect.centerY() - half, k.rect.centerX() + half, k.rect.centerY() + half)
+        t.hot = above
+        t.defaultHot = above
     }
 
     /**
      * Which of the comma's choices the finger points at: the one it's on, else the way it has slid from
-     * where it came down (within 60° of that choice's side). Barely moved: the menu.
+     * where it came down (within 60° of that choice's side: up is filing an issue). Barely moved: the menu.
      * Slid down or off to a side with nothing: none, and letting go does nothing.
      */
     private fun commaHot(t: Touch, x: Float, y: Float): Int {
-        t.choiceRects.indexOfFirst { it.contains(x, y) }.let { if (it >= 0) return it }
+        // the menu lies under the finger all along, so it's only picked by not sliding
+        t.choiceRects.indexOfFirst { it.contains(x, y) }.let { if (it >= 0 && it != t.defaultHot) return it }
         val dx = x - t.x0
         val dy = y - t.y0
         val dist = kotlin.math.hypot(dx, dy)
@@ -1707,6 +1714,7 @@ class PopKeys(private val host: Host) {
             COMMA_EMOJI -> showEmojiPanel()
             COMMA_MENU -> t.key?.let { host.menu(RectF(it.rect)) }
             COMMA_CYCLE -> host.cycle()
+            COMMA_REPORT -> host.report()
             else -> { typeChar(choice); backToLetters(choice) }
         }
     }
@@ -1715,8 +1723,9 @@ class PopKeys(private val host: Host) {
         if (k.kind != Kind.CHAR) return emptyList()
         if (isLetterComma(k)) return buildList {
             if (host.emoji() != null) add(COMMA_EMOJI)
-            add(COMMA_MENU)
+            add(COMMA_REPORT)
             if (cycleReady) add(COMMA_CYCLE)
+            add(COMMA_MENU)
         }
         val base = k.label.lowercase()
         val s = k.sub + (if (page == Page.LETTERS) CORNER_SUBS[base] ?: "" else "") + (ACCENTS[base] ?: "") +
@@ -2550,7 +2559,7 @@ class PopKeys(private val host: Host) {
     /** The comma's choices: a pill of icons, a filled circle behind the one letting go would open. */
     private fun drawCommaChoices(canvas: Canvas, pal: Palette, al: Float, t: Touch) {
         val first = t.choiceRects.firstOrNull() ?: return
-        val box = RectF(first.left, first.top, t.choiceRects.last().right, first.bottom)
+        val box = RectF(first.left, first.top, t.choiceRects[t.choiceRects.lastIndex - 1].right, first.bottom)
         val rad = box.height() / 2
         shadow(canvas, box, rad, al)
         fill.color = alpha(pal.bloomKey, al)
@@ -2561,11 +2570,16 @@ class PopKeys(private val host: Host) {
             if (hot) {
                 fill.color = alpha(pal.pressed, al)
                 canvas.drawCircle(r.centerX(), r.centerY(), r.width() / 2 - host.dp(COMMA_INSET_DP), fill)
+            } else if (c == COMMA_MENU) {
+                // on the key, whose comma it covers
+                fill.color = alpha(pal.bloomKey, al)
+                canvas.drawCircle(r.centerX(), r.centerY(), r.width() / 2 - host.dp(COMMA_INSET_DP), fill)
             }
             fill.color = alpha(if (hot) pal.onPressed else pal.onBloomKey, al)
             when (c) {
                 COMMA_MENU -> drawMenuLines(canvas, r.centerX(), r.centerY())
                 COMMA_EMOJI -> Icons.draw(canvas, Icons.Glyph.MOOD, r.centerX(), r.centerY(), host.dp(24f), fill)
+                COMMA_REPORT -> Icons.draw(canvas, Icons.Glyph.BUG, r.centerX(), r.centerY(), host.dp(24f), fill)
                 COMMA_CYCLE -> Icons.draw(canvas, Icons.Glyph.CYCLE, r.centerX(), r.centerY(), host.dp(24f), fill)
             }
         }
@@ -2615,8 +2629,9 @@ class PopKeys(private val host: Host) {
         private const val COMMA_EMOJI = "Emoji"
         private const val COMMA_MENU = "Menu"
         private const val COMMA_CYCLE = "Cycle"
+        private const val COMMA_REPORT = "Issue"
         /** The way to slide from the comma to each of its choices (x, y, a unit step). */
-        private val COMMA_DIRS = mapOf(COMMA_EMOJI to (-1f to 0f), COMMA_MENU to (0f to -1f), COMMA_CYCLE to (1f to 0f))
+        private val COMMA_DIRS = mapOf(COMMA_EMOJI to (-1f to 0f), COMMA_REPORT to (0f to -1f), COMMA_CYCLE to (1f to 0f))
         /** A choice's size, how far a lit one's circle sits inside it, and how far the finger slides before a side is picked. */
         private const val COMMA_CHOICE_DP = 52f
         private const val COMMA_INSET_DP = 5f

@@ -3837,6 +3837,8 @@ class VoicebarService : InputMethodService(), Bar.Listener {
         startActivity(Intent(this, SettingsActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
     }
 
+    override fun onReport() = startActivity(com.ryderdavid.voicebar.report.ReportActivity.intent(this))
+
     override fun onOpenSettingsPage(page: String) {
         if (page == Bar.TUNE_PAGE) { startActivity(TuneActivity.intent(this)); return }
         startActivity(Intent(this, SettingsActivity::class.java).putExtra(SettingsActivity.EXTRA_PAGE, page).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))

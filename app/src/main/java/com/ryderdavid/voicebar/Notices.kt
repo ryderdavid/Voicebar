@@ -45,6 +45,8 @@ object Notices {
             "https://github.com/google/material-design-icons", licenseAsset = "apache-2.0.txt"),
         Notice("AndroidX and Jetpack Compose", "The settings screens and Android support libraries", "Apache License 2.0",
             "The Android Open Source Project", "https://developer.android.com/jetpack/androidx", licenseAsset = "apache-2.0.txt"),
+        Notice("Firebase Cloud Messaging", "Hears about new versions, only while that's switched on", "Apache License 2.0; the Google Play services libraries it uses, the Android SDK License",
+            "Google LLC", "https://github.com/firebase/firebase-android-sdk", licenseAsset = "apache-2.0.txt"),
         Notice("OkHttp", "Talking to ElevenLabs, Claude and OpenAI", "Apache License 2.0", "Square, Inc.",
             "https://github.com/square/okhttp", licenseAsset = "apache-2.0.txt"),
         Notice("Kotlin", "The language and its standard library", "Apache License 2.0", "JetBrains s.r.o. and Kotlin contributors",

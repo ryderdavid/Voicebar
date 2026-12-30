@@ -1,0 +1,34 @@
+# voicebar-e4q6: wakes the owner's Mac when the owner files an issue with the autofix label.
+# It checks out nothing and runs nothing from the issue: only its number goes along. The Mac reads the issue from
+# GitHub again and checks the author itself. See tools/autofix/README.md.
+name: autofix
+on:
+  issues:
+    types: [opened, labeled, reopened]
+permissions: {}
+concurrency: autofix-${{ github.event.issue.number }}
+jobs:
+  wake:
+    if: >-
+      github.event.issue.user.login == github.repository_owner &&
+      github.event.sender.login == github.repository_owner &&
+      contains(github.event.issue.labels.*.name, 'autofix')
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - name: Wake the Mac
+        env:
+          ADDRESS: ${{ secrets.AUTOFIX_ADDRESS }}
+          SECRET: ${{ secrets.AUTOFIX_WAKE_SECRET }}
+          ISSUE: ${{ github.event.issue.number }}
+        run: |
+          body="{\"issue\":$ISSUE}"
+          for try in 1 2 3 4 5; do
+            stamp=$(date +%s)
+            sign=$(printf '%s\n%s' "$stamp" "$body" | openssl dgst -sha256 -hmac "$SECRET" -r | cut -d' ' -f1)
+            if curl -sf --max-time 20 -H "X-Voicebar-Time: $stamp" -H "X-Voicebar-Signature: $sign" -d "$body" "$ADDRESS/wake"; then
+              echo "The Mac knows about issue $ISSUE."; exit 0
+            fi
+            sleep $((try * 15))
+          done
+          echo "::warning::The Mac didn't answer. It looks for open issues itself every ten minutes."

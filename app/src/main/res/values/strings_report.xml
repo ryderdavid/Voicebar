@@ -1,0 +1,36 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- voicebar-e4q6: filing an issue from the keyboard, and updates -->
+    <string name="report_group">Issues and updates</string>
+    <string name="report_title">File an issue</string>
+    <string name="report_public">Published on GitHub, where anyone can read it</string>
+    <string name="report_hint">What went wrong, or what should be different?</string>
+    <string name="report_published_as">This is what will be published</string>
+    <string name="report_facts">Published with it: %1$s</string>
+    <string name="report_note">On your Mac, Claude checks it once more for personal details and gives it a title. Then your Mac files it and starts on the fix. You\'ll be asked when an update is ready.</string>
+    <string name="report_note_browser">Emails, numbers and addresses are taken out. Check for names yourself before you post it on GitHub.</string>
+    <string name="report_send">File issue</string>
+    <string name="report_open_github">Continue on GitHub</string>
+    <string name="report_sent">On its way. You\'ll be asked when an update is ready.</string>
+    <string name="report_no_browser">No browser to open GitHub with</string>
+    <string name="report_row_summary">Also: hold comma and slide up</string>
+    <string name="update_channel">Updates</string>
+    <string name="update_title">Voicebar updates</string>
+    <string name="update_offer">Voicebar %1$s is ready</string>
+    <string name="update_offer_text">Do you want to update now?</string>
+    <string name="update_installed">You have %1$s</string>
+    <string name="update_now">Update</string>
+    <string name="update_later">Later</string>
+    <string name="update_again">Try again</string>
+    <string name="update_looking">Looking for a newer version…</string>
+    <string name="update_current">You have the newest version.</string>
+    <string name="update_loading">Downloading, %1$d%%</string>
+    <string name="update_installing">Installing. Android may ask once more.</string>
+    <string name="update_asking">Downloaded. Android asks once more before it installs.</string>
+    <string name="update_continue">Continue</string>
+    <string name="update_failed">That didn\'t work. Check the connection and try again.</string>
+    <string name="update_back">Voicebar was updated</string>
+    <string name="update_back_text">Android turned part of it off. Tap to turn it back on.</string>
+    <string name="update_news">Tell me about new versions</string>
+    <string name="update_news_summary">A notification that asks whether to update. Uses Google\'s Firebase.</string>
+</resources>

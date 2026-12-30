@@ -14,6 +14,11 @@
     <!-- one tap in setup to let Voicebar keep running (so Android doesn't stop the Gboard button's service) -->
     <uses-permission android:name="android.permission.REQUEST_IGNORE_BATTERY_OPTIMIZATIONS" />
 
+    <!-- voicebar-e4q6: a release is there (asked for when a report is filed or the switch is turned on), and installing it after a yes -->
+    <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
+    <uses-permission android:name="android.permission.REQUEST_INSTALL_PACKAGES" />
+    <uses-permission android:name="android.permission.UPDATE_PACKAGES_WITHOUT_USER_ACTION" />
+
     <!-- Android 11+ hides other apps' keyboards from IME lists unless they're declared here, which made
          "Use Gboard for typing" think Gboard was off -->
     <queries>
@@ -119,6 +124,42 @@
                 <category android:name="android.intent.category.LAUNCHER" />
             </intent-filter>
         </activity>
+        <!-- voicebar-e4q6: filing an issue, and updates -->
+        <activity
+            android:name=".report.ReportActivity"
+            android:exported="false"
+            android:theme="@style/Theme.Voicebar.Sheet"
+            android:taskAffinity=""
+            android:excludeFromRecents="true"
+            android:launchMode="singleTask"
+            android:windowSoftInputMode="adjustResize" />
+        <activity
+            android:name=".updates.UpdateActivity"
+            android:exported="false"
+            android:theme="@style/Theme.Voicebar.Sheet"
+            android:taskAffinity=""
+            android:excludeFromRecents="true"
+            android:launchMode="singleTask" />
+        <service
+            android:name=".report.ReportJob"
+            android:exported="false"
+            android:permission="android.permission.BIND_JOB_SERVICE" />
+        <receiver android:name=".updates.UpdateReceiver" android:exported="false">
+            <intent-filter>
+                <action android:name="android.intent.action.MY_PACKAGE_REPLACED" />
+            </intent-filter>
+        </receiver>
+        <service
+            android:name=".updates.PushService"
+            android:exported="false">
+            <intent-filter>
+                <action android:name="com.google.firebase.MESSAGING_EVENT" />
+            </intent-filter>
+        </service>
+        <!-- Firebase starts only when updates are wanted (Push.kt), and never collects anything about use -->
+        <meta-data android:name="firebase_messaging_auto_init_enabled" android:value="false" />
+        <meta-data android:name="firebase_analytics_collection_enabled" android:value="false" />
+
         <provider
             android:name=".Handoff"
             android:authorities="${applicationId}.handoff"

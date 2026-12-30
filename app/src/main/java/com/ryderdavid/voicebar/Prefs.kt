@@ -68,6 +68,10 @@ object Prefs {
     const val MILLENNIAL_IN_SEARCH = "millennial_in_search"
     const val MILLENNIAL_IN_CHATS = "millennial_in_chats"
     const val MILLENNIAL_IN_ALL = "millennial_in_all"
+    /** voicebar-e4q6: whether to hear about releases, and what was on before an update (1 keyboard, 2 button). */
+    const val UPDATE_NEWS = "update_news"
+    const val BEFORE_UPDATE = "before_update"
+
     /** "Voice bar, send" and friends: spoken commands while dictating. */
     const val VOICE_COMMANDS = "voice_commands"
     const val DEFAULT_VOICE_COMMANDS = true

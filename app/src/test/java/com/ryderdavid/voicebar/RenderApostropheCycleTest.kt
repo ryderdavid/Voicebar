@@ -146,18 +146,19 @@ class RenderApostropheCycleTest {
 
     /** The comma held: as it opens (the menu lit), slid left to the smiley, and with Cycle on the right. */
     @Test fun commaHold() {
-        fun held(cycle: Boolean, dx: Float = 0f, name: String) {
+        fun held(cycle: Boolean, dx: Float = 0f, dy: Float = 0f, name: String) {
             val keys = keyboard()
             if (cycle) { keys.suggestions = listOf("well", "wall", "will"); keys.cycleReady = true }
             val comma = keys.testKey(",")!!
             keys.down(0, comma.centerX(), comma.centerY())
             keys.testHoldNow(0)
-            if (dx != 0f) keys.move(0, comma.centerX() + dx, comma.centerY())
+            if (dx != 0f || dy != 0f) keys.move(0, comma.centerX() + dx, comma.centerY() + dy)
             shot(keys, name)
         }
         held(false, name = "4-comma-hold")
         held(false, dx = -30 * s, name = "5-comma-hold-emoji")
         held(true, name = "6-comma-hold-cycle")
+        held(true, dy = -40 * s, name = "7-comma-hold-issue")
     }
 
     @Test fun cycleKey() {

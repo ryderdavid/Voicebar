@@ -1,0 +1,25 @@
+{
+  "own": {"name": "Alex Example", "given_name": "Alex", "family_name": "Example", "email": "alex@example.org", "phone": "+1 505 555 0142", "street": "12 Sample Mesa Rd", "city": "Exampleville", "region": "NM", "postal_code": "00501", "country": "US"},
+  "cases": [
+    {"in": "Swipe types \"form\" instead of \"from\" in 1.10.161", "out": "Swipe types \"form\" instead of \"from\" in 1.10.161"},
+    {"in": "Space lags 300 ms after 20 words, since 2026-12-29", "out": "Space lags 300 ms after 20 words, since 2026-12-29"},
+    {"in": "It typed jo.smith+x@mail.example.com wrong", "out": "It typed [email] wrong"},
+    {"in": "Call (505) 555-0142 or +49 170 5550123 or 555-0142.", "out": "Call [phone] or [phone] or [phone]."},
+    {"in": "I sent 742 Evergreen Terrace, Apt 4 to a friend", "out": "I sent [address] to a friend"},
+    {"in": "i sent 742 evergreen terrace apt 4 to a friend", "out": "i sent [address] to a friend"},
+    {"in": "it drops the number in 12 old mill road when i say it", "out": "it drops the number in [address] when i say it"},
+    {"in": "Swiping 3 words in a row lags, 2 times on the way home", "out": "Swiping 3 words in a row lags, 2 times on the way home"},
+    {"in": "Pasting HTTPS://Example.com/a?b=c fails", "out": "Pasting [link] fails"},
+    {"in": "It is in Springfield, NM 87501 today", "out": "It is in Springfield, [address] today"},
+    {"in": "The code 4111 1111 1111 1111 was split", "out": "The code [number] was split"},
+    {"in": "My number 000-12-3456 lost its dashes", "out": "My number [number] lost its dashes"},
+    {"in": "IBAN DE89 3704 0044 0532 0130 00 got spaces", "out": "IBAN [number] got spaces"},
+    {"in": "Pasting https://example.com/u/7?token=abc fails", "out": "Pasting [link] fails"},
+    {"in": "Key sk-ant-api03-AbCdEf0123456789xyz ends up in the field", "out": "Key [key] ends up in the field"},
+    {"in": "Swiping skyscraperconstruction gives two words", "out": "Swiping skyscraperconstruction gives two words"},
+    {"in": "Dictating 35.68701, -105.93780 drops the minus", "out": "Dictating [location] drops the minus"},
+    {"in": "The server 192.0.2.13 isn't reached", "out": "The server [ip] isn't reached"},
+    {"in": "Typing @some_body in chat capitalizes it", "out": "Typing [handle] in chat capitalizes it"},
+    {"in": "Autocorrect turns alex into Alec, Example into example and Exampleville into two words", "out": "Autocorrect turns [name] into Alec, [name] into [name] and [address] into two words"}
+  ]
+}

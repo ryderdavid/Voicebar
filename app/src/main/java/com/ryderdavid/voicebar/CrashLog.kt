@@ -83,5 +83,8 @@ class VoicebarApp : Application() {
         CrashLog.install(this)
         CrashLog.checkExits(this)
         com.ryderdavid.voicebar.tuning.TuningBoot.start(this)
+        com.ryderdavid.voicebar.report.Reports.connect(this)
+        com.ryderdavid.voicebar.report.Reports.resume(this)
+        com.ryderdavid.voicebar.updates.Push.start(this)
     }
 }

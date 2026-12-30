@@ -7,6 +7,7 @@
   the voiceprint and "Only my voice". Copyright (c) 2020-present Silero Team.
 - Material Symbols glyphs (Google), Apache License 2.0.
 - AndroidX and Jetpack Compose (The Android Open Source Project), OkHttp (Square), Kotlin (JetBrains), Apache License 2.0.
+- Firebase Cloud Messaging and its support libraries (Google LLC), Apache License 2.0; the Google Play services client libraries it uses are under the Android SDK License. Started only when news of releases is wanted.
 - Downloaded on the phone only when chosen, not shipped in the APK:
   - **Parakeet** speech model (NVIDIA NeMo Parakeet, converted to ONNX by the sherpa-onnx project:
     `csukuangfj2/sherpa-onnx-nemo-parakeet-unified-en-0.6b-int8-non-streaming` on Hugging Face), under NVIDIA's license

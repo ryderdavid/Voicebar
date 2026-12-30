@@ -89,7 +89,7 @@ class RenderOneHandTest {
         val comma = dock.testKeys.testKey(",")!!.let { PointF(it.centerX(), it.centerY() + dock.testBarTop) }
         touch(MotionEvent.ACTION_DOWN, comma)
         dock.testKeys.testHoldNow(0)
-        val menu = dock.testKeys.testChoices(0)!![1].let { PointF(it.centerX(), it.centerY() + dock.testBarTop) }
+        val menu = dock.testKeys.testChoices(0)!!.last().let { PointF(it.centerX(), it.centerY() + dock.testBarTop) }
         touch(MotionEvent.ACTION_MOVE, menu); touch(MotionEvent.ACTION_UP, menu); idle(400)
         shot("menu")
     }

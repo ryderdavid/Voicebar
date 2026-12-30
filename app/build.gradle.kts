@@ -6,6 +6,14 @@ plugins {
     id("org.jetbrains.kotlin.plugin.compose")
 }
 
+// voicebar-e4q6: the Firebase app that brings word of new releases. Its values lie beside the release key, outside
+// the repo; without them the build works and only the push is missing.
+val firebase = Properties().apply {
+    val local = rootProject.file("local.properties")
+    val dir = if (local.exists()) Properties().apply { local.inputStream().use { load(it) } }.getProperty("bk.signingDir") else null
+    dir?.let { File(it, "firebase.properties") }?.takeIf { it.exists() }?.inputStream()?.use { load(it) }
+}
+
 android {
     namespace = "com.ryderdavid.voicebar"
     compileSdk = 37
@@ -24,10 +32,12 @@ android {
         minSdk = 26
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
         targetSdk = 37
-        versionCode = 311
-        versionName = "1.10.161"
+        versionCode = 312
+        versionName = "1.10.162"
         // sherpa-onnx native code: 64-bit ARM phones only (the Fold and every recent phone)
         ndk { abiFilters += "arm64-v8a" }
+        for ((name, key) in listOf("fcm_app_id" to "fcm.appId", "fcm_api_key" to "fcm.apiKey", "fcm_project_id" to "fcm.projectId", "fcm_sender_id" to "fcm.senderId"))
+            resValue("string", name, "\"${firebase.getProperty(key).orEmpty()}\"")
     }
 
     // The release key lives outside the repo (on Ryder's Mac at ~/Code/BubbleKeyboard-signing/).
@@ -60,6 +70,7 @@ android {
 
     buildFeatures {
         compose = true
+        resValues = true
     }
 
     // Opt-in native probes use the installed release's downloaded models and signing identity.
@@ -108,6 +119,8 @@ dependencies {
     implementation("androidx.autofill:autofill:1.1.0")
     // WebSocket streaming to the speech service and HTTPS to the cleanup model
     implementation("com.squareup.okhttp3:okhttp:4.12.0")
+    // word of new releases (voicebar-e4q6); started only when that's wanted
+    implementation("com.google.firebase:firebase-messaging:26.0.3")
     // on-device speech (Parakeet, VAD, voiceprint, VoxLock): sherpa-onnx 2.0.1 (Apache 2.0), the official release AAR
     // trimmed to arm64-v8a (sha256 of the original: a8d09d1d…0ee7)
     implementation(files("libs/sherpa-onnx-2.0.1-arm64.aar"))

@@ -80,6 +80,15 @@ Icons: gear and cancel from [Material Symbols](https://github.com/google/materia
 
 Settings → Voice typing → **Estimated cost** shows what dictation cost over the past 24 hours, 7 days and 30 days, split into Scribe and Claude. Voicebar counts what it actually sent: the seconds of audio streamed to Scribe v2 Realtime (priced at $0.39 per hour), and the input and output tokens Claude reports back in each cleanup reply (priced per model at list rates; Haiku 5.5 is $0.10 / $0.50 per million). The counts are kept on the phone in hourly buckets for 31 days; no text or audio is stored. It's an estimate at list prices: plan allowances, free hours and credits aren't taken into account, so the providers' dashboards are the real bill. A model with no known price has its tokens counted but not priced.
 
+## Filing an issue, and updates
+
+**Hold comma and slide up** to say what's wrong (also in Settings ▸ Help). Issues are public, so email addresses, phone and card numbers, street addresses, links, coordinates, keys and your own contact card are taken out first, and the sheet shows the text as it will be published. Nothing you typed or dictated elsewhere goes along, only the versions, the phone's model and its screen size.
+
+- **On most phones** the browser opens GitHub's new-issue page with that text. Check it for names before you post it.
+- **On the developer's phone** the report goes to his Mac, which checks it again, files it, has it fixed and releases the fix: [tools/autofix](tools/autofix/README.md).
+
+**Updates:** Settings ▸ Help ▸ Voicebar updates looks for a newer release on GitHub and installs it when you say so. *Tell me about new versions* (off unless the phone is connected to such a Mac) uses Google's Firebase Cloud Messaging to hear about releases; while it's off, Firebase isn't started. Builds without the Firebase file don't have the switch.
+
 ## Language processing
 
 - **Millennial mode** (off by default): a dictated message never ends with a period. Question marks, exclamation marks, an ellipsis and periods between sentences stay. Dictate more right after such a message and its period comes back before the new words (and goes away again if that follow-up is thrown out or hears nothing).

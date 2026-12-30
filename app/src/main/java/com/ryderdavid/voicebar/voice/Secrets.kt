@@ -27,6 +27,8 @@ object Secrets {
 
     /** Optional: cleanup with Gemini 3.5 Flash-Lite (Google AI Studio key). */
     const val GEMINI = "gemini_api_key"
+    /** voicebar-e4q6: where problem reports go and what signs them (Reports.kt); it can do nothing else. */
+    const val REPORTS = "reports_secret"
     /** voicebar-495c.1: Finish with AssemblyAI was removed; its key is forgotten once ([com.ryderdavid.voicebar.Prefs.retireSettings]). */
     const val RETIRED_ASSEMBLYAI = "assemblyai_api_key"
 

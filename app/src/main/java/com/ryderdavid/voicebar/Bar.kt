@@ -66,6 +66,8 @@ object Bar {
         fun onSwipe(points: List<com.ryderdavid.voicebar.swipe.SwipeDecoder.Point>, keys: FloatArray, caps: Int, apostrophe: Boolean = false) {}
         /** The keyboard's cycle key (⋮ with a word entered): the word becomes its next suggestion. */
         fun onKeyCycle() {}
+        /** Up from the comma hold: file an issue (voicebar-e4q6). */
+        fun onReport() {}
         /** The keyboard's cleanup key was tapped: clean up what's been typed (voicebar-bw3). */
         fun onCleanupKey() {}
         /** The shortcut row's voice filter key: VoxLock on or off (voicebar-55y). */

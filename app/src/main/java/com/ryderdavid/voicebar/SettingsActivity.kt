@@ -1149,6 +1149,9 @@ private fun HelpPage(onBack: () -> Unit, open: (Page) -> Unit = {}, onSetup: () 
     val context = LocalContext.current
     var tipsReset by remember { mutableStateOf(false) }
     var crash by remember { mutableStateOf(CrashLog.last(context)) }
+    val installed = remember { com.ryderdavid.voicebar.updates.UpdateNotice.installed(context) }
+    var news by remember { mutableStateOf(com.ryderdavid.voicebar.updates.Push.wanted(context)) }
+    val askNotices = androidx.activity.compose.rememberLauncherForActivityResult(androidx.activity.result.contract.ActivityResultContracts.RequestPermission()) {}
     val entries = listOf(
         Triple(FluentIcons.GraphicEq, R.string.help_talk_title, R.string.help_talk),
         Triple(FluentIcons.TextFields, R.string.help_format_title, R.string.help_format),
@@ -1176,6 +1179,17 @@ private fun HelpPage(onBack: () -> Unit, open: (Page) -> Unit = {}, onSetup: () 
             },
             { NavRow(stringResource(R.string.wiz_again), stringResource(R.string.wiz_again_summary), FluentIcons.Settings, cs.tertiaryContainer, cs.onTertiaryContainer, onSetup) },
         ))
+        group(R.string.report_group, buildList {
+            add { NavRow(stringResource(R.string.report_title), stringResource(R.string.report_row_summary), FluentIcons.Bug, cs.secondaryContainer, cs.onSecondaryContainer) {
+                context.startActivity(com.ryderdavid.voicebar.report.ReportActivity.intent(context)) } }
+            add { NavRow(stringResource(R.string.update_title), stringResource(R.string.update_installed, installed), FluentIcons.Download, cs.secondaryContainer, cs.onSecondaryContainer) {
+                context.startActivity(com.ryderdavid.voicebar.updates.UpdateActivity.intent(context)) } }
+            if (com.ryderdavid.voicebar.updates.Push.possible(context)) add { SwitchRow(stringResource(R.string.update_news), stringResource(R.string.update_news_summary), news) { on ->
+                news = on
+                com.ryderdavid.voicebar.updates.Push.set(context, on)
+                if (on && android.os.Build.VERSION.SDK_INT >= 33) askNotices.launch(Manifest.permission.POST_NOTIFICATIONS)
+            } }
+        })
         group(R.string.about_group, listOf(
             { NavRow(stringResource(R.string.page_logs), stringResource(R.string.page_logs_summary), FluentIcons.Article, cs.surfaceContainerHighest, cs.onSurfaceVariant) { open(Page.LOGS) } },
             { NavRow(stringResource(R.string.page_notices), stringResource(R.string.page_notices_summary), FluentIcons.Info, cs.surfaceContainerHighest, cs.onSurfaceVariant) { open(Page.NOTICES) } },

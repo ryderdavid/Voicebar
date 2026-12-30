@@ -23,3 +23,6 @@ reports/
 *-report.md
 *-comparison.md
 *-review.md
+
+# Python
+__pycache__/

@@ -66,6 +66,7 @@ class PopKeysTest {
                 swipes += Triple(points, keys, caps); swipeApostrophes += apostrophe
             }
             override fun cycle() { out += "cycle" }
+            override fun report() { out += "report" }
             override fun stickStart() { out += "stick:start" }
             override fun stickStep(cols: Int, lines: Int, selecting: Boolean) { out += "stick:$cols,$lines${if (selecting) ",sel" else ""}" }
             override fun stickTap() { out += "stick:tap" }
@@ -529,22 +530,26 @@ class PopKeysTest {
         assertEquals(listOf("ENTER"), out)
     }
 
-    @Test fun theCommaHoldOffersEmojiAndTheMenuAndTheSymbolsKeepTheirMenuKey() {
+    @Test fun theCommaHoldOffersEmojiAnIssueAndTheMenuAndTheSymbolsKeepTheirMenuKey() {
         assertNull(keys.testKind(PopKeys.Kind.MENU))
         val comma = keys.testKey(",")!!
         val (x, y) = center(comma)
         keys.down(0, x, y)
         elapse()
         assertEquals(emptyList(), out, "holding alone does nothing yet")
-        val (smiley, menu) = keys.testChoices(0)!!.also { assertEquals(2, it.size) }
-        assertTrue(menu.bottom <= comma.top && menu.centerX() == comma.centerX(), "the menu above the comma: $menu $comma")
-        assertTrue(smiley.right == menu.left && smiley.centerY() == menu.centerY(), "the smiley to its left: $smiley $menu")
+        val (smiley, issue, menu) = keys.testChoices(0)!!.also { assertEquals(3, it.size) }
+        assertTrue(issue.bottom <= comma.top && issue.centerX() == comma.centerX(), "filing an issue above the comma: $issue $comma")
+        assertTrue(smiley.right == issue.left && smiley.centerY() == issue.centerY(), "the smiley to its left: $smiley $issue")
+        assertTrue(menu.centerX() == comma.centerX() && menu.centerY() == comma.centerY(), "the menu on the key: $menu $comma")
         keys.cancel()
         assertEquals(emptyList(), out, "cancelling the hold selects nothing")
 
         slideCommaTo(1)
-        assertEquals(listOf("menu"), out, "onto its icon: the menu")
+        assertEquals(listOf("report"), out, "onto the bug: an issue")
         assertFalse(closed)
+        out.clear()
+        slideCommaTo(2)
+        assertEquals(listOf("menu"), out, "on the key: the menu")
         tapKind(PopKeys.Kind.PAGE)
         tapKind(PopKeys.Kind.MENU)
         val (mx, my) = center(keys.testKind(PopKeys.Kind.MENU)!!)
@@ -563,13 +568,16 @@ class PopKeysTest {
         val (x, y) = center(keys.testKey(",")!!)
         fun slide(dx: Float, dy: Float) { keys.down(0, x, y); elapse(); keys.move(0, x + dx, y + dy); keys.up(0, x + dx, y + dy) }
         slide(4f, -30f)
-        assertEquals(listOf("menu"), out, "up: still the menu")
+        assertEquals(listOf("report"), out, "up: an issue")
+        slide(0f, -20f)
+        assertEquals(listOf("report", "report"), out, "also while still on the key")
+        out.clear()
         slide(0f, 30f)
-        assertEquals(listOf("menu"), out, "down: nothing")
+        assertEquals(emptyList(), out, "down: nothing")
         assertEquals(PopKeys.Page.LETTERS, keys.page)
         slide(-30f, 6f)
         assertEquals(PopKeys.Page.EMOJI, keys.page, "left: the emoji")
-        assertEquals(listOf("menu"), out, "and no comma typed")
+        assertEquals(emptyList(), out, "and no comma typed")
     }
 
     @Test fun aQuickSwipeLeftOffTheCommaOpensEmojiWithoutTheHold() {
@@ -686,7 +694,7 @@ class PopKeysTest {
         keys.cycleReady = true
         slideCommaTo(2)
         slideCommaTo(2)
-        slideCommaTo(1)
+        slideCommaTo(3)
         assertEquals(listOf("cycle", "cycle", "menu"), out)
         tap(",")
         assertEquals(",", out.last(), "comma tap still types a comma")
