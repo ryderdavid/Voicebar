@@ -17,8 +17,8 @@
 - [x] 3.2 Goal loop over pi's RPC mode
 - [x] 3.3 Checks and both reviews
 - [x] 3.4 Merge, release, push; resumes at every stage
-- [ ] 3.5 LaunchAgent and Funnel port
-- [ ] 3.6 GitHub Actions wake-up
+- [x] 3.5 LaunchAgent and Funnel port
+- [x] 3.6 GitHub Actions wake-up
 
 ## 4. Together
 

@@ -8,7 +8,7 @@ import urllib.error
 import urllib.request
 
 from autofix import server
-from autofix.__main__ import Filer
+from autofix.__main__ import Filer, missing
 from autofix.config import Config
 
 ID = "0f0e0d0c-0b0a-4908-8706-050403020100"
@@ -56,6 +56,19 @@ class ServerTest(unittest.TestCase):
 
     def test_an_example_signature_the_phone_checks_too(self):
         self.assertEqual("efcabe126158887775caa64ceba35b9734f7839cae75b3517440dc283bee13a4", server.signature("secret", "1700000000", b'{"a":1}'))
+
+
+class ReachTest(unittest.TestCase):
+    def test_names_what_is_out_of_reach(self):
+        with tempfile.TemporaryDirectory() as folder:
+            config = Config(repo="o/r", owner="o", checkout=folder, report_secret="", wake_secret="", signer_sha256="", service_account="",
+                            state=folder + "/state", scratch=folder + "/scratch")
+
+            def look(command, cwd, minutes):
+                if command[0] == "bd":
+                    raise RuntimeError("no answer in 1 minutes")
+            self.assertEqual(["Beads (no answer in 1 minutes)"], missing(config, look))
+            self.assertEqual([], missing(config, lambda *a, **k: ""))
 
 
 class FilerTest(unittest.TestCase):

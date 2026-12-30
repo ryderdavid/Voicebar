@@ -5,10 +5,11 @@ import threading
 import time
 
 from . import config as settings
-from . import push, redact
+from . import push, redact, worker
 from .github import GitHub
 from .pipeline import Pipeline, log, write
 from .server import Server
+from .shell import run
 
 
 class Filer:
@@ -48,6 +49,20 @@ class Filer:
             self.event.wait(600 if self.file_all() else 60)
 
 
+def missing(config, look=run):
+    """What the service can't reach or start from where it runs. macOS keeps background jobs off external drives, which shows as a hang."""
+    checkout, cache = config.checkout, worker.caches(config, "worker")
+    tries = {"the repository": ["git", "-C", checkout, "rev-parse", "HEAD"], "Beads": ["bd", "list", "--limit", "1", "--json"], "GitHub": ["gh", "api", "user"],
+             "pi in the sandbox": worker.agent(config, checkout, ["pi", "--version"]), "Codex": ["codex", "--version"], "Antigravity": ["agy", "--version"]}
+    found = []
+    for name, command in tries.items():
+        try:
+            look(command, cwd=checkout if name != "GitHub" else None, minutes=1)
+        except Exception as error:
+            found.append(f"{name} ({error})"[:200])
+    return found
+
+
 def serve():
     config = settings.load()
     github = GitHub(config)
@@ -59,6 +74,8 @@ def serve():
     threading.Thread(target=server.serve_forever, daemon=True).start()
     threading.Thread(target=filer.loop, daemon=True).start()
     log(f"listening on 127.0.0.1:{config.port} for {config.repo}")
+    problems = missing(config)
+    log("everything it needs is in reach" if not problems else "NOT IN REACH: " + "; ".join(problems))
     while True:
         try:
             pause = pipeline.tick()
