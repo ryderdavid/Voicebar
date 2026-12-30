@@ -154,8 +154,8 @@ class Pipeline:
         number = state["number"]
         self.github.comment(number, f"Working on it. {SAID}")
         tree = self.make_tree(number)
-        logs = self.config.state_dir / "logs"
-        logs.mkdir(exist_ok=True)
+        # its errors go where it may look: Node doesn't even start when it can't examine its own output
+        logs = worker.caches(self.config, "worker") / "logs"
         argv = pirun.command(self.config.model, self.config.thinking, state["session"], f"Issue #{number}: {issue['title']}"[:90], self.brief(state, issue))
         with open(logs / f"issue-{number}.log", "ab") as errors:
             how, said = self.agent(worker.agent(self.config, tree, argv), tree, self.goal(state, issue),

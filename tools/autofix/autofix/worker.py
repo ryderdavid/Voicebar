@@ -60,7 +60,7 @@ def caches(config, name, new=False):
     path = config.scratch_dir / name
     if new:
         shutil.rmtree(path, ignore_errors=True)
-    for part in ("gradle", "android", "cache", "tmp", "briefs"):
+    for part in ("gradle", "android", "cache", "tmp", "briefs", "logs"):
         (path / part).mkdir(parents=True, exist_ok=True)
     return path
 

@@ -304,6 +304,19 @@ class PipelineTest(unittest.TestCase):
         self.run_until(self.line(), pipeline.DONE, ticks=40)
         self.assertEqual((3, 1), (len(tries), len(self.pushed)))
 
+    def test_the_agent_can_examine_its_brief_and_its_error_output_in_the_sandbox(self):
+        def agent(argv, cwd, goal, env, log, cancelled):
+            wrap = argv[:argv.index("pi")]
+            brief = argv[argv.index("--append-system-prompt") + 1]
+            self.saw = subprocess.run([*wrap, "/bin/sh", "-c", f"cat '{brief}' >/dev/null && /usr/bin/stat <&2"], cwd=cwd, env=env,
+                                      stdout=subprocess.PIPE, stderr=log, text=True)
+            self.fix(pathlib.Path(cwd))
+            return pirun.MET, ""
+        line = self.line()
+        line.agent = agent
+        self.run_until(line, pipeline.CHECK)
+        self.assertEqual(0, self.saw.returncode, self.saw.stdout)
+
     def test_the_agent_gets_no_signing_folder_and_no_secrets(self):
         self.put(self.checkout, "local.properties", "bk.signingDir=/nowhere/key\n")
         os.environ["SOME_API_KEY"] = "x"
