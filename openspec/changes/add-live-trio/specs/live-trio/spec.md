@@ -27,6 +27,10 @@ Voicebar SHALL distinguish authentication, credit and scope failures without exp
 - **WHEN** Fish denies speech write access
 - **THEN** identify the required permission
 
+#### Scenario: Optimized Fish connection
+- **WHEN** a release is assembled
+- **THEN** fail the build if the packaged Android MessagePack implementation or its reflective constructors are missing
+
 ### Requirement: Live transcription
 Each new engine SHALL preview speech, replace revisions, and deliver final text once to existing cleanup.
 

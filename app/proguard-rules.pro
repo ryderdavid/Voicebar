@@ -1,6 +1,12 @@
 # sherpa-onnx is reached from native code (JNI): keep its classes and members as they are
 -keep class com.k2fsa.sherpa.onnx.** { *; }
 
+# MessagePack calls Class.forName and getDeclaredConstructor on Android (voicebar-f4p8).
+-keep class org.msgpack.core.buffer.MessageBufferU {
+    <init>(byte[], int, int);
+    <init>(java.nio.ByteBuffer);
+}
+
 # the swipe models' key mask: ExecuTorch's native code reads it through Tensor's methods by name
 -keep class com.ryderdavid.voicebar.swipe.BoolTensor { *; }
 

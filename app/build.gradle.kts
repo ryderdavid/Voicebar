@@ -32,8 +32,8 @@ android {
         minSdk = 26
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
         targetSdk = 37
-        versionCode = 315
-        versionName = "1.10.165"
+        versionCode = 316
+        versionName = "1.10.166"
         // sherpa-onnx native code: 64-bit ARM phones only (the Fold and every recent phone)
         ndk { abiFilters += "arm64-v8a" }
         for ((name, key) in listOf("fcm_app_id" to "fcm.appId", "fcm_api_key" to "fcm.apiKey", "fcm_project_id" to "fcm.projectId", "fcm_sender_id" to "fcm.senderId"))
@@ -174,7 +174,15 @@ val checkReleaseNativeLibs = tasks.register("checkReleaseNativeLibs") {
         }
     }
 }
-tasks.matching { it.name == "assembleRelease" }.configureEach { finalizedBy(checkReleaseNativeLibs) }
+// JVM protocol tests cannot detect classes removed by R8. Inspect the actual DEX definitions.
+val checkReleaseFish = tasks.register<Exec>("checkReleaseFish") {
+    val sdk = androidComponents.sdkComponents.sdkDirectory.get().asFile
+    commandLine("sh", rootProject.file("scripts/check-fish-apk.sh"),
+        sdk.resolve("cmdline-tools/latest/bin/apkanalyzer"), releaseApkDir.get().asFile)
+}
+tasks.matching { it.name == "assembleRelease" }.configureEach {
+    finalizedBy(checkReleaseNativeLibs, checkReleaseFish)
+}
 
 composeCompiler {
     // the mapping task doesn't survive Gradle's configuration cache here, and we don't ship mappings

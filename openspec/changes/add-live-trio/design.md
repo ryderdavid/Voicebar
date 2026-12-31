@@ -12,5 +12,8 @@ Extend EngineRows and existing Secrets, key checks and setup hints together. Rou
 ## Startup failures
 For Soniox validation, end a no-audio stream and wait for the provider response. Classify upgrade and post-upgrade errors using status codes only, never raw messages. Surface the reason during local fallback.
 
+## Optimized Android builds
+MessagePack resolves MessageBufferU and its byte array and ByteBuffer constructors by reflection on Android. Keep the class and both constructors in R8 and verify DEX definitions rather than the class name string, which survives even when the class is missing.
+
 ## Risks / Trade-offs
 Bound final waits and suppress late events to prevent hangs and duplicates. Verify authentication, audio format and end signals against each official reference with synthetic fixtures. Avoid credentials and transcripts in diagnostics. Live latency requires separately authorized testing.
