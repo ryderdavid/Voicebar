@@ -3577,6 +3577,7 @@ class DockView(context: Context, attrs: AttributeSet?) : View(context, attrs), K
 
     /** The voice pill's left mark: who is listening ([ProviderIcons.listening]); null for none. */
     private var listeningDrawable: android.graphics.drawable.Drawable? = null
+    @VisibleForTesting internal fun testListeningBounds() = listeningDrawable?.copyBounds()
     private var listeningDrawableRes = 0
     private fun listeningIcon(): android.graphics.drawable.Drawable? {
         val res = ProviderIcons.listening
@@ -4467,8 +4468,11 @@ class DockView(context: Context, attrs: AttributeSet?) : View(context, attrs), K
                 val bg2 = dp(3f)
                 // who is listening (ElevenLabs, Gemini, Parakeet): its mark at the far left
                 val engine = listeningIcon()
-                val engineSize = dp(16f)
-                val leftEdge = r.left + dp(16f) + if (engine != null) engineSize + dp(8f) else 0f
+                val fish = engine != null && listeningDrawableRes == R.drawable.ic_live_fish
+                val engineWidth = dp(if (fish) 30f else 16f)
+                val engineHeight = dp(if (fish) 13f else 16f)
+                val ex = r.left + dp(if (fish) 13f else 16f)
+                val leftEdge = ex + if (engine != null) engineWidth + dp(if (fish) 10f else 8f) else 0f
                 val half = min(cx - leftEdge, (right - labelW - dp(12f)) - cx)
                 val wx0 = if (showText) leftEdge else cx - half
                 val wx1 = if (showText) right - labelW - dp(12f) else cx + half
@@ -4514,11 +4518,10 @@ class DockView(context: Context, attrs: AttributeSet?) : View(context, attrs), K
                 }
                 if (engine != null) {
                     // it stays while connecting (that's when it matters which one); a wide hint covers it
-                    val ex = r.left + dp(16f)
                     val ea = if (connecting || held) al else al * (1f - hint)
                     if (ea > 0.01f) {
                         engine.setTint(alpha(if (drain < 1f && ex > r.left + r.width() * drain) pal.onCenter else fg, ea))
-                        engine.setBounds(ex.toInt(), (cy - engineSize / 2).toInt(), (ex + engineSize).toInt(), (cy + engineSize / 2).toInt())
+                        engine.setBounds(ex.toInt(), (cy - engineHeight / 2).toInt(), (ex + engineWidth).toInt(), (cy + engineHeight / 2).toInt())
                         engine.draw(canvas)
                     }
                 }

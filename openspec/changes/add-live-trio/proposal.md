@@ -21,5 +21,7 @@ Request primary-speaker filtering for final Fish dictation and hide speaker meta
 
 Use the official speech provider marks adapted to the existing monochrome listening indicator (voicebar-8d53).
 
+Enlarge only the Fish listening mark to match the approved comparison (voicebar-lu4n).
+
 ## Impact
 Voicebar Android settings, credential checks, streaming adapters, routing and usage attribution. No saved recording uploads or release.

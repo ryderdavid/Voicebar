@@ -38,6 +38,10 @@ The listening indicator SHALL display a recognizable one-color version of the ac
 - **WHEN** Fish Audio, ElevenLabs, AirCaps or Soniox is listening
 - **THEN** the existing icon slot shows that provider’s site mark in the current tint without an app tile or change in layout
 
+#### Scenario: Fish Audio listening
+- **WHEN** Fish is active
+- **THEN** center its 30 by 13 dp waveform vertically at a left inset of 13 dp and keep live content clear of it
+
 ### Requirement: Live transcription
 Each new engine SHALL preview speech, replace revisions, and deliver final text once to existing cleanup.
 

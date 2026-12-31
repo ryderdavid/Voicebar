@@ -31,7 +31,16 @@ class RenderDockTest {
     @Config(qualifiers = "+night")
     @Test fun dark() = renderAll("dark")
 
-    private fun renderAll(mode: String) {
+    @Config(qualifiers = "w444dp-h701dp-port-night-xxhdpi")
+    @Test fun fishCover() = renderAll("cover", true)
+
+    @Config(qualifiers = "w444dp-h701dp-port-xxhdpi")
+    @Test fun fishLight() = renderAll("light", true)
+
+    @Config(qualifiers = "w360dp-h690dp-port-night-xxhdpi")
+    @Test fun fishCompact() = renderAll("compact", true)
+
+    private fun renderAll(mode: String, compareFish: Boolean = false) {
         val activity = Robolectric.buildActivity(Activity::class.java).setup().get()
         Prefs.get(activity).edit { clear(); putString(Prefs.ABC_TAP, Prefs.ABC_TAP_KEYS) }
         val dock = DockView(activity, null)
@@ -63,7 +72,7 @@ class RenderDockTest {
         fun tap(a: DockView.Act) { val r = dock.testItem(a)!!; val p = PointF(r.centerX(), r.centerY()); touch(MotionEvent.ACTION_DOWN, p); touch(MotionEvent.ACTION_UP, p); idle(30) }
         val out = File("build/previews/dock").apply { mkdirs() }
         val pal = Palette(activity)
-        val night = mode == "dark"
+        val night = mode != "light"
         fun shotImpl(name: String, lay: Boolean) {
             if (lay) relayout()
             val w = dock.width
@@ -90,10 +99,35 @@ class RenderDockTest {
         fun hold(a: DockView.Act) { val r = dock.testItem(a)!!; touch(MotionEvent.ACTION_DOWN, PointF(r.centerX(), r.centerY())); idle(400) }
         fun release(a: DockView.Act) { val r = dock.testItem(a)!!; touch(MotionEvent.ACTION_UP, PointF(r.centerX(), r.centerY())); idle(30) }
         dock.settle()
-        shot("01-idle")
+        if (compareFish) relayout() else shot("01-idle")
         // the morph, frame by frame: Voice stretching out as the rest shrink away
         tap(DockView.Act.MIC)
         dock.showListening()
+        if (compareFish) {
+            val previous = ProviderIcons.listening
+            try {
+                dock.showReady()
+                relayout()
+                idle(7700)
+                dock.heardSpeech()
+                repeat(32) { dock.showLevel(listOf(.14f, .55f, .8f, .36f)[it % 4]) }
+                dock.settle()
+                for (id in listOf(R.drawable.ic_live_fish, ProviderIcons.ELEVENLABS)) {
+                    ProviderIcons.listening = id
+                    val fish = id == R.drawable.ic_live_fish
+                    shotRaw(if (fish) "fish" else "eleven")
+                    val pill = dock.testItem(DockView.Act.MIC)!!
+                    val mark = checkNotNull(dock.testListeningBounds())
+                    check(mark.width() == ((if (fish) 30 else 16) * d).toInt())
+                    check(mark.height() == ((if (fish) 13 else 16) * d).toInt())
+                    check(kotlin.math.abs(mark.left - pill.left - (if (fish) 13 else 16) * d) < 1.1f)
+                    if (fish) File(out, "$mode-fish-bounds.txt").writeText(
+                        listOf(d, dock.width, dock.height, pill.left, pill.centerY(), pill.width(), pill.height(),
+                            mark.left, mark.top, mark.width(), mark.height()).joinToString(","))
+                }
+            } finally { ProviderIcons.listening = previous }
+            return
+        }
         repeat(16) { i -> dock.showLevel(listOf(0.1f, 0.4f, 0.8f, 0.5f, 0.9f, 0.3f)[i % 6]) }
         for (f in 1..3) { dock.testFrame(); shotRaw("02-morph-$f"); idle(40); dock.testFrame() }
         dock.settle()

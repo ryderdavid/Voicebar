@@ -29,11 +29,15 @@ class RenderIconTest {
             ids.forEachIndexed { col, id ->
                 val d = ctx.getDrawable(id)!!.mutate()
                 d.setTint(colors[1 - row])
-                val left = col * 96 + 24
-                d.setBounds(left, top + 24, left + 48, top + 72) // 16 dp at xxhdpi
+                val fish = id == R.drawable.ic_live_fish
+                val w = if (fish) 90 else 48
+                val h = if (fish) 39 else 48
+                val left = col * 96 + (96 - w) / 2
+                val y0 = top + (96 - h) / 2
+                d.setBounds(left, y0, left + w, y0 + h)
                 d.draw(canvas)
-                val ink = (left until left + 48).sumOf { x ->
-                    (top + 24 until top + 72).count { y -> bmp.getPixel(x, y) != background }
+                val ink = (left until left + w).sumOf { x ->
+                    (y0 until y0 + h).count { y -> bmp.getPixel(x, y) != background }
                 }
                 check(ink in 120..1800) { "Missing or solid provider mark: $id" }
             }
