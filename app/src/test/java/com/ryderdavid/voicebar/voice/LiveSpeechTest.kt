@@ -126,6 +126,19 @@ class LiveSpeechTest {
         assertEquals("Blue sky", decode("Blue<|speaker:2|>sky"))
         assertEquals("Speaker 3:  blue", decode("Speaker 3:  blue"))
     }
+
+    @Test fun fishRemovesPauseMarkers() {
+        for (type in listOf("draft", "committed")) {
+            fun decode(text: String) = FishFrames.decode(fish(type, text)).getString("text")
+            assertEquals("Blue sky over water", decode("Blue [pause] sky [pause] over water"))
+            assertEquals("Blue sky", decode("[pause] Blue[PAUSE]sky [pause]"))
+            assertEquals("Blue, sky.", decode("Blue [pause], sky [pause]."))
+            assertEquals("Blue, sky", decode("Blue, [pause] sky"))
+            assertEquals("Blue sky", decode("<|speaker:0|> Blue [long pause] [pause] <|speaker:0|> sky"))
+            assertEquals("", decode("[pause]"))
+            assertEquals("Press pause, then [stop]", decode("Press pause, then [stop]"))
+        }
+    }
     @Test fun airCaps() = session(LiveSpeech.AIRCAPS)
     @Test fun stopTimesOut() = session(LiveSpeech.AIRCAPS, stall = true)
     @Test fun cancelIgnoresAudio() = session(LiveSpeech.FISH, cancel = true)

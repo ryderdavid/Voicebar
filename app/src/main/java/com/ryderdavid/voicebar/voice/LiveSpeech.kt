@@ -64,12 +64,15 @@ internal object FishFrames {
         ByteString.of(*p.toByteArray())
     }
 
-    // Single-user dictation: never pass Fish's speaker metadata to the editor or cleaner.
-    private val speaker = Regex("""[ \t]*<\|speaker:[0-9]+\|>[ \t]*""")
+    // Single-user dictation: never pass Fish's speaker or pause markers to the editor or cleaner.
+    // Only the bracketed marker goes: the spoken word "pause" is dictation.
+    private const val MARK = """(?:<\|speaker:[0-9]+\|>|\[(?:(?:short|medium|long)[ _-])?pause\])"""
+    private val markers = Regex("""[ \t]*$MARK(?:[ \t]*$MARK)*[ \t]*([,.;:!?…]*)[ \t]*""", RegexOption.IGNORE_CASE)
 
     private fun dictation(text: String): String {
-        if (!speaker.containsMatchIn(text)) return text
-        return speaker.replace(text, " ").trim()
+        if (!markers.containsMatchIn(text)) return text
+        // Punctuation after a marker belongs to the word before it.
+        return markers.replace(text) { it.groupValues[1] + " " }.trim()
     }
 
     fun decode(bytes: ByteString): JSONObject {
