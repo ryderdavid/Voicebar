@@ -66,7 +66,8 @@ internal object FishFrames {
             val result = JSONObject()
             repeat(u.unpackMapHeader()) {
                 when (val k = u.unpackString()) {
-                    "type", "text" -> result.put(k, u.unpackString())
+                    "type", "text", "error_type" -> result.put(k, u.unpackString())
+                    "code" -> result.put(k, u.unpackInt())
                     "config" -> repeat(u.unpackMapHeader()) {
                         if (u.unpackString() == "model") result.put("model", u.unpackString()) else u.skipValue()
                     }

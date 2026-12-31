@@ -10,3 +10,4 @@
 - [x] 2.2 Wire routing, usage, local fallback and provider indication; test isolation and existing defaults.
 - [x] 2.3 Extend engine rows and setup hints; verify selection persists.
 - [x] 2.4 Test pause, stop, timeout, cancellation and cleanup with synthetic audio and mocked sockets; run regression suite.
+- [x] 2.5 Distinguish startup errors and test post-upgrade rejection, key scope, billing and successful validation.

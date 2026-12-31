@@ -16,6 +16,17 @@ Voicebar SHALL offer Soniox stt-rt-v6, Fish Audio transcribe-stream-2 and AirCap
 - **WHEN** a new engine lacks a valid key
 - **THEN** identify that provider or use configured local fallback without silently substituting another cloud recognizer
 
+### Requirement: Account readiness
+Voicebar SHALL distinguish authentication, credit and scope failures without exposing keys or provider payloads.
+
+#### Scenario: Post-upgrade rejection
+- **WHEN** Soniox returns a billing error after the socket opens
+- **THEN** validation reports the credit issue rather than saving a working status
+
+#### Scenario: Missing speech scope
+- **WHEN** Fish denies speech write access
+- **THEN** identify the required permission
+
 ### Requirement: Live transcription
 Each new engine SHALL preview speech, replace revisions, and deliver final text once to existing cleanup.
 

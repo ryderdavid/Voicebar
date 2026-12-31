@@ -298,6 +298,11 @@ class VoicebarService : InputMethodService(), Bar.Listener {
                             backup = { com.ryderdavid.voicebar.voice.ParakeetTranscriber(this) },
                             warmBackup = { com.ryderdavid.voicebar.voice.Parakeet.Engine.warm(this, evenIfStandingBy = true) },
                             primaryName = name,
+                            onSwitch = { why ->
+                                if (live != null) android.os.Handler(mainLooper).post {
+                                    android.widget.Toast.makeText(this@VoicebarService, "$why · Using Parakeet", android.widget.Toast.LENGTH_LONG).show()
+                                }
+                            },
                         )
                     AppLog.log("dictation", "speech on $cloudName")
                     ProviderIcons.listening = live?.icon ?: if (gemini) ProviderIcons.GEMINI else ProviderIcons.ELEVENLABS

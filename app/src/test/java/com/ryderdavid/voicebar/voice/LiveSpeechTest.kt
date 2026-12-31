@@ -112,6 +112,36 @@ class LiveSpeechTest {
     @Test fun stopTimesOut() = session(LiveSpeech.AIRCAPS, stall = true)
     @Test fun cancelIgnoresAudio() = session(LiveSpeech.FISH, cancel = true)
 
+    @Test fun sonioxMustConfirmAfterUpgradeWithoutAudio() {
+        MockWebServer().use { server ->
+            for (failure in listOf(true, false)) {
+                server.enqueue(MockResponse().withWebSocketUpgrade(object : WebSocketListener() {
+                    override fun onMessage(webSocket: WebSocket, text: String) {
+                        if (text.isEmpty()) webSocket.send(if (failure)
+                            """{"error_code":402,"error_message":"private account data"}"""
+                            else """{"tokens":[],"finished":true}""")
+                    }
+                    override fun onClosing(webSocket: WebSocket, code: Int, reason: String) { webSocket.close(1000, null) }
+                }))
+                val message = KeyChecks.live(LiveSpeech.SONIOX, "sample", server.url("/").toString())
+                assertEquals(if (failure) "Soniox is out of API credit" else null, message)
+            }
+        }
+    }
+
+    @Test fun fishDistinguishesPermissionBalanceAndSpendLimit() {
+        MockWebServer().use { server ->
+            fun checkError(status: Int, reason: String, expected: String) {
+                server.enqueue(MockResponse().setResponseCode(status).setHeader("x-fish-error-code", reason))
+                val message = KeyChecks.live(LiveSpeech.FISH, "sample", server.url("/").toString())
+                assertTrue(message.orEmpty().contains(expected))
+            }
+            checkError(403, "insufficient_scope", "stt:write")
+            checkError(402, "api_key_spend_limit_exceeded", "spending limit")
+            checkError(402, "insufficient_balance", "API credit")
+        }
+    }
+
     @Test fun rejectedKeysNeverLeak() {
         MockWebServer().use { server ->
             LiveSpeech.entries.forEach { engine ->

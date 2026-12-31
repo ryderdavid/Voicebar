@@ -29,7 +29,7 @@ object KeyChecks {
     /** Open a real authenticated session, never the microphone. No key or server text in errors. */
     fun live(engine: LiveSpeech, key: String, endpoint: String = engine.url, http: OkHttpClient = client): String? {
         val latch = CountDownLatch(1)
-        val session = LiveTranscriber(engine, key, http, endpoint)
+        val session = LiveTranscriber(engine, key, http, endpoint, checkingKey = true)
         var error: String? = "Could not reach ${engine.label}. Check the connection."
         try {
             session.start(object : Transcriber.Listener {

@@ -12,5 +12,8 @@ Compare live dictation engines without changing keyboard workflow or existing de
 ### Modified Capabilities
 None.
 
+## Follow-up (voicebar-f4p8)
+Report account and permission failures instead of treating an open socket as usable speech.
+
 ## Impact
 Voicebar Android settings, credential checks, streaming adapters, routing and usage attribution. No saved recording uploads or release.

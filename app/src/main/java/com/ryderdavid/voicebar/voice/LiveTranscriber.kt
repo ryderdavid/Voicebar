@@ -14,6 +14,7 @@ internal class LiveTranscriber(
     private val http: OkHttpClient,
     private val endpoint: String = engine.url,
     private val finishMs: Long = 3500,
+    private val checkingKey: Boolean = false,
     private val usage: (Long, Long) -> Unit = { _, _ -> },
 ) : Transcriber {
     private val queue = ScheduledThreadPoolExecutor(1).apply {
@@ -59,7 +60,10 @@ internal class LiveTranscriber(
                     .put("audio_format", "pcm_s16le").put("sample_rate", 16000).put("num_channels", 1).toString())
             }
             check(ok)
-            if (engine == LiveSpeech.SONIOX) connected()
+            if (engine == LiveSpeech.SONIOX) {
+                // The HTTP upgrade authenticates the key, not the account's ability to stream.
+                if (checkingKey) check(socket.send("")) else connected()
+            }
         }
         override fun onMessage(webSocket: WebSocket, text: String) = post {
             check(engine != LiveSpeech.FISH)
@@ -71,7 +75,7 @@ internal class LiveTranscriber(
         }
         override fun onClosing(webSocket: WebSocket, code: Int, reason: String) = post { end(false) }
         override fun onFailure(webSocket: WebSocket, t: Throwable, response: Response?) =
-            post { end(false, response?.code in listOf(401, 403)) }
+            post { end(false, response?.code, response?.header("x-fish-error-code")) }
     }
 
     private fun connected() {
@@ -84,9 +88,12 @@ internal class LiveTranscriber(
     private fun receive(msg: JSONObject) {
         when (engine) {
             LiveSpeech.SONIOX -> {
-                check(!msg.has("error_code"))
+                if (msg.has("error_code")) return end(false, msg.optInt("error_code"))
                 soniox.update(msg, listener)
-                if (msg.optBoolean("finished")) end(done != null)
+                if (msg.optBoolean("finished")) {
+                    if (checkingKey) connected()
+                    end(checkingKey || done != null)
+                }
             }
             LiveSpeech.FISH -> when (msg.getString("type")) {
                 "session_started" -> {
@@ -96,7 +103,7 @@ internal class LiveTranscriber(
                 "draft" -> listener.onPartial(msg.getString("text"))
                 "committed" -> listener.onCommitted(msg.getString("text"))
                 "session_done" -> end(done != null)
-                "error" -> end(false)
+                "error" -> end(false, msg.optInt("code"), msg.optString("error_type"))
             }
             LiveSpeech.AIRCAPS -> when (msg.getString("type")) {
                 "ready" -> connected()
@@ -155,7 +162,22 @@ internal class LiveTranscriber(
         try { queue.execute { end(false) } } catch (_: java.util.concurrent.RejectedExecutionException) { }
     }
 
-    private fun end(success: Boolean, rejected: Boolean = false) {
+    private fun failure(status: Int?, reason: String?): String {
+        val provider = engine.label
+        return when (status) {
+            401 -> "$provider rejected the API key"
+            402 -> if (engine == LiveSpeech.FISH && reason == "api_key_spend_limit_exceeded")
+                "Fish Audio key reached its spending limit" else "$provider is out of API credit"
+            403 -> if (engine == LiveSpeech.FISH)
+                "Fish Audio denied speech access. Check the key’s stt:write permission."
+                else "$provider denied access to this model"
+            429 -> "$provider is busy or at its request limit"
+            400 -> "$provider rejected the speech configuration"
+            else -> "$provider speech unavailable. Check the connection."
+        }
+    }
+
+    private fun end(success: Boolean, status: Int? = null, reason: String? = null) {
         if (ended) return
         ended = true
         allIn = success
@@ -166,8 +188,7 @@ internal class LiveTranscriber(
         }
         val audioMs = sent / 32
         val sessionMs = if (opened == 0L) 0 else (System.nanoTime() - opened) / 1_000_000
-        if (!cancelled && done == null) listener.onError(if (rejected) "${engine.label} rejected the API key"
-            else "${engine.label} speech unavailable. Check the key and connection.")
+        if (!cancelled && done == null) listener.onError(failure(status, reason))
         done?.invoke()
         if (sent > 0) usage(audioMs, sessionMs)
     }
