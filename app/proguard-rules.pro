@@ -6,6 +6,9 @@
     <init>(byte[], int, int);
     <init>(java.nio.ByteBuffer);
 }
+# Both constructors are looked up, but FishFrames packs/unpacks heap arrays only.
+# Only MessagePack's unused direct-buffer path calls this desktop-only interface.
+-dontwarn sun.nio.ch.DirectBuffer
 
 # the swipe models' key mask: ExecuTorch's native code reads it through Tensor's methods by name
 -keep class com.ryderdavid.voicebar.swipe.BoolTensor { *; }
