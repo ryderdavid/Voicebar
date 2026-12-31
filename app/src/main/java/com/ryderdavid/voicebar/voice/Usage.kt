@@ -98,6 +98,12 @@ class UsageLog(private val store: Store, private val clock: () -> Long = System:
 
     data class Hour(val start: Instant, val totals: Totals)
 
+    fun addLive(engine: LiveSpeech, audioMs: Long, sessionMs: Long) {
+        if (audioMs <= 0) return
+        val billed = if (engine == LiveSpeech.FISH) ((maxOf(audioMs, sessionMs) + 999) / 1000) * 1000 else audioMs
+        add(Totals(audioMs = audioMs, scribeUsd = billed / 3_600_000.0 * engine.hourly(clock())))
+    }
+
     fun addAudio(ms: Long) {
         if (ms <= 0) return
         add(Totals(audioMs = ms, scribeUsd = Pricing.scribeCost(ms)))

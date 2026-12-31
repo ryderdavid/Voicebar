@@ -26,6 +26,8 @@ import com.ryderdavid.voicebar.voice.Dictionary
 import com.ryderdavid.voicebar.voice.LearnerRequest
 import com.ryderdavid.voicebar.voice.ClaudeCleanupRequest
 import com.ryderdavid.voicebar.voice.DictationController
+import com.ryderdavid.voicebar.voice.LiveSpeech
+import com.ryderdavid.voicebar.voice.LiveTranscriber
 import com.ryderdavid.voicebar.voice.ElevenLabsTranscriber
 import com.ryderdavid.voicebar.voice.Transcriber
 import com.ryderdavid.voicebar.voice.LiveField
@@ -252,10 +254,10 @@ class VoicebarService : InputMethodService(), Bar.Listener {
     }
 
     private fun pickTranscriber(): Transcriber? = run {
-        // the cloud service: Gemini Transcribe Live when it's chosen and its key is saved (voicebar-495c.3), else ElevenLabs
+        val live = LiveSpeech.selected(this)
         val gemini = Prefs.get(this).getString(Prefs.SPEECH_ENGINE, null) == Prefs.ENGINE_GEMINI && Secrets.has(this, Secrets.GEMINI)
-        val cloudKey = if (gemini) Secrets.GEMINI else Secrets.ELEVENLABS
-        val cloudName = if (gemini) "Gemini" else "ElevenLabs"
+        val cloudKey = live?.keyName ?: if (gemini) Secrets.GEMINI else Secrets.ELEVENLABS
+        val cloudName = live?.label ?: if (gemini) "Gemini" else "ElevenLabs"
                 // on the phone when Parakeet is chosen and downloaded (the screen is still read, for the cleanup)
                 if (com.ryderdavid.voicebar.voice.Parakeet.inUse(this)) { readScreen(); com.ryderdavid.voicebar.voice.ParakeetTranscriber(this) }
                 // no connection (or no key): Parakeet, if it's downloaded, rather than a speech service that can't be reached
@@ -280,7 +282,8 @@ class VoicebarService : InputMethodService(), Bar.Listener {
                     // cutting). The pause button still opens a new connection.
                     fun stream(useGemini: Boolean, key: String) = com.ryderdavid.voicebar.voice.CloudStream(
                         open = {
-                            if (useGemini) com.ryderdavid.voicebar.voice.GeminiLiveTranscriber(key, http, vocabulary = terms, onAudio = usage::addGeminiAudio)
+                            if (live != null) LiveTranscriber(live, key, http) { audio, session -> usage.addLive(live, audio, session) }
+                            else if (useGemini) com.ryderdavid.voicebar.voice.GeminiLiveTranscriber(key, http, vocabulary = terms, onAudio = usage::addGeminiAudio)
                             else ElevenLabsTranscriber(key, http, onAudio = usage::addAudio, keyterms = terms,
                                 context = if (lead == null) null else ({ ElevenLabsTranscriber.Context(terms, lead) }))
                         },
@@ -297,7 +300,7 @@ class VoicebarService : InputMethodService(), Bar.Listener {
                             primaryName = name,
                         )
                     AppLog.log("dictation", "speech on $cloudName")
-                    ProviderIcons.listening = if (gemini) ProviderIcons.GEMINI else ProviderIcons.ELEVENLABS
+                    ProviderIcons.listening = live?.icon ?: if (gemini) ProviderIcons.GEMINI else ProviderIcons.ELEVENLABS
                     val scribeKey = if (gemini) Secrets.get(this, Secrets.ELEVENLABS) else null
                     if (scribeKey == null) withParakeet(stream(gemini, it), cloudName)
                     // Gemini refused ("high demand") or failed: ElevenLabs Scribe reads on, and Parakeet
@@ -322,6 +325,7 @@ class VoicebarService : InputMethodService(), Bar.Listener {
                 newCleaner(polish, forField = true)
             },
             speakerCheckFactory = { newSpeakerCheck() },
+            missingSpeechKey = { LiveSpeech.selected(this)?.let { getString(R.string.live_missing, it.label) } },
             keepsCapital = { w -> suggester.properCase(w.lowercase()) != null },
             ui = object : DictationController.Ui {
                 override fun onListening() {
@@ -530,7 +534,7 @@ class VoicebarService : InputMethodService(), Bar.Listener {
      * route that failed), not the dictation. At most once a minute.
      */
     private fun warmSpeechService() {
-        if (com.ryderdavid.voicebar.voice.Parakeet.inUse(this) || !Secrets.has(this, Secrets.ELEVENLABS)) return
+        if (LiveSpeech.selected(this) != null || com.ryderdavid.voicebar.voice.Parakeet.inUse(this) || !Secrets.has(this, Secrets.ELEVENLABS)) return
         val now = SystemClock.uptimeMillis()
         if (now - speechWarmedAt < SPEECH_WARM_EVERY_MS) return
         speechWarmedAt = now

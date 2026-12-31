@@ -29,6 +29,16 @@ class UsageLogTest {
         assertEquals(0.39, Pricing.scribeCost(UsageLog.HOUR_MS), 1e-9)
     }
 
+    @Test fun liveEnginesUseOwnRatesAndFishBillsOpenTime() {
+        now = Instant.parse("2027-01-01T08:00:00Z").toEpochMilli()
+        assertEquals(0.12, LiveSpeech.FISH.hourly(now - 1))
+        log.addLive(LiveSpeech.FISH, 500, 3599999)
+        log.addLive(LiveSpeech.SONIOX, 3600000, 0)
+        log.addLive(LiveSpeech.AIRCAPS, 3600000, 0)
+        assertEquals(0.58, log.last(1).scribeUsd, 1e-9)
+        assertEquals(7200500L, log.last(1).audioMs)
+    }
+
     @Test fun windowsAddUpTheRightHours() {
         log.addAudio(60_000) // a minute, now
         log.addClaude("claude-haiku-5-5", 1_000_000, 100_000) // $0.10 + $0.05

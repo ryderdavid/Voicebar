@@ -48,7 +48,8 @@ class Handoff : ContentProvider() {
         const val FORMAT = "voicebar-handoff"
         /** The real keyboard's id: the one a trial build copies from. */
         const val MAIN = "com.ryderdavid.voicebar"
-        val KEYS = listOf(Secrets.ELEVENLABS, Secrets.ANTHROPIC, Secrets.OPENAI, Secrets.OPENROUTER, Secrets.GEMINI)
+        val KEYS = listOf(Secrets.ELEVENLABS, Secrets.ANTHROPIC, Secrets.OPENAI, Secrets.OPENROUTER, Secrets.GEMINI) +
+            com.ryderdavid.voicebar.voice.LiveSpeech.entries.map { it.keyName }
 
         /** This install's whole setup, keys included, as one text. Never written anywhere by this class. */
         fun bundle(context: Context): String {

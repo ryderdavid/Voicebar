@@ -72,6 +72,7 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.core.content.edit
 import com.ryderdavid.voicebar.voice.Secrets
+import com.ryderdavid.voicebar.voice.LiveSpeech
 import kotlin.math.PI
 import kotlin.math.cos
 import kotlin.math.sin
@@ -97,7 +98,7 @@ class SettingsActivity : ComponentActivity() {
         val start = intent.getStringExtra(EXTRA_PAGE)?.let(Page::named) ?: Page.HOME
         // first launch: the setup wizard, unless everything it does is done already (an update)
         val prefs = Prefs.get(this)
-        val readyAlready = setup.enabled && setup.current && setup.mic && Secrets.has(this, Secrets.ELEVENLABS)
+        val readyAlready = setup.enabled && setup.current && setup.mic && Secrets.has(this, LiveSpeech.selected(this)?.keyName ?: Secrets.ELEVENLABS)
         if (readyAlready && !prefs.getBoolean(Prefs.SETUP_DONE, false)) prefs.edit().putBoolean(Prefs.SETUP_DONE, true).apply()
         // moving from the old app: the home page's moving card comes first (an import usually finishes setup too)
         val wizardFirst = intent.getStringExtra(EXTRA_PAGE) == null && !prefs.getBoolean(Prefs.SETUP_DONE, false) && !setup.oldApp
@@ -229,8 +230,10 @@ private fun HomePage(setup: SettingsActivity.Setup, open: (Page) -> Unit) {
     val context = LocalContext.current
     val resources = androidx.compose.ui.platform.LocalResources.current
     val cs = MaterialTheme.colorScheme
+    val live = LiveSpeech.selected(context)
     val voiceSummary = when {
         !setup.mic -> stringResource(R.string.home_voice_need_mic)
+        live != null -> if (Secrets.has(context, live.keyName)) live.title else stringResource(R.string.live_missing, live.label)
         !Secrets.has(context, Secrets.ELEVENLABS) -> stringResource(R.string.home_voice_need_key)
         else -> stringResource(R.string.home_voice_ready)
     }
@@ -726,7 +729,6 @@ private fun VoicePage(setup: SettingsActivity.Setup, refresh: () -> Unit, onBack
         }
     }
 
-    val hasEleven = Secrets.has(context, Secrets.ELEVENLABS)
     val engineRows = EngineRows()
     val voiceprintRows = VoiceprintRows(openVoiceprint)
 
@@ -743,7 +745,7 @@ private fun VoicePage(setup: SettingsActivity.Setup, refresh: () -> Unit, onBack
             )
         }))
         group(R.string.group_engine, engineRows + listOf<@Composable () -> Unit>(
-            { KeysLinkRow(stringResource(if (hasEleven) R.string.keys_link_eleven_saved else R.string.keys_link_eleven_missing), openKeys) },
+            { KeysLinkRow(stringResource(R.string.live_keys), openKeys) },
         ))
         group(R.string.group_listening, listOf<@Composable () -> Unit>(
             { InstantListenRow(instantListen) { mode -> Prefs.setInstantListen(prefs, mode); instantListen = mode } },
@@ -927,7 +929,7 @@ private fun ModelDropdownRow(current: String, enabled: Boolean, onPick: (String)
 }
 
 /** The API keys the app uses, in one place (voicebar-aat). */
-private val KEYS = listOf(Secrets.ANTHROPIC, Secrets.OPENAI, Secrets.GEMINI, Secrets.OPENROUTER, Secrets.ELEVENLABS)
+private val KEYS = listOf(Secrets.ANTHROPIC, Secrets.OPENAI, Secrets.GEMINI, Secrets.OPENROUTER, Secrets.ELEVENLABS) + LiveSpeech.entries.map { it.keyName }
 
 /** A saved key as the keys page shows it: hidden but for its last six characters, to tell keys apart. */
 internal fun maskedKey(key: String): String {
@@ -979,11 +981,12 @@ private fun KeysPage(onBack: () -> Unit) {
             @Composable {
                 // read here, in the row itself: a read up in the page doesn't redraw the list
                 @Suppress("UNUSED_EXPRESSION") keysVersion
+                val live = LiveSpeech.entries.find { it.keyName == name }
                 val saved = Secrets.get(context, name)?.takeIf { it.isNotBlank() }
                 SettingRow(
-                    stringResource(title(name)),
+                    live?.label ?: stringResource(title(name)),
                     // the badge says whether it's set; a saved key also shows its last six characters
-                    (saved?.let { maskedKey(it) + "\n" } ?: "") + stringResource(uses(name)),
+                    (saved?.let { maskedKey(it) + "\n" } ?: "") + (live?.title ?: stringResource(uses(name))),
                     leading = { RowIcon(FluentIcons.Key, cs.surfaceContainerHighest, cs.onSurfaceVariant) },
                     trailing = { KeyBadge(saved != null) },
                     onClick = { editing = name },
@@ -992,9 +995,11 @@ private fun KeysPage(onBack: () -> Unit) {
         }, footnote = R.string.keys_footnote)
     }
     editing?.let { name ->
+        val live = LiveSpeech.entries.find { it.keyName == name }
         KeyDialog(
-            title = stringResource(title(name)),
-            help = stringResource(when (name) {
+            live = live,
+            title = live?.label ?: stringResource(title(name)),
+            help = if (live != null) stringResource(R.string.live_help, live.label) else stringResource(when (name) {
                 Secrets.ELEVENLABS -> R.string.voice_elevenlabs_help
                 Secrets.OPENAI -> R.string.voice_openai_help
                 Secrets.GEMINI -> R.string.voice_gemini_help
@@ -1027,8 +1032,19 @@ private fun KeyBadge(saved: Boolean) {
 
 /** Paste a key: it's stored encrypted and never shown again; a saved one can be replaced or removed. */
 @Composable
-private fun KeyDialog(title: String, help: String, has: Boolean, onSave: (String) -> Unit, onRemove: () -> Unit, onDismiss: () -> Unit) {
+private fun KeyDialog(live: LiveSpeech?, title: String, help: String, has: Boolean, onSave: (String) -> Unit, onRemove: () -> Unit, onDismiss: () -> Unit) {
     var text by remember { mutableStateOf("") }
+    var checking by remember { mutableStateOf<String?>(null) }
+    var error by remember { mutableStateOf<String?>(null) }
+    LaunchedEffect(checking) {
+        val candidate = checking ?: return@LaunchedEffect
+        if (live == null) return@LaunchedEffect
+        error = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+            com.ryderdavid.voicebar.voice.KeyChecks.live(live, candidate)
+        }
+        checking = null
+        if (error == null) onSave(candidate)
+    }
     val focus = remember { FocusRequester() }
     LaunchedEffect(Unit) { focus.requestFocus() }
     AlertDialog(
@@ -1042,6 +1058,9 @@ private fun KeyDialog(title: String, help: String, has: Boolean, onSave: (String
                     value = text,
                     onValueChange = { text = it },
                     singleLine = true,
+                    enabled = checking == null,
+                    isError = error != null,
+                    supportingText = error?.let { message -> @Composable { Text(message) } },
                     label = { Text(stringResource(if (has) R.string.voice_key_replace_hint else R.string.voice_key_hint)) },
                     visualTransformation = PasswordVisualTransformation(),
                     keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password, autoCorrectEnabled = false),
@@ -1050,7 +1069,15 @@ private fun KeyDialog(title: String, help: String, has: Boolean, onSave: (String
             }
         },
         confirmButton = {
-            TextButton(onClick = { onSave(text.trim()) }, enabled = text.isNotBlank()) { Text(stringResource(R.string.voice_key_save)) }
+            TextButton(onClick = {
+                if (live == null) onSave(text.trim()) else { error = null; checking = text.trim() }
+            }, enabled = text.isNotBlank() && checking == null) {
+                Text(stringResource(when {
+                    checking != null -> R.string.live_checking
+                    live != null -> R.string.live_check
+                    else -> R.string.voice_key_save
+                }))
+            }
         },
         dismissButton = {
             Row {

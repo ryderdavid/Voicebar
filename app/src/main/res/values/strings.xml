@@ -8,7 +8,7 @@
     <string name="setup_enable">Turn on Voicebar</string>
     <string name="setup_switch">Switch to Voicebar</string>
     <string name="try_hint">Type or talk here</string>
-    <string name="voice_summary">Speech goes to ElevenLabs and text to Claude, under your own API keys, stored encrypted on this phone.</string>
+    <string name="voice_summary">Speech goes to your chosen recognizer and text to your cleanup provider, under your own API keys, stored encrypted on this phone.</string>
     <string name="voice_mic_done">Microphone allowed</string>
     <string name="voice_need_mic">Allow the microphone in Voicebar settings</string>
     <string name="voice_cleanup">Clean up what you say</string>
@@ -63,7 +63,7 @@
     <string name="page_try">Try it</string>
     <string name="page_try_summary">A text box to practice in</string>
     <string name="home_voice_need_mic">Allow the microphone to start</string>
-    <string name="home_voice_need_key">Add an ElevenLabs key to start</string>
+    <string name="home_voice_need_key">Choose a speech engine and add its key</string>
     <string name="home_voice_ready">ElevenLabs speech, Claude cleanup</string>
     <string name="setup_title">Finish setting up</string>
     <string name="setup_body">Two quick steps and you can start talking. Typing with Gboard is optional, under Gboard.</string>
@@ -759,4 +759,11 @@
     <string name="tap_log_summary">Keeps each typed word and where your taps landed on the keys, on this phone only, to tune autocorrect to how you type. Not kept for passwords or number fields.</string>
     <string name="color_snap">Round colors to pleasant ones</string>
     <string name="color_snap_summary">The matched color snaps to the nearest of a few Material-style hues, with the strength eased, so a muddy or neon sample never looks sickly. Solarized Light and Dark apps get those palettes. The app\'s background keeps only a gentle tint. Takes effect when you next switch apps.</string>
+    <string name="live_cloud">Send speech to %1$s for live transcription</string>
+    <string name="live_missing">Add your %1$s key under API keys</string>
+    <string name="live_help">Paste your %1$s API key. Check and save opens a connection to %1$s without sending audio. The key stays encrypted on this phone.</string>
+    <string name="live_check">Check and save</string>
+    <string name="live_checking">Checking…</string>
+    <string name="live_keys">Manage speech recognition keys</string>
+    <string name="usage_session_rate">$%1$.2f per session hour</string>
 </resources>

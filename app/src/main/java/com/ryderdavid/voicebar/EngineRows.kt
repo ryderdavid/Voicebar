@@ -1,5 +1,7 @@
 package com.ryderdavid.voicebar
 
+import com.ryderdavid.voicebar.voice.LiveSpeech
+
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -50,7 +52,7 @@ fun EngineRows(): List<@Composable () -> Unit> {
     val cs = MaterialTheme.colorScheme
     fun choose(e: String) { engine = e; prefs.edit { putString(Prefs.SPEECH_ENGINE, e) } }
     val mb = Parakeet.TOTAL / 1_000_000
-    return listOf(
+    return listOf<@Composable () -> Unit>(
         {
             SettingRow(
                 stringResource(R.string.engine_eleven), stringResource(R.string.engine_eleven_summary),
@@ -69,6 +71,19 @@ fun EngineRows(): List<@Composable () -> Unit> {
                 onClick = if (hasKey) ({ choose(Prefs.ENGINE_GEMINI) }) else null, role = if (hasKey) Role.RadioButton else null,
             )
         },
+    ) + LiveSpeech.entries.map { provider ->
+        val row: @Composable () -> Unit = {
+            val saved = com.ryderdavid.voicebar.voice.Secrets.has(context, provider.keyName)
+            SettingRow(
+                provider.title,
+                if (saved) stringResource(R.string.live_cloud, provider.label) else stringResource(R.string.live_missing, provider.label),
+                leading = { RowIcon(FluentIcons.Cloud, cs.secondaryContainer, cs.onSecondaryContainer) },
+                trailing = { RadioButton(selected = engine == provider.id, onClick = null, enabled = saved) },
+                onClick = if (saved) ({ choose(provider.id) }) else null, role = if (saved) Role.RadioButton else null,
+            )
+        }
+        row
+    } + listOf<@Composable () -> Unit>(
         {
             Column {
                 val ready = dl == com.ryderdavid.voicebar.voice.ModelPack.State.Ready
@@ -103,7 +118,7 @@ fun EngineRows(): List<@Composable () -> Unit> {
                     Spacer(Modifier.height(14.dp))
                 }
                 if (ready) TextButton(
-                    onClick = { Parakeet.remove(context); choose(Prefs.ENGINE_ELEVENLABS) },
+                    onClick = { Parakeet.remove(context); if (engine == Prefs.ENGINE_PARAKEET) choose(Prefs.ENGINE_ELEVENLABS) },
                     modifier = Modifier.padding(start = 60.dp, bottom = 6.dp),
                 ) { Text(stringResource(R.string.engine_remove, mb)) }
             }

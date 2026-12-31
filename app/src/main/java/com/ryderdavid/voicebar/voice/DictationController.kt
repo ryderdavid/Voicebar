@@ -32,6 +32,7 @@ class DictationController(
      */
     private val speakerCheckFactory: () -> SpeakerCheck? = { null },
     /** Whether a word keeps its capital mid-sentence (a name): see [PauseJoin]. */
+    private val missingSpeechKey: () -> String? = { null },
     private val keepsCapital: (String) -> Boolean = { false },
 ) {
     interface Ui {
@@ -202,7 +203,7 @@ class DictationController(
     /** Starts listening; false when it couldn't (busy finishing the last one, no key, no mic). */
     fun start(): Boolean {
         if (state != State.IDLE) return false
-        val t = transcriberFactory() ?: return false.also { ui.onError("Set up speech recognition in Voicebar settings: an ElevenLabs key, or Parakeet on the phone") }
+        val t = transcriberFactory() ?: return false.also { ui.onError(missingSpeechKey() ?: "Set up speech recognition in Voicebar settings: an ElevenLabs key, or Parakeet on the phone") }
         val id = ++session
         com.ryderdavid.voicebar.NativeHeapLog.event("dictation.start")
         RecordLoad.watch(t.javaClass.simpleName) { state != State.IDLE }

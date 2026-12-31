@@ -47,6 +47,7 @@ import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.LifecycleResumeEffect
 import com.ryderdavid.voicebar.voice.PerfLog
+import com.ryderdavid.voicebar.voice.LiveSpeech
 import com.ryderdavid.voicebar.voice.Pricing
 import com.ryderdavid.voicebar.voice.UsageLog
 import java.time.ZoneId
@@ -151,7 +152,13 @@ internal fun CostTrackingPage(onBack: () -> Unit) {
             SettingRow(stringResource(R.string.usage_scribe_name), stringResource(R.string.usage_audio_rate, Pricing.SCRIBE_REALTIME_PER_HOUR))
         }, {
             SettingRow(stringResource(R.string.usage_gemini_transcribe_name), stringResource(R.string.usage_audio_rate, Pricing.GEMINI_TRANSCRIBE_PER_HOUR))
-        }) + CleanupModels.IDS.mapNotNull { model ->
+        }) + LiveSpeech.entries.map { engine ->
+            val row: @Composable () -> Unit = {
+                val format = if (engine == LiveSpeech.FISH) R.string.usage_session_rate else R.string.usage_audio_rate
+                SettingRow(engine.title, stringResource(format, engine.hourly(System.currentTimeMillis())))
+            }
+            row
+        } + CleanupModels.IDS.mapNotNull { model ->
             val rate = Pricing.claude(model) ?: return@mapNotNull null
             val row: @Composable () -> Unit = {
                 SettingRow(CleanupModels.label(context, model), stringResource(R.string.model_price, rate.input, rate.output))

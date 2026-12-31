@@ -26,6 +26,23 @@ object KeyChecks {
         OkHttpClient.Builder().connectTimeout(10, TimeUnit.SECONDS).callTimeout(15, TimeUnit.SECONDS).build()
     }
 
+    /** Open a real authenticated session, never the microphone. No key or server text in errors. */
+    fun live(engine: LiveSpeech, key: String, endpoint: String = engine.url, http: OkHttpClient = client): String? {
+        val latch = CountDownLatch(1)
+        val session = LiveTranscriber(engine, key, http, endpoint)
+        var error: String? = "Could not reach ${engine.label}. Check the connection."
+        try {
+            session.start(object : Transcriber.Listener {
+                override fun onPartial(text: String) {}
+                override fun onCommitted(text: String) {}
+                override fun onReady() { error = null; latch.countDown() }
+                override fun onError(message: String) { error = message; latch.countDown() }
+            })
+            latch.await(10, TimeUnit.SECONDS)
+            return error
+        } finally { session.cancel() }
+    }
+
     fun anthropic(key: String, baseUrl: String = "https://api.anthropic.com", http: OkHttpClient = client): Result {
         val req = Request.Builder().url("$baseUrl/v1/models?limit=1")
             .header("x-api-key", key.trim()).header("anthropic-version", "2023-06-01").get().build()

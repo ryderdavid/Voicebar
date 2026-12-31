@@ -119,6 +119,7 @@ dependencies {
     implementation("androidx.autofill:autofill:1.1.0")
     // WebSocket streaming to the speech service and HTTPS to the cleanup model
     implementation("com.squareup.okhttp3:okhttp:4.12.0")
+    implementation("org.msgpack:msgpack-core:0.9.9")
     // word of new releases (voicebar-e4q6); started only when that's wanted
     implementation("com.google.firebase:firebase-messaging:26.0.3")
     // on-device speech (Parakeet, VAD, voiceprint, VoxLock): sherpa-onnx 2.0.1 (Apache 2.0), the official release AAR

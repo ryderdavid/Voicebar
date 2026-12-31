@@ -67,6 +67,12 @@ class RenderSettingsTest {
         controller.pause().stop().destroy()
     }
 
+    @Config(qualifiers = "w454dp-h2000dp-port-440dpi")
+    @Test fun liveEngines() = renderPage("live-engines", Page.VOICE) { putString(Prefs.SPEECH_ENGINE, "soniox") }
+
+    @Config(qualifiers = "w454dp-h2000dp-port-440dpi")
+    @Test fun liveKeys() = renderPage("live-keys", Page.KEYS) {}
+
     /** The Look page whole, to see the bar-layout options with their live previews. */
     @Config(qualifiers = "w454dp-h2000dp-port-440dpi")
     @Test fun lookTall() = renderLook("look-tall")
