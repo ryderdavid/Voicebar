@@ -1,3 +1,7 @@
-<vector xmlns:android="http://schemas.android.com/apk/res/android" android:width="24dp" android:height="24dp" android:viewportWidth="24" android:viewportHeight="24">
-    <path android:fillColor="#FF000000" android:pathData="M2,21L10,3H14L22,21H18L16,17H8L6,21ZM9,14H15L12,7Z" android:fillType="evenOdd"/>
+<!-- AirCaps mark, adapted for one-color attribution from https://aircaps.ai/assets/aircaps-icon-96.png -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="24dp" android:height="24dp"
+    android:viewportWidth="72" android:viewportHeight="72">
+    <path android:strokeColor="#FF000000" android:strokeWidth="6.5" android:strokeLineCap="round"
+        android:pathData="M61.8,62V35A26.2,26.2 0,1 0,53.7 53.7 M45.8,23.1A15.4,15.4 0,1 0,45.1 47.5" />
 </vector>

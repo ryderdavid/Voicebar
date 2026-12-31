@@ -31,8 +31,19 @@ Voicebar SHALL distinguish authentication, credit and scope failures without exp
 - **WHEN** a release is assembled
 - **THEN** fail the build if the packaged Android MessagePack implementation or its reflective constructors are missing
 
+### Requirement: Speech provider identity
+The listening indicator SHALL display a recognizable one-color version of the active speech provider mark.
+
+#### Scenario: Provider active
+- **WHEN** Fish Audio, ElevenLabs, AirCaps or Soniox is listening
+- **THEN** the existing icon slot shows that provider’s site mark in the current tint without an app tile or change in layout
+
 ### Requirement: Live transcription
 Each new engine SHALL preview speech, replace revisions, and deliver final text once to existing cleanup.
+
+#### Scenario: Fish speaker metadata
+- **WHEN** Fish returns numeric speaker markers in a draft or final turn
+- **THEN** Voicebar SHALL remove the markers before displaying, cleaning or inserting text and SHALL request diarization and primary-speaker filtering for final turns without selecting a fixed speaker number
 
 #### Scenario: Revised partial and stop
 - **WHEN** a draft changes before pause and the user stops after more speech

@@ -1,8 +1,6 @@
-<!-- ElevenLabs' mark (two upright bars), one colour, tinted where it's drawn. The mark belongs to ElevenLabs. -->
+<!-- ElevenLabs mark, adapted for one-color attribution from https://elevenlabs.io/icon.svg -->
 <vector xmlns:android="http://schemas.android.com/apk/res/android"
     android:width="24dp" android:height="24dp"
-    android:viewportWidth="24" android:viewportHeight="24">
-    <path
-        android:fillColor="#FF000000"
-        android:pathData="M7,3h3.2v18h-3.2zM13.8,3h3.2v18h-3.2z" />
+    android:viewportWidth="260" android:viewportHeight="260">
+    <path android:fillColor="#FF000000" android:pathData="M66,25h43v210H66Z M151,25h43v210H151Z" />
 </vector>

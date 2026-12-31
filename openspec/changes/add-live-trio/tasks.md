@@ -12,3 +12,5 @@
 - [x] 2.4 Test pause, stop, timeout, cancellation and cleanup with synthetic audio and mocked sockets; run regression suite.
 - [x] 2.5 Distinguish startup errors and test post-upgrade rejection, key scope, billing and successful validation.
 - [x] 2.6 Preserve MessageBufferU in optimized APKs and guard both constructor signatures.
+- [x] 2.7 Request primary-speaker filtering with diarization on, hide markers and test Fish config, drafts and commits.
+- [x] 2.8 Adapt official marks and inspect the four Android vectors at listening size in both tints.

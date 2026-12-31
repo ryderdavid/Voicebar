@@ -17,5 +17,9 @@ Report account and permission failures instead of treating an open socket as usa
 
 Preserve Android MessagePack support in optimized releases and check the packaged class before distribution.
 
+Request primary-speaker filtering for final Fish dictation and hide speaker metadata throughout.
+
+Use the official speech provider marks adapted to the existing monochrome listening indicator (voicebar-8d53).
+
 ## Impact
 Voicebar Android settings, credential checks, streaming adapters, routing and usage attribution. No saved recording uploads or release.

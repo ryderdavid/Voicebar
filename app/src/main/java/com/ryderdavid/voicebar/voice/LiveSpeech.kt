@@ -54,10 +54,22 @@ internal object FishFrames {
             p.packString("sample_rate").packInt(16000)
             p.packString("channels").packInt(1)
             p.packString("turn_detection").packMapHeader(1).packString("mode").packString("manual")
-            p.packString("results").packMapHeader(1).packString("drafts").packBoolean(true)
+            p.packString("results").packMapHeader(3)
+            p.packString("drafts").packBoolean(true)
+            // Fish filters finalized turns by acoustic prominence, not a fixed speaker ID.
+            p.packString("diarize").packBoolean(true)
+            p.packString("primary_speaker").packBoolean(true)
         }
         if (pcm != null) p.packString("data").packBinaryHeader(pcm.size).writePayload(pcm.toByteArray())
         ByteString.of(*p.toByteArray())
+    }
+
+    // Single-user dictation: never pass Fish's speaker metadata to the editor or cleaner.
+    private val speaker = Regex("""[ \t]*<\|speaker:[0-9]+\|>[ \t]*""")
+
+    private fun dictation(text: String): String {
+        if (!speaker.containsMatchIn(text)) return text
+        return speaker.replace(text, " ").trim()
     }
 
     fun decode(bytes: ByteString): JSONObject {
@@ -66,7 +78,8 @@ internal object FishFrames {
             val result = JSONObject()
             repeat(u.unpackMapHeader()) {
                 when (val k = u.unpackString()) {
-                    "type", "text", "error_type" -> result.put(k, u.unpackString())
+                    "type", "error_type" -> result.put(k, u.unpackString())
+                    "text" -> result.put(k, dictation(u.unpackString()))
                     "code" -> result.put(k, u.unpackInt())
                     "config" -> repeat(u.unpackMapHeader()) {
                         if (u.unpackString() == "model") result.put("model", u.unpackString()) else u.skipValue()

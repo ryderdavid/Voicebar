@@ -1,3 +1,9 @@
-<vector xmlns:android="http://schemas.android.com/apk/res/android" android:width="24dp" android:height="24dp" android:viewportWidth="24" android:viewportHeight="24">
-    <path android:fillColor="#FF000000" android:pathData="M6,3H20V7H10V11H18V15H10V21H6Z" android:fillType="evenOdd"/>
+<!-- Fish Audio mark, adapted for one-color attribution from https://fish.audio/favicon-96x96.png -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="24dp" android:height="24dp"
+    android:viewportWidth="96" android:viewportHeight="96">
+    <path android:strokeColor="#FF000000" android:strokeWidth="3.3" android:strokeLineCap="round"
+        android:pathData="M12,40.5v0.4 M17.5,40.5v3 M23,40v10 M28.5,39v0.3 M28.5,48v7 M34,46v14 M39.5,44v14 M45,41v16 M50.5,39v16 M56,37.5v14 M61.5,36.5v12 M67,36v11 M72.5,36.5v10 M78,38v7 M83.5,41v3" />
+    <path android:strokeColor="#FF000000" android:strokeAlpha="0.48" android:strokeWidth="3.3" android:strokeLineCap="round"
+        android:pathData="M56,57v0.4 M61.5,53v5 M67,52v6 M72.5,51v6 M78,50v5 M83.5,48v2" />
 </vector>

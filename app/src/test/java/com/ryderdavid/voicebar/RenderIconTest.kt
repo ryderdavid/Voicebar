@@ -15,6 +15,32 @@ import kotlin.test.Test
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
 @Config(qualifiers = "xxhdpi")
 class RenderIconTest {
+    @Test fun speechProviders() {
+        val ctx = ApplicationProvider.getApplicationContext<android.content.Context>()
+        val ids = com.ryderdavid.voicebar.voice.LiveSpeech.entries.map { it.icon } + ProviderIcons.ELEVENLABS
+        val out = File("build/previews/icon").apply { mkdirs() }
+        val bmp = Bitmap.createBitmap(ids.size * 96, 192, Bitmap.Config.ARGB_8888)
+        val canvas = Canvas(bmp)
+        val colors = listOf(0xFFE3E1EC.toInt(), 0xFF242632.toInt())
+        colors.forEachIndexed { row, background ->
+            val top = row * 96
+            canvas.drawRect(0f, top.toFloat(), bmp.width.toFloat(), top + 96f,
+                android.graphics.Paint().apply { color = background })
+            ids.forEachIndexed { col, id ->
+                val d = ctx.getDrawable(id)!!.mutate()
+                d.setTint(colors[1 - row])
+                val left = col * 96 + 24
+                d.setBounds(left, top + 24, left + 48, top + 72) // 16 dp at xxhdpi
+                d.draw(canvas)
+                val ink = (left until left + 48).sumOf { x ->
+                    (top + 24 until top + 72).count { y -> bmp.getPixel(x, y) != background }
+                }
+                check(ink in 120..1800) { "Missing or solid provider mark: $id" }
+            }
+        }
+        File(out, "speech.png").outputStream().use { bmp.compress(Bitmap.CompressFormat.PNG, 100, it) }
+    }
+
     @Test fun icon() {
         val ctx = ApplicationProvider.getApplicationContext<android.content.Context>()
         val out = File("build/previews/icon").apply { mkdirs() }

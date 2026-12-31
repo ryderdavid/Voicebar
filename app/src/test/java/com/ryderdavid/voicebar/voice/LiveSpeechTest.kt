@@ -56,10 +56,10 @@ class LiveSpeechTest {
                     "config" -> webSocket.send(fish("session_started"))
                     "audio" -> {
                         audio++
-                        webSocket.send(fish("draft", "Blue sea"))
+                        webSocket.send(fish("draft", "<|speaker:7|> Blue sea"))
                     }
                     "audio_done" -> if (!stall) {
-                        webSocket.send(fish("committed", "Blue sky"))
+                        webSocket.send(fish("committed", "<|speaker:7|> Blue <|speaker:12|> sky"))
                         webSocket.send(fish("session_done"))
                     }
                 }
@@ -108,6 +108,24 @@ class LiveSpeechTest {
 
     @Test fun soniox() = session(LiveSpeech.SONIOX)
     @Test fun fishAudio() = session(LiveSpeech.FISH)
+
+    @Test fun fishRequestsPrimarySpeakerAndLiveDrafts() {
+        MessagePack.newDefaultUnpacker(FishFrames.frame("config").toByteArray()).use { u ->
+            val config = JSONObject(u.unpackValue().toJson())
+            val results = config.getJSONObject("results")
+            assertTrue(results.getBoolean("diarize"))
+            assertTrue(results.getBoolean("primary_speaker"))
+            assertTrue(results.getBoolean("drafts"))
+            assertFalse(u.hasNext())
+        }
+    }
+
+    @Test fun fishRemovesOnlySpeakerMarkers() {
+        fun decode(text: String) = FishFrames.decode(fish("draft", text)).getString("text")
+        assertEquals("", decode("<|speaker:4|> "))
+        assertEquals("Blue sky", decode("Blue<|speaker:2|>sky"))
+        assertEquals("Speaker 3:  blue", decode("Speaker 3:  blue"))
+    }
     @Test fun airCaps() = session(LiveSpeech.AIRCAPS)
     @Test fun stopTimesOut() = session(LiveSpeech.AIRCAPS, stall = true)
     @Test fun cancelIgnoresAudio() = session(LiveSpeech.FISH, cancel = true)

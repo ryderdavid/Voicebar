@@ -15,5 +15,11 @@ For Soniox validation, end a no-audio stream and wait for the provider response.
 ## Optimized Android builds
 MessagePack resolves MessageBufferU and its byte array and ByteBuffer constructors by reflection on Android. Keep the class and both constructors in R8 and verify DEX definitions rather than the class name string, which survives even when the class is missing.
 
+## Single-user Fish output
+Keep results.diarize enabled and set results.primary_speaker for Stream 2 to filter quieter background speakers on final turns. Drafts remain unfiltered. Discard numeric speaker markers at the Fish decoder without treating any speaker number as identity. Preserve ordinary mentions of speakers and leave other providers alone.
+
+## Listening marks
+Use local vector paths based on the providers’ site icons, without backgrounds. Fit the existing 16 dp slot, preserve tint and fallback behavior, and retain Fish’s secondary bars at reduced opacity. Record the source on each drawable.
+
 ## Risks / Trade-offs
 Bound final waits and suppress late events to prevent hangs and duplicates. Verify authentication, audio format and end signals against each official reference with synthetic fixtures. Avoid credentials and transcripts in diagnostics. Live latency requires separately authorized testing.
