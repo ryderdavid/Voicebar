@@ -41,6 +41,7 @@ class CleanupExamples(private val file: File?) {
         val list = runCatching {
             val a = JSONArray(file!!.readText())
             (0 until a.length()).map { a.getJSONObject(it) }.map { Example(it.getString("typed"), it.getString("kept")) }
+                .filter { isFix(it.typed, it.kept) } // saved before unrelated text was refused (voicebar-qojk)
         }.getOrDefault(emptyList()).toMutableList()
         items = list
         return list
@@ -62,9 +63,16 @@ class CleanupExamples(private val file: File?) {
 
         private fun squash(s: String) = s.trim().replace(Regex("\\s+"), " ")
 
-        /** Something other than spacing changed. */
+        /** Something other than spacing changed, and it's still mostly the dictation. */
         fun isFix(typed: String, kept: String): Boolean =
-            typed.isNotBlank() && kept.isNotBlank() && squash(typed) != squash(kept)
+            typed.isNotBlank() && kept.isNotBlank() && squash(typed) != squash(kept) && !otherText(typed, kept)
+
+        /** The field's text around the dictation, or the next one, taken for a fix: too many words come or go. */
+        private fun otherText(typed: String, kept: String): Boolean {
+            val (shared, before, after) = CleanupAdditions.shared(typed, kept)
+            val room = maxOf(3, before * 3 / 10)
+            return after - shared > room || before - shared > room
+        }
 
         fun section(examples: List<Example>): String {
             if (examples.isEmpty()) return ""

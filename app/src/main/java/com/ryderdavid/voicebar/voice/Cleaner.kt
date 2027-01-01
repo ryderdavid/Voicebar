@@ -201,6 +201,17 @@ object ClaudeCleanupRequest {
         return SpokenPunctuation.render(said).ifBlank { null }
     }
 
+    /**
+     * What was said, when [parsed] adds words or numbers nobody said ([CleanupAdditions], voicebar-qojk):
+     * they go in as heard at once, since asking again may invent again. Null when it adds nothing.
+     */
+    fun saidIfAdded(parsed: String, cleaned: String, raw: String, dictionary: String, service: String): String? {
+        val added = CleanupAdditions.find(parsed, cleaned, raw, dictionary, runCatching { CleanupGuard.rewording() }.getOrDefault(false)) ?: return null
+        com.ryderdavid.voicebar.AppLog.log("cleanup", "$service added words that weren't said, typed as said instead: " +
+            com.ryderdavid.voicebar.AppLog.excerpt(added))
+        return SpokenPunctuation.render("${cleaned.trim()} ${raw.trim()}".trim()).ifBlank { null }
+    }
+
     /** A reply far longer than what was said is commentary or invention, not a cleanup. */
     fun plausible(result: String, cleaned: String, raw: String): Boolean =
         result.length <= (cleaned.length + raw.length) * 2 + 60
@@ -499,7 +510,8 @@ class ClaudeCleaner(
                 ?.let { ClaudeCleanupRequest.keepSpoken(it, cleaned, raw, screenNow, aroundNow, "Claude") }
                 ?.let { ClaudeCleanupRequest.restoreCleaned(it, cleaned, raw, "Claude") }
             val rejected = parsed?.let { ClaudeCleanupRequest.rejection(it, cleaned, raw, "Claude") }
-            val said = if (parsed == null) ClaudeCleanupRequest.saidIfEmptied(reply, cleaned, raw, "Claude") else null
+            val said = if (parsed == null) ClaudeCleanupRequest.saidIfEmptied(reply, cleaned, raw, "Claude")
+                else if (rejected == null) ClaudeCleanupRequest.saidIfAdded(parsed, cleaned, raw, dictionary(), "Claude") else null
             when {
                 said != null -> said to false
                 parsed == null -> { problem = "Claude's reply wasn't the cleaned text"; notUsed(body); null to true }

@@ -43,4 +43,13 @@ class CleanupExamplesTest {
         assertTrue(prompt.contains("kept ${CleanupExamples.MAX + 4}") && !prompt.contains("kept ${CleanupExamples.MAX - 2}\""), prompt)
         assertEquals("", CleanupExamples(tmp()).promptSection(), "none: nothing added to the prompt")
     }
+
+    @Test fun otherTextIsNotAFixAndOneSavedEarlierGoes() {
+        val typed = "Put the chairs in the hall before the guests arrive."
+        val other = "The caterer needs the key. Put the boxes in the van, and sweep the hall before the music and the guests arrive at the gate."
+        val f = tmp()
+        assertFalse(CleanupExamples(f).note(typed, other))
+        f.writeText("""[{"typed":"$typed","kept":"$other"},{"typed":"Hello there.","kept":"Hello there!"}]""")
+        assertEquals(listOf(CleanupExamples.Example("Hello there.", "Hello there!")), CleanupExamples(f).all())
+    }
 }
