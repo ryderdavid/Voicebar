@@ -84,13 +84,6 @@ object SpokenFormat {
         return out.toString()
     }
 
-    /**
-     * Whether [heard] asks for quotes, parentheses or title case, which only the cleanup can carry
-     * through (the speaker check only gets the audio). Spoken punctuation doesn't count: [render]'s last
-     * check covers it on every path.
-     */
-    fun hasFormatting(heard: String): Boolean = TAG.containsMatchIn(mark(heard, punctuation = false))
-
     private fun matches(tokens: List<String>, at: Int, p: Phrase): Boolean {
         if (at + p.words.size > tokens.size) return false
         for (k in p.words.indices) {

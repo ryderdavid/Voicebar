@@ -25,12 +25,6 @@ class DictationController(
     private val ui: Ui,
     private val main: (Runnable) -> Unit = { Handler(Looper.getMainLooper()).post(it) },
     private val background: (Runnable) -> Unit = { Thread(it, "bubble-cleanup").start() },
-    /**
-     * voicebar-332, opt-in: at the end, keeps only the user's words ([SpeakerCheck]) before the
-     * cleanup. Asked once as listening starts; while it's on, nothing is cleaned at a pause, so
-     * the whole dictation is checked together.
-     */
-    private val speakerCheckFactory: () -> SpeakerCheck? = { null },
     /** Whether a word keeps its capital mid-sentence (a name): see [PauseJoin]. */
     private val missingSpeechKey: () -> String? = { null },
     private val keepsCapital: (String) -> Boolean = { false },
@@ -64,9 +58,6 @@ class DictationController(
     /** Paused ([hold]): the microphone's audio goes on to the recognizer as silence, so nothing more is heard. */
     @Volatile private var held = false
     private var transcriber: Transcriber? = null
-    /** This dictation's recording (memory only) for the speaker check, or null. */
-    private var recording: RecordingBuffer? = null
-    private var speakerCheck: SpeakerCheck? = null
     private val committed = ArrayList<String>()
     private var partial = ""
 
@@ -156,8 +147,6 @@ class DictationController(
      */
     fun pause() {
         if (state != State.LISTENING || pauseWaiting || pauseCleaning) return
-        // the speaker check looks at the whole dictation at the end: nothing is cleaned before then
-        if (speakerCheck != null) return
         if (heard().size <= cleanedWords && partial.isBlank()) return
         // no cleanup (off, or no key): leave the transcript alone, and don't commit for nothing
         pauseCleaner = cleanerFactory() ?: return
@@ -219,10 +208,6 @@ class DictationController(
         held = false
         generation++
         transcriber = t
-        recording?.drop()
-        speakerCheck = runCatching { speakerCheckFactory() }.getOrNull()
-        val rec = if (speakerCheck != null) RecordingBuffer() else null
-        recording = rec
         t.start(object : Transcriber.Listener {
             override fun onPartial(text: String) = main(Runnable {
                 if (id != session || (state != State.LISTENING && state != State.FINISHING)) return@Runnable
@@ -246,19 +231,17 @@ class DictationController(
                 if (id != session || state == State.IDLE) return@Runnable
                 audio.stop()
                 transcriber?.cancel()
-                dropRecording()
                 state = State.IDLE
                 ui.onError(message)
             })
         })
         val ok = audio.start(
             // paused: nothing goes on (the recognizer was told: a cloud one closed its connection)
-            onChunk = { pcm -> if (id == session && !held) { rec?.add(pcm); t.send(pcm) } },
+            onChunk = { pcm -> if (id == session && !held) t.send(pcm) },
             onLevel = { level -> main(Runnable { if (id == session && state == State.LISTENING) ui.onLevel(if (held) 0f else level) }) },
         )
         if (!ok) {
             t.cancel()
-            dropRecording()
             ui.onError("Couldn't open the microphone")
             return false
         }
@@ -276,7 +259,6 @@ class DictationController(
         if (cancel) {
             session++
             t.cancel()
-            dropRecording()
             state = State.IDLE
             ui.onIdle()
             return
@@ -290,11 +272,6 @@ class DictationController(
                 // a spoken command cut from the end can leave the comma that led into it
                 val raw = SpokenFormat.mark(joined(before, rawTail().trimEnd { it.isWhitespace() || it in LEAD_IN }))
                 val all = listOf(before, raw).filter { it.isNotBlank() }.joinToString(" ")
-                // the recording, taken now (the microphone has stopped) and let go of whatever happens next
-                val pcm = recording?.take()
-                val check = speakerCheck
-                recording = null
-                speakerCheck = null
                 if (all.isBlank()) {
                     state = State.IDLE
                     ui.onIdle()
@@ -305,34 +282,16 @@ class DictationController(
                     deliver(before)
                     return@Runnable
                 }
-                val heardAll = heard().joinToString(" ")
-                if (check != null) {
-                    val skip = when {
-                        pcm == null -> "the recording was too long"
-                        skipWords > 0 || cut.isNotEmpty() || SpokenFormat.hasFormatting(heardAll) -> "not this dictation (part typed, a command or formatting)"
-                        else -> null
-                    }
-                    if (skip != null || pcm == null) {
-                        com.ryderdavid.voicebar.AppLog.log("speaker", "not checked: $skip")
-                        finishWithCleaner(id, before, raw, all, null)
-                    } else checkSpeaker(id, check, pcm, before, raw, all)
-                    return@Runnable
-                }
-                finishWithCleaner(id, before, raw, all, null)
+                finishWithCleaner(id, before, raw, all)
             })
         }
     }
 
-    /**
-     * Finish the usual way: the cleanup model on [before] + [raw], or [all] as heard without one.
-     * [earlier]: why an earlier step's text wasn't used, if any; with no cleanup model to fall back
-     * on, the words go in as heard and that counts as not cleaned (a send waits).
-     */
-    private fun finishWithCleaner(id: Int, before: String, raw: String, all: String, earlier: String?) {
+    /** The cleanup model on [before] + [raw], or [all] as heard without one. */
+    private fun finishWithCleaner(id: Int, before: String, raw: String, all: String) {
         val cleaner = cleanerFactory()
         if (cleaner == null) {
             com.ryderdavid.voicebar.AppLog.log("dictation", "no cleanup (off or no key): " + com.ryderdavid.voicebar.AppLog.excerpt(all))
-            earlier?.let(ui::onNotCleaned)
             deliver(all)
             return
         }
@@ -351,33 +310,6 @@ class DictationController(
                     // first, so a send waiting on this dictation knows not to go
                     why?.let(ui::onNotCleaned)
                     deliver(cleanedText ?: all)
-                }
-            })
-        })
-    }
-
-    private fun dropRecording() {
-        recording?.drop()
-        recording = null
-        speakerCheck = null
-    }
-
-    /** The speaker check, then the cleanup on the user's words (or on everything heard, if the check gave nothing). */
-    private fun checkSpeaker(id: Int, check: SpeakerCheck, pcm: ByteArray, before: String, raw: String, all: String) {
-        state = State.CLEANING
-        ui.onCleaning(SpokenFormat.render(all, final = false))
-        background(Runnable {
-            val t0 = System.currentTimeMillis()
-            val mine = runCatching { check.filter(pcm) }.getOrNull()?.takeIf { it.isNotBlank() }
-            com.ryderdavid.voicebar.AppLog.log("speaker", (if (mine == null) "not used (${check.problem ?: "no answer"})" else "kept: " + com.ryderdavid.voicebar.AppLog.excerpt(mine)) +
-                (if (check.dropped.isNotBlank()) "; dropped as another voice: " + com.ryderdavid.voicebar.AppLog.excerpt(check.dropped) else "") +
-                " in ${System.currentTimeMillis() - t0} ms")
-            main(Runnable {
-                if (id != session || state != State.CLEANING) return@Runnable
-                if (mine == null) finishWithCleaner(id, before, raw, all, null)
-                else {
-                    val tagged = SpokenFormat.mark(mine)
-                    finishWithCleaner(id, "", tagged, tagged, null)
                 }
             })
         })
@@ -415,7 +347,6 @@ class DictationController(
         session++
         audio.stop()
         transcriber?.cancel()
-        dropRecording()
         state = State.IDLE
         ui.onIdle()
     }

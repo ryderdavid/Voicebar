@@ -101,8 +101,6 @@ object Prefs {
     const val VOXLOCK = "voxlock_on"
     /** voicebar-495c: VoxLock doesn't run while the phone is hot (off by default). */
     const val VOXLOCK_HOT_PAUSE = "voxlock_hot_pause"
-    /** voicebar-332: at the end, the recording goes to ElevenLabs with the voice sample, and only the user's words are kept. */
-    const val SPEAKER_CHECK = "speaker_check_on"
 
     /** voicebar-55y: the shortcut row on the docked voice bar, and its keys (QuickKey prefs, comma-separated). */
     const val QUICK_ROW = "quick_row"

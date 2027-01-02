@@ -284,7 +284,7 @@ class VoicebarService : InputMethodService(), Bar.Listener {
                         open = {
                             if (live != null) LiveTranscriber(live, key, http) { audio, session -> usage.addLive(live, audio, session) }
                             else if (useGemini) com.ryderdavid.voicebar.voice.GeminiLiveTranscriber(key, http, vocabulary = terms, onAudio = usage::addGeminiAudio)
-                            else ElevenLabsTranscriber(key, http, onAudio = usage::addAudio, keyterms = terms,
+                            else ElevenLabsTranscriber(key, http, onAudio = { ms -> usage.addAudio(ms, keyterms = terms.isNotEmpty()) }, keyterms = terms,
                                 context = if (lead == null) null else ({ ElevenLabsTranscriber.Context(terms, lead) }))
                         },
                         speech = { null },
@@ -329,7 +329,6 @@ class VoicebarService : InputMethodService(), Bar.Listener {
                 forcePolish = false
                 newCleaner(polish, forField = true)
             },
-            speakerCheckFactory = { newSpeakerCheck() },
             missingSpeechKey = { LiveSpeech.selected(this)?.let { getString(R.string.live_missing, it.label) } },
             keepsCapital = { w -> suggester.properCase(w.lowercase()) != null },
             ui = object : DictationController.Ui {
@@ -4371,17 +4370,6 @@ class VoicebarService : InputMethodService(), Bar.Listener {
         }
         if (forField) fieldCleaner = cleaner
         return cleaner
-    }
-
-    /** voicebar-332: the speaker check, when it's on and has what it needs. */
-    private fun newSpeakerCheck(): com.ryderdavid.voicebar.voice.SpeakerCheck? {
-        if (!Prefs.get(this).getBoolean(Prefs.SPEAKER_CHECK, false)) return null
-        val key = Secrets.get(this, Secrets.ELEVENLABS)?.takeIf { it.isNotBlank() }
-            ?: return null.also { AppLog.log("speaker", "not used: no ElevenLabs key") }
-        val sample = com.ryderdavid.voicebar.voice.VoiceReference.pcm(this)
-            ?: return null.also { AppLog.log("speaker", "not used: no voice sample (record the voiceprint again)") }
-        if (!com.ryderdavid.voicebar.voice.OfflineCleanup.online(this)) return null.also { AppLog.log("speaker", "not used: no connection") }
-        return com.ryderdavid.voicebar.voice.SpeakerCheck(key, sample, http.newBuilder().callTimeout(20, TimeUnit.SECONDS).build())
     }
 
     /**

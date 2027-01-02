@@ -11,8 +11,9 @@ import java.util.Locale
  * "what did my dictation cost at list price" view.
  */
 object Pricing {
-    /** ElevenLabs Scribe v2 Realtime, US$ per hour of audio streamed. */
-    const val SCRIBE_REALTIME_PER_HOUR = 0.39
+    /** ElevenLabs Scribe v3 Live, US$ per hour of audio streamed, and what listening for keyterms adds. */
+    const val SCRIBE_REALTIME_PER_HOUR = 0.22
+    const val SCRIBE_KEYTERMS_PER_HOUR = 0.05
     /** Gemini Transcribe Live, US$ per hour of audio: $0.0038 a minute in plus $0.0026 a minute out (paid tier). */
     const val GEMINI_TRANSCRIBE_PER_HOUR = (0.0038 + 0.0026) * 60
 
@@ -66,7 +67,8 @@ object Pricing {
     fun claudeCost(model: String, input: Long, output: Long): Double? =
         claude(model)?.let { (input * it.input + output * it.output) / 1_000_000.0 }
 
-    fun scribeCost(audioMs: Long): Double = audioMs / 3_600_000.0 * SCRIBE_REALTIME_PER_HOUR
+    fun scribeCost(audioMs: Long, keyterms: Boolean = false): Double =
+        audioMs / 3_600_000.0 * (SCRIBE_REALTIME_PER_HOUR + if (keyterms) SCRIBE_KEYTERMS_PER_HOUR else 0.0)
     fun geminiTranscribeCost(audioMs: Long): Double = audioMs / 3_600_000.0 * GEMINI_TRANSCRIBE_PER_HOUR
 }
 
@@ -104,9 +106,9 @@ class UsageLog(private val store: Store, private val clock: () -> Long = System:
         add(Totals(audioMs = audioMs, scribeUsd = billed / 3_600_000.0 * engine.hourly(clock())))
     }
 
-    fun addAudio(ms: Long) {
+    fun addAudio(ms: Long, keyterms: Boolean = false) {
         if (ms <= 0) return
-        add(Totals(audioMs = ms, scribeUsd = Pricing.scribeCost(ms)))
+        add(Totals(audioMs = ms, scribeUsd = Pricing.scribeCost(ms, keyterms)))
     }
 
     /** Audio streamed to Gemini Transcribe Live: counted with the speech, at its own price. */

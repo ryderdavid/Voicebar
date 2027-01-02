@@ -64,7 +64,7 @@ If Voice is tapped while the app hasn't connected a text box to the keyboard (it
 
 **Preview mode** (setting off): words stream into the voice pill and are typed when you finish.
 
-- **Speech to text:** [ElevenLabs Scribe v2 Realtime](https://elevenlabs.io/docs/api-reference/speech-to-text/v-1-speech-to-text-realtime) over a WebSocket (16 kHz PCM; manual commits at a pause and at the end).
+- **Speech to text:** [ElevenLabs Scribe v3 Live](https://elevenlabs.io/docs/api-reference/speech-to-text/v-1-speech-to-text-realtime) over a WebSocket (16 kHz PCM; manual commits at a pause and at the end).
 - **Cleanup (optional), in two stages:** hands-free dictation that goes quiet for half the silence timeout (at most 5 s; 5 s of the default 10) commits what's been said with ElevenLabs and sends it to the Claude Messages API (default `claude-haiku-5-5`, effort low) while the mic stays open; the cleaned text replaces the raw words in the draft. Keep talking and the next cleanup (another pause, ✓, or the timeout) sends the cleaned text and the new raw words marked apart (`<cleaned>` / `<raw>`), so spoken corrections across the pause ("Tuesday… no, Wednesday") still resolve. If nothing was said after the last pause, finishing types the cleaned text with no further request. Any failure or timeout falls back to what's there: cleaned part plus raw words.
 - **Keys:** your own ElevenLabs and Claude API keys, entered in settings, encrypted with an Android Keystore AES-GCM key and excluded from backups.
 - **Swappable:** `voice/Transcriber` and `voice/Cleaner` are interfaces; another provider is one class each.
@@ -78,7 +78,7 @@ Icons: gear and cancel from [Material Symbols](https://github.com/google/materia
 
 ### Estimated cost
 
-Settings → Voice typing → **Estimated cost** shows what dictation cost over the past 24 hours, 7 days and 30 days, split into Scribe and Claude. Voicebar counts what it actually sent: the seconds of audio streamed to Scribe v2 Realtime (priced at $0.39 per hour), and the input and output tokens Claude reports back in each cleanup reply (priced per model at list rates; Haiku 5.5 is $0.10 / $0.50 per million). The counts are kept on the phone in hourly buckets for 31 days; no text or audio is stored. It's an estimate at list prices: plan allowances, free hours and credits aren't taken into account, so the providers' dashboards are the real bill. A model with no known price has its tokens counted but not priced.
+Settings → Voice typing → **Estimated cost** shows what dictation cost over the past 24 hours, 7 days and 30 days, split into Scribe and Claude. Voicebar counts what it actually sent: the seconds of audio streamed to Scribe v3 Live (priced at $0.22 per hour, plus $0.05 when it listens for your dictionary's words), and the input and output tokens Claude reports back in each cleanup reply (priced per model at list rates; Haiku 5.5 is $0.10 / $0.50 per million). The counts are kept on the phone in hourly buckets for 31 days; no text or audio is stored. It's an estimate at list prices: plan allowances, free hours and credits aren't taken into account, so the providers' dashboards are the real bill. A model with no known price has its tokens counted but not priced.
 
 ## Filing an issue, and updates
 

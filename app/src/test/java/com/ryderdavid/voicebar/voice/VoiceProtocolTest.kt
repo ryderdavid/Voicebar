@@ -38,7 +38,7 @@ class VoiceProtocolTest {
     @Test fun urlCarriesModelFormatAndManualCommit() {
         val url = ElevenLabsProtocol.url("wss://api.elevenlabs.io")
         assertEquals("/v1/speech-to-text/realtime", url.encodedPath)
-        assertEquals("scribe_v2_realtime", url.queryParameter("model_id"))
+        assertEquals("scribe_v3_live", url.queryParameter("model_id"))
         assertEquals("pcm_16000", url.queryParameter("audio_format"))
         assertEquals("manual", url.queryParameter("commit_strategy"))
         assertEquals("en", url.queryParameter("language_code"))

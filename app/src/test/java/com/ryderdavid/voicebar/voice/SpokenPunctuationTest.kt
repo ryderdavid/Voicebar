@@ -2,8 +2,6 @@ package com.ryderdavid.voicebar.voice
 
 import kotlin.test.Test
 import kotlin.test.assertEquals
-import kotlin.test.assertFalse
-import kotlin.test.assertTrue
 
 /** voicebar-lhm: spoken punctuation becomes the mark as it's said, once, and never leaks as words. */
 class SpokenPunctuationTest {
@@ -80,11 +78,6 @@ class SpokenPunctuationTest {
         assertEquals("She said \"it's long.\" Then left.", SpokenFormat.render("She said <quote>“it's long.”</quote> Then left."))
         // two quotes in a row stay two quotes
         assertEquals("\"yes\" \"no\"", SpokenFormat.render("<quote>yes</quote> <quote>no</quote>"))
-    }
-
-    @Test fun punctuationIsntFormatting() {
-        assertFalse(SpokenFormat.hasFormatting("are you coming question mark"))
-        assertTrue(SpokenFormat.hasFormatting("she said quote hi end quote"))
     }
 
     @Test fun theCleanupCheckDoesntCountTheTagsAsWordsLeftOut() {

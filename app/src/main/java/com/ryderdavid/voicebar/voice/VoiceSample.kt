@@ -9,7 +9,7 @@ import java.io.File
 
 /**
  * The user's voice sample: about 20 seconds of them reading aloud, recorded on the phone and kept as a WAV
- * ([VoiceReference]). VoxLock isolates the voice in it; the speaker check (an experiment) compares against it.
+ * ([VoiceReference]). VoxLock isolates the voice in it.
  * Nothing leaves the phone.
  *
  * voicebar-495c.1: it used to come with a voiceprint for "Only my voice" (a 26 MB speaker model judging each

@@ -153,8 +153,7 @@ class CorpusAudioSource(private val context: Context, private val inner: AudioSo
 
 /**
  * A clean sample of the user's voice: the raw microphone audio from recording the voiceprint, up to
- * [MAX_SECONDS]. The speaker check sends it ahead of a dictation so the service can tell which
- * voice is the user's; VoxLock learns the voice from it.
+ * [MAX_SECONDS]. VoxLock learns the voice from it.
  */
 object VoiceReference {
     const val MAX_SECONDS = 30

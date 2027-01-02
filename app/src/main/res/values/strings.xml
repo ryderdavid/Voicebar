@@ -115,7 +115,7 @@
     <string name="usage_breakdown">Cost breakdown</string>
     <string name="usage_speech">Voice transcription</string>
     <string name="usage_speech_detail">%1$s of audio sent</string>
-    <string name="usage_scribe_name">ElevenLabs Scribe v2 Realtime</string>
+    <string name="usage_scribe_name">ElevenLabs Scribe v3 Live</string>
     <string name="usage_gemini_transcribe_name">Gemini Transcribe Live</string>
     <string name="usage_models">Cloud models</string>
     <string name="usage_tokens">%1$s tokens</string>
@@ -638,9 +638,6 @@
     <string name="voxlock_failed">Download failed: %1$s</string>
     <string name="voxlock_hot">Pause VoxLock when the phone is hot</string>
     <string name="voxlock_hot_summary">While the phone is holding itself back to cool down, other voices aren\'t removed</string>
-    <string name="speaker_check">Speaker check at the end</string>
-    <string name="speaker_check_summary">When you stop, ElevenLabs hears the recording again with your voice sample, so only your words are cleaned up. Costs one more transcription and finishing is slower</string>
-    <string name="speaker_check_no_sample">Needs a voice sample: record one on the Voice page</string>
     <string name="mic_call">Phone call processing</string>
     <string name="mic_call_summary">Records like a phone call, with the phone\'s own noise suppression. Off: the raw microphone</string>
 

@@ -29,7 +29,6 @@ fun VoiceExperimentRows(): List<@Composable () -> Unit> {
     var files by remember { mutableStateOf(VoiceCorpus.count(context)) }
     var call by remember { mutableStateOf(prefs.getBoolean(Prefs.MIC_CALL_PROCESSING, false)) }
     var confirm by remember { mutableStateOf(false) }
-    var check by remember { mutableStateOf(prefs.getBoolean(Prefs.SPEAKER_CHECK, false)) }
     val sample = remember { com.ryderdavid.voicebar.voice.VoiceReference.has(context) }
     var vox by remember { mutableStateOf(com.ryderdavid.voicebar.voice.VoxLock.enabled(context)) }
     val voxPack = rememberPack(com.ryderdavid.voicebar.voice.VoxLock.pack)
@@ -110,12 +109,6 @@ fun VoiceExperimentRows(): List<@Composable () -> Unit> {
         {
             SettingRow(stringResource(R.string.corpus_delete), stringResource(R.string.corpus_delete_summary, files), enabled = files > 0,
                 onClick = { confirm = true })
-        },
-        {
-            SwitchRow(stringResource(R.string.speaker_check),
-                stringResource(if (sample) R.string.speaker_check_summary else R.string.speaker_check_no_sample), check) { v ->
-                check = v; prefs.edit { putBoolean(Prefs.SPEAKER_CHECK, v) }
-            }
         },
         {
             SwitchRow(stringResource(R.string.mic_call), stringResource(R.string.mic_call_summary), call) { v ->

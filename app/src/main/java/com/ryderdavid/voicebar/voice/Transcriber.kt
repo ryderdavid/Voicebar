@@ -61,7 +61,7 @@ interface Transcriber {
 
 /** The ElevenLabs realtime speech-to-text WebSocket protocol, kept pure so it can be tested. */
 object ElevenLabsProtocol {
-    const val MODEL = "scribe_v2_realtime"
+    const val MODEL = "scribe_v3_live"
     const val LANGUAGE = "en"
 
     /** [keyterms]: names and terms to listen for (the personal dictionary), at most 50 of 20 characters. */

@@ -26,7 +26,8 @@ class UsageLogTest {
     }
 
     @Test fun anHourOfAudioCostsTheRealtimeRate() {
-        assertEquals(0.39, Pricing.scribeCost(UsageLog.HOUR_MS), 1e-9)
+        assertEquals(0.22, Pricing.scribeCost(UsageLog.HOUR_MS), 1e-9)
+        assertEquals(0.27, Pricing.scribeCost(UsageLog.HOUR_MS, keyterms = true), 1e-9, "listening for the dictionary's words costs extra")
     }
 
     @Test fun liveEnginesUseOwnRatesAndFishBillsOpenTime() {
@@ -51,7 +52,7 @@ class UsageLogTest {
         val month = log.last(24 * 30)
         assertEquals(180_000L, month.audioMs)
         assertEquals(0.15, month.claudeUsd, 1e-9)
-        assertEquals(180_000 / 3_600_000.0 * 0.39 + 0.15, month.totalUsd, 1e-9)
+        assertEquals(180_000 / 3_600_000.0 * 0.22 + 0.15, month.totalUsd, 1e-9)
     }
 
     @Test fun unknownModelsAreCountedButNotPriced() {
